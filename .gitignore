@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.sqlite
+
+# Web app: local data
+/data/
+
+# Passwords and paths for docker-compose.yml
+.env

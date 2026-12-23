@@ -1,0 +1,16 @@
+{
+  "singers": [
+    { "match": "Nora", "color": "#00FFFF" },
+    { "match": "Ben", "color": "#00FF00" },
+    { "match": "Lena", "color": "#FF00FF" },
+    { "match": "Mia", "color": "#FF0000" }
+  ],
+  "guitars": [
+    { "match": "E", "color": "#00FFFF" },
+    { "match": "Es", "color": "#FFA500" },
+    { "match": "DD", "color": "#1E90FF" },
+    { "match": "DDs", "color": "#FFFF00" },
+    { "match": "D", "color": "#42E300" },
+    { "match": "A", "color": "#FF5200" }
+  ]
+}

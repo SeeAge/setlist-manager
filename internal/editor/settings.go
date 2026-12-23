@@ -1,0 +1,174 @@
+package editor
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strconv"
+)
+
+// paddingKey is the app_setting with the default padding for new setlists, in percent.
+const paddingKey = "setlist.padding_pct"
+
+// DefaultPaddingPct applies while nothing is configured (7 %).
+const DefaultPaddingPct = 7.0
+
+// DefaultPadding returns the padding that new setlists get.
+func (s *Store) DefaultPadding(ctx context.Context) (float64, error) {
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_setting WHERE key = ?`, paddingKey).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DefaultPaddingPct, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || v < 0 || v > 100 {
+		return DefaultPaddingPct, nil
+	}
+	return v, nil
+}
+
+// SetDefaultPadding stores the padding for new setlists.
+func (s *Store) SetDefaultPadding(ctx context.Context, pct float64) error {
+	if pct < 0 || pct > 100 {
+		return invalid("the padding must be between 0 and 100%")
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		paddingKey, strconv.FormatFloat(pct, 'f', -1, 64), now())
+	return err
+}
+
+const printSizesKey = "print.sizes"
+
+// PrintSizes returns the font size of each print version in percent of its standard size
+// (key = profile such as "stage"); versions without an entry print at 100 %.
+func (s *Store) PrintSizes(ctx context.Context) (map[string]int, error) {
+	sizes := map[string]int{}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_setting WHERE key = ?`, printSizesKey).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sizes, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(raw), &sizes); err != nil {
+		return map[string]int{}, nil
+	}
+	return sizes, nil
+}
+
+// SetPrintSize stores the font size of one print version (50–300 %).
+func (s *Store) SetPrintSize(ctx context.Context, profile string, pct int) (map[string]int, error) {
+	if !printProfile.MatchString(profile) {
+		return nil, invalid("unknown print version")
+	}
+	if pct < 50 || pct > 300 {
+		return nil, invalid("the text size must be between 50 and 300%")
+	}
+	sizes, err := s.PrintSizes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sizes[profile] = pct
+	raw, _ := json.Marshal(sizes)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		printSizesKey, string(raw), now()); err != nil {
+		return nil, err
+	}
+	return sizes, nil
+}
+
+const (
+	printColumnsKey = "print.columns"
+	stageColumnsKey = "stage.columns"
+)
+
+// PrintColumns returns the chosen columns of each print version (key = profile such as "mischer") in
+// print order; versions without an entry print their standard columns. The app knows the columns.
+func (s *Store) PrintColumns(ctx context.Context) (map[string][]string, error) {
+	return s.columns(ctx, printColumnsKey)
+}
+
+// SetPrintColumns stores the columns of one print version; none = back to the standard.
+// The title is always printed, and the GEMA list has fixed columns.
+func (s *Store) SetPrintColumns(ctx context.Context, profile string, keys []string) (map[string][]string, error) {
+	if !printProfile.MatchString(profile) || profile == "gema" {
+		return nil, invalid("the columns of this print version cannot be changed")
+	}
+	return s.setColumns(ctx, printColumnsKey, profile, keys)
+}
+
+// StageColumns returns the chosen columns of the setlist in each live view (key = view, see
+// SetStageColumns); views without an entry show their standard columns.
+func (s *Store) StageColumns(ctx context.Context) (map[string][]string, error) {
+	return s.columns(ctx, stageColumnsKey)
+}
+
+// SetStageColumns stores the columns of one live view for the whole band; none = back to the standard.
+func (s *Store) SetStageColumns(ctx context.Context, view string, keys []string) (map[string][]string, error) {
+	switch view {
+	case "buehne", "metronom", "keyboard":
+		return s.setColumns(ctx, stageColumnsKey, view, keys)
+	}
+	return nil, invalid("unknown view")
+}
+
+func (s *Store) columns(ctx context.Context, setting string) (map[string][]string, error) {
+	columns := map[string][]string{}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_setting WHERE key = ?`, setting).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return columns, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(raw), &columns); err != nil || columns == nil {
+		return map[string][]string{}, nil
+	}
+	return columns, nil
+}
+
+// setColumns stores the columns of one version in a setting; the title has to stay visible.
+func (s *Store) setColumns(ctx context.Context, setting, version string, keys []string) (map[string][]string, error) {
+	if len(keys) > 40 {
+		return nil, invalid("too many columns")
+	}
+	seen := map[string]bool{}
+	for _, k := range keys {
+		if !columnKey.MatchString(k) || seen[k] {
+			return nil, invalid("invalid column “{column}”", "column", k)
+		}
+		seen[k] = true
+	}
+	if len(keys) > 0 && !seen["title"] {
+		return nil, invalid("the column Title must stay visible")
+	}
+	columns, err := s.columns(ctx, setting)
+	if err != nil {
+		return nil, err
+	}
+	if len(keys) == 0 {
+		delete(columns, version)
+	} else {
+		columns[version] = keys
+	}
+	raw, _ := json.Marshal(columns)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		setting, string(raw), now()); err != nil {
+		return nil, err
+	}
+	return columns, nil
+}
+
+var columnKey = regexp.MustCompile(`^[a-zA-Z]{1,20}$`)
+
+var printProfile = regexp.MustCompile(`^[a-z]{1,20}$`)

@@ -1,0 +1,720 @@
+package editor
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/SeeAge/setlist-manager/internal/msg"
+)
+
+// Songbase: view and edit the repertoire (song = work, arrangement = one row of the old Songbase sheet).
+
+// ErrSongNotFound is returned for unknown arrangement ids. errors.Is(err, ErrNotFound) holds.
+var ErrSongNotFound error = msg.New("song not found").Of(ErrNotFound)
+
+// ErrPersonNotFound is returned for unknown person ids. errors.Is(err, ErrNotFound) holds.
+var ErrPersonNotFound error = msg.New("person not found").Of(ErrNotFound)
+
+// ErrSongConflict is returned when someone else saved the song in the meantime.
+var ErrSongConflict = msg.New("someone else has changed the song in the meantime")
+
+var (
+	songKinds      = map[string]bool{"song": true, "medley": true, "filler": true, "pause": true}
+	castModes      = map[string]bool{"persons": true, "all": true, "unknown": true, "none": true}
+	readinessKinds = map[string]bool{"yes": true, "no": true, "prep": true, "partial": true}
+	personRoles    = map[string]bool{"vocal_m": true, "vocal_f": true, "guitar": true, "bass": true, "keys": true, "drums": true, "other": true}
+	acousticRe     = regexp.MustCompile(`(?i)akustik`)
+)
+
+// SongRef names another arrangement (sibling variant of the same work).
+type SongRef struct {
+	ID     int64  `json:"id"`
+	Title  string `json:"title"`
+	Active bool   `json:"active"`
+}
+
+// SongDetail is one arrangement with its work, as the Songbase editor loads and saves it.
+// Fields marked read-only are filled when loading and ignored when saving.
+type SongDetail struct {
+	ID     int64 `json:"id"`     // arrangement id, 0 = new
+	SongID int64 `json:"songId"` // work; 0 = new work, or the existing one with the same artist and title
+
+	// Work, shared by all arrangements of the song.
+	Artist        string  `json:"artist"`
+	SongTitle     string  `json:"songTitle"`
+	Kind          string  `json:"kind"`
+	Genre         string  `json:"genre"`
+	Year          int     `json:"year"`
+	BPM           float64 `json:"bpm"`
+	OriginalTitle string  `json:"originalTitle"` // GEMA, when the stage title differs
+	GemaRelevant  bool    `json:"gemaRelevant"`
+	IsOwnWork     bool    `json:"isOwnWork"`
+	SongNotes     string  `json:"songNotes"`
+
+	// Arrangement (one row of the old sheet).
+	Title       string `json:"title"` // read-only: stage title from SongTitle and Variant, unique ("Angels (L)")
+	Variant     string `json:"variant"`
+	DurationSec int    `json:"durationSec"`
+	Solos       string `json:"solos"`
+	StageLight  string `json:"stageLight"`
+	StartBy     string `json:"startBy"`
+	Comment     string `json:"comment"`
+	AcousticOK  bool   `json:"acousticOk"`
+	Active      bool   `json:"active"`
+	Lyrics      string `json:"lyrics"` // lyrics file name without .docx
+	Audio       string `json:"audio"`  // MP3 name or path in Nextcloud
+
+	Casts         []Cast            `json:"casts"`
+	Readiness     map[string]string `json:"readiness"`     // substitute person id -> yes, no, prep, partial
+	TransitionsTo []int64           `json:"transitionsTo"` // always followed by these arrangements
+
+	AudioLinked bool       `json:"audioLinked"` // read-only: file found in Nextcloud
+	AudioID     int64      `json:"audioId"`     // read-only: linked file (/api/media/<id>), 0 = none
+	LyricsID    int64      `json:"lyricsId"`    // read-only: lyrics text in the app (edited under #/texte)
+	LyricsTitle string     `json:"lyricsTitle"` // read-only
+	Sheets      []SheetRef `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/noten)
+	Siblings    []SongRef  `json:"siblings"`    // read-only: other arrangements of the work
+	UsedIn      int        `json:"usedIn"`      // read-only: number of setlists with this arrangement
+	UpdatedAt   string     `json:"updatedAt"`   // must match when saving (concurrent edits)
+}
+
+// GetSong loads one arrangement for the Songbase editor.
+func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
+	d := &SongDetail{ID: id, Casts: []Cast{}, Readiness: map[string]string{}, TransitionsTo: []int64{}, Siblings: []SongRef{}}
+	var audioPath, audioRef, audioStatus string
+	var audioID int64
+	err := s.db.QueryRowContext(ctx, `
+		SELECT a.song_id, COALESCE(s.artist, ''), s.title, s.kind, COALESCE(s.genre, ''), COALESCE(s.year, 0),
+		       COALESCE(s.bpm, 0), COALESCE(s.original_title, ''), s.gema_relevant, s.is_own_work, COALESCE(s.notes, ''),
+		       a.stage_title, COALESCE(a.variant_label, ''), COALESCE(a.duration_sec, 0), COALESCE(a.solos_info, ''),
+		       COALESCE(a.stage_light, ''), COALESCE(a.start_by, ''), COALESCE(a.comment, ''), a.is_acoustic_ok, a.is_active,
+		       COALESCE(l.legacy_ref, ''), COALESCE(m.source_path, ''), COALESCE(m.legacy_ref, ''), COALESCE(m.status, ''), COALESCE(m.id, 0),
+		       a.updated_at, COALESCE(a.lyrics_id, 0), COALESCE((SELECT title FROM lyrics WHERE id = a.lyrics_id), ''),
+		       (SELECT count(DISTINCT sec.setlist_id) FROM setlist_entry e JOIN setlist_section sec ON sec.id = e.section_id
+		         WHERE e.arrangement_id = a.id)
+		FROM arrangement a JOIN song s ON s.id = a.song_id
+		LEFT JOIN media_file l ON l.id = a.lyrics_file_id
+		LEFT JOIN media_file m ON m.id = a.audio_file_id
+		WHERE a.id = ?`, id).Scan(
+		&d.SongID, &d.Artist, &d.SongTitle, &d.Kind, &d.Genre, &d.Year, &d.BPM, &d.OriginalTitle, &d.GemaRelevant, &d.IsOwnWork,
+		&d.SongNotes, &d.Title, &d.Variant, &d.DurationSec, &d.Solos, &d.StageLight, &d.StartBy, &d.Comment, &d.AcousticOK,
+		&d.Active, &d.Lyrics, &audioPath, &audioRef, &audioStatus, &audioID, &d.UpdatedAt, &d.LyricsID, &d.LyricsTitle, &d.UsedIn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrSongNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	sheets, err := loadSheetRefs(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	d.Sheets = append([]SheetRef{}, sheets[id]...)
+	d.Lyrics = strings.TrimSuffix(d.Lyrics, ".docx")
+	d.Audio = audioRef
+	if audioPath != "" {
+		d.Audio = audioPath
+	}
+	d.AudioLinked = audioStatus == "linked"
+	if d.AudioLinked {
+		d.AudioID = audioID
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT c.id, c.priority, c.singer_mode, COALESCE(c.pitch_shift, ''), COALESCE(c.guitar_tuning, ''),
+		       COALESCE(c.song_key, ''), COALESCE(c.bass_tuning, ''), COALESCE(c.start_note, ''), c.is_duet,
+		       COALESCE((SELECT group_concat(person_id) FROM
+		           (SELECT person_id FROM arrangement_cast_singer WHERE cast_id = c.id ORDER BY position)), '')
+		FROM arrangement_cast c WHERE c.arrangement_id = ? ORDER BY c.priority`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var c Cast
+		var singers string
+		if err := rows.Scan(&c.ID, &c.Priority, &c.Mode, &c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote, &c.Duet, &singers); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		c.Singers = []int64{}
+		for _, p := range splitList(singers) {
+			if n, err := strconv.ParseInt(p, 10, 64); err == nil {
+				c.Singers = append(c.Singers, n)
+			}
+		}
+		d.Casts = append(d.Casts, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if err := eachRow(ctx, s.db, `SELECT person_id, readiness FROM arrangement_readiness WHERE arrangement_id = ?`, []any{id},
+		func(rows *sql.Rows) error {
+			var pid int64
+			var r string
+			if err := rows.Scan(&pid, &r); err != nil {
+				return err
+			}
+			d.Readiness[strconv.FormatInt(pid, 10)] = r
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	if err := eachRow(ctx, s.db, `SELECT to_arrangement_id FROM transition WHERE from_arrangement_id = ? ORDER BY rowid`, []any{id},
+		func(rows *sql.Rows) error {
+			var to int64
+			if err := rows.Scan(&to); err != nil {
+				return err
+			}
+			d.TransitionsTo = append(d.TransitionsTo, to)
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	err = eachRow(ctx, s.db, `SELECT id, stage_title, is_active FROM arrangement WHERE song_id = ? AND id <> ? ORDER BY stage_title COLLATE NOCASE`,
+		[]any{d.SongID, id}, func(rows *sql.Rows) error {
+			var r SongRef
+			if err := rows.Scan(&r.ID, &r.Title, &r.Active); err != nil {
+				return err
+			}
+			d.Siblings = append(d.Siblings, r)
+			return nil
+		})
+	return d, err
+}
+
+// SaveSong creates (d.ID == 0) or updates an arrangement and its work. It returns the arrangement id.
+func (s *Store) SaveSong(ctx context.Context, d *SongDetail, user string) (int64, error) {
+	if err := normalizeSong(d); err != nil {
+		return 0, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	ts := now()
+	var oldAudioID, oldLyricsID sql.NullInt64
+	action := "create"
+	if d.ID != 0 {
+		action = "update"
+		var updatedAt string
+		err := tx.QueryRowContext(ctx, `SELECT updated_at, audio_file_id, lyrics_file_id FROM arrangement WHERE id = ?`, d.ID).
+			Scan(&updatedAt, &oldAudioID, &oldLyricsID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrSongNotFound
+		}
+		if err != nil {
+			return 0, err
+		}
+		if d.UpdatedAt != "" && d.UpdatedAt != updatedAt {
+			return 0, ErrSongConflict
+		}
+	}
+
+	// Work: the given one, else an existing one with the same artist and title, else a new one.
+	songID := d.SongID
+	if songID == 0 {
+		err := tx.QueryRowContext(ctx, `SELECT id FROM song WHERE COALESCE(artist, '') = ? AND title = ?`, d.Artist, d.SongTitle).Scan(&songID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return 0, err
+		}
+	}
+	var scope undoScope
+	if d.ID != 0 {
+		scope.arrangements = []int64{d.ID}
+	}
+	var renamed []sibling // the other arrangements, when the title of the work changes
+	if songID != 0 {
+		scope.songs = []int64{songID}
+		if renamed, err = renamedSiblings(ctx, tx, songID, d); err != nil {
+			return 0, err
+		}
+		for _, r := range renamed {
+			scope.arrangements = append(scope.arrangements, r.id)
+		}
+	}
+	rec, err := s.record(ctx, tx, user, scope)
+	if err != nil {
+		return 0, err
+	}
+	songArgs := []any{d.Kind, nullIfEmpty(d.Artist), d.SongTitle, nullIfZero(d.Year), nullIfEmpty(d.Genre), nullIfZeroF(d.BPM),
+		nullIfEmpty(d.OriginalTitle), d.IsOwnWork, d.GemaRelevant, nullIfEmpty(d.SongNotes), ts}
+	if songID == 0 {
+		res, err := tx.ExecContext(ctx, `INSERT INTO song(kind, artist, title, year, genre, bpm, original_title, is_own_work,
+			gema_relevant, notes, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, songArgs...)
+		if err != nil {
+			return 0, uniqueErr(err, "there is already a song “{title}” by {artist}", "title", d.SongTitle, "artist", d.Artist)
+		}
+		songID, _ = res.LastInsertId()
+		rec.scope.songs = append(rec.scope.songs, songID)
+	} else {
+		res, err := tx.ExecContext(ctx, `UPDATE song SET kind=?, artist=?, title=?, year=?, genre=?, bpm=?, original_title=?,
+			is_own_work=?, gema_relevant=?, notes=?, updated_at=? WHERE id=?`, append(songArgs, songID)...)
+		if err != nil {
+			return 0, uniqueErr(err, "there is already another song “{title}” by {artist}", "title", d.SongTitle, "artist", d.Artist)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return 0, invalid("the song (work) no longer exists")
+		}
+	}
+
+	for _, r := range renamed {
+		title := stageTitle(d.SongTitle, r.variant)
+		if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET stage_title = ?, updated_at = ? WHERE id = ?`, title, ts, r.id); err != nil {
+			return 0, titleErr(err, title)
+		}
+		if err := logEntity(ctx, tx, "arrangement", r.id, "update", user, map[string]any{"title": title}); err != nil {
+			return 0, err
+		}
+	}
+
+	// Media: keep the existing link when the name did not change (it may already be linked to Nextcloud).
+	audioID, err := mediaFor(ctx, tx, "audio", d.Audio, oldAudioID)
+	if err != nil {
+		return 0, err
+	}
+	lyricsID, err := mediaFor(ctx, tx, "lyrics", d.Lyrics, oldLyricsID)
+	if err != nil {
+		return 0, err
+	}
+
+	arrArgs := []any{songID, d.Title, nullIfEmpty(d.Variant), nullIfZero(d.DurationSec), nullIfEmpty(d.Solos), nullIfEmpty(d.StageLight),
+		nullIfEmpty(d.StartBy), nullIfEmpty(d.Comment), d.AcousticOK, audioID, lyricsID, d.Active, ts}
+	id := d.ID
+	if id == 0 {
+		res, err := tx.ExecContext(ctx, `INSERT INTO arrangement(song_id, stage_title, variant_label, duration_sec, solos_info,
+			stage_light, start_by, comment, is_acoustic_ok, audio_file_id, lyrics_file_id, is_active, updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, arrArgs...)
+		if err != nil {
+			return 0, titleErr(err, d.Title)
+		}
+		id, _ = res.LastInsertId()
+		rec.scope.arrangements = append(rec.scope.arrangements, id)
+	} else {
+		var oldSongID int64
+		if err := tx.QueryRowContext(ctx, `SELECT song_id FROM arrangement WHERE id = ?`, id).Scan(&oldSongID); err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET song_id=?, stage_title=?, variant_label=?, duration_sec=?, solos_info=?,
+			stage_light=?, start_by=?, comment=?, is_acoustic_ok=?, audio_file_id=?, lyrics_file_id=?, is_active=?, updated_at=?
+			WHERE id=?`, append(arrArgs, id)...); err != nil {
+			return 0, titleErr(err, d.Title)
+		}
+		if oldSongID != songID {
+			if err := deleteOrphanSong(ctx, tx, oldSongID); err != nil {
+				return 0, err
+			}
+		}
+	}
+
+	if err := writeCasts(ctx, tx, id, d.Casts); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM arrangement_readiness WHERE arrangement_id = ?`, id); err != nil {
+		return 0, err
+	}
+	for pid, r := range d.Readiness {
+		n, _ := strconv.ParseInt(pid, 10, 64)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO arrangement_readiness(arrangement_id, person_id, readiness) VALUES (?,?,?)`, id, n, r); err != nil {
+			return 0, foreignKey(err, "unknown substitute {person}", "person", pid)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM transition WHERE from_arrangement_id = ?`, id); err != nil {
+		return 0, err
+	}
+	for _, to := range d.TransitionsTo {
+		if to == id {
+			return 0, invalid("a song cannot follow itself")
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO transition(from_arrangement_id, to_arrangement_id) VALUES (?,?)`, id, to); err != nil {
+			return 0, foreignKey(err, "unknown following song")
+		}
+	}
+	if err := logEntity(ctx, tx, "arrangement", id, action, user, map[string]any{"title": d.Title}); err != nil {
+		return 0, err
+	}
+	return id, rec.commit(ctx)
+}
+
+// DeleteSong removes an arrangement that no setlist uses, and its work when no other arrangement is left.
+func (s *Store) DeleteSong(ctx context.Context, id int64, user string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rec, err := s.record(ctx, tx, user, undoScope{arrangements: []int64{id}})
+	if err != nil {
+		return err
+	}
+	title, used, err := deleteSongTx(ctx, tx, id, user)
+	if err != nil {
+		return err
+	}
+	if used > 0 {
+		return invalid("“{title}” is used in {n} setlist(s) and cannot be deleted. Set it to “no longer in the repertoire” instead.", "title", title, "n", used)
+	}
+	return rec.commit(ctx)
+}
+
+// stageTitle is the title of an arrangement in the repertoire and in setlists: "Angels", "Angels (L)".
+// It always follows from the work title and the variant.
+func stageTitle(songTitle, variant string) string {
+	if variant == "" {
+		return songTitle
+	}
+	return songTitle + " (" + variant + ")"
+}
+
+type sibling struct {
+	id      int64
+	variant string
+}
+
+// renamedSiblings returns the other arrangements of the work when saving d changes the title of the work.
+func renamedSiblings(ctx context.Context, tx *sql.Tx, songID int64, d *SongDetail) ([]sibling, error) {
+	var list []sibling
+	err := eachRow(ctx, tx, `SELECT a.id, COALESCE(a.variant_label, '') FROM arrangement a JOIN song s ON s.id = a.song_id
+		WHERE s.id = ? AND s.title <> ? AND a.id <> ? ORDER BY a.id`, []any{songID, d.SongTitle, d.ID},
+		func(rows *sql.Rows) error {
+			var r sibling
+			err := rows.Scan(&r.id, &r.variant)
+			list = append(list, r)
+			return err
+		})
+	return list, err
+}
+
+func titleErr(err error, title string) error {
+	return uniqueErr(err, "the title “{title}” already exists, please tell them apart by the variant", "title", title)
+}
+
+func normalizeSong(d *SongDetail) error {
+	for _, p := range []*string{&d.Artist, &d.SongTitle, &d.Kind, &d.Genre, &d.OriginalTitle, &d.SongNotes, &d.Title, &d.Variant,
+		&d.Solos, &d.StageLight, &d.StartBy, &d.Comment, &d.Lyrics, &d.Audio} {
+		*p = strings.TrimSpace(*p)
+	}
+	d.Lyrics = strings.TrimSuffix(d.Lyrics, ".docx")
+	if d.Kind == "" {
+		d.Kind = "song"
+	}
+	if !songKinds[d.Kind] {
+		return invalid("unknown type “{kind}”", "kind", d.Kind)
+	}
+	if d.SongTitle == "" {
+		return invalid("the title is missing")
+	}
+	d.Title = stageTitle(d.SongTitle, d.Variant)
+	if d.DurationSec < 0 || d.DurationSec > 4*3600 {
+		return invalid("invalid length")
+	}
+	if d.Year != 0 && (d.Year < 1000 || d.Year > 9999) {
+		return invalid("invalid year {year}", "year", d.Year)
+	}
+	if d.BPM < 0 || d.BPM > 400 {
+		return invalid("invalid tempo")
+	}
+	if !d.AcousticOK && acousticRe.MatchString(d.Comment) {
+		d.AcousticOK = true
+	}
+	for i := range d.Casts {
+		c := &d.Casts[i]
+		c.Priority = i + 1 // order in the list = 1., 2. singer
+		if c.Mode == "" {
+			c.Mode = "persons"
+		}
+		if !castModes[c.Mode] {
+			return invalid("unknown kind of singers “{mode}”", "mode", c.Mode)
+		}
+		seen := map[int64]bool{}
+		for _, p := range c.Singers {
+			if seen[p] {
+				return invalid("singer {n}: someone is entered twice", "n", c.Priority)
+			}
+			seen[p] = true
+		}
+		if c.Mode != "persons" {
+			c.Singers = nil
+		} else if len(c.Singers) == 0 {
+			return invalid("singer {n}: please choose singers or set “All”, “?” or “no vocals”", "n", c.Priority)
+		}
+		for _, p := range []*string{&c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote} {
+			*p = strings.TrimSpace(*p)
+		}
+	}
+	for pid, r := range d.Readiness {
+		if r == "" {
+			delete(d.Readiness, pid)
+			continue
+		}
+		if !readinessKinds[r] {
+			return invalid("unknown answer “{value}” for a substitute", "value", r)
+		}
+		if _, err := strconv.ParseInt(pid, 10, 64); err != nil {
+			return invalid("invalid person “{person}”", "person", pid)
+		}
+	}
+	return nil
+}
+
+// writeCasts updates the casts in place (setlists may pin a cast id) and replaces their singers.
+func writeCasts(ctx context.Context, tx *sql.Tx, arrangementID int64, casts []Cast) error {
+	existing := map[int64]bool{}
+	err := eachRow(ctx, tx, `SELECT id FROM arrangement_cast WHERE arrangement_id = ?`, []any{arrangementID}, func(rows *sql.Rows) error {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		existing[id] = true
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	// Free the priorities first, so that swapping 1. and 2. singer does not hit UNIQUE(arrangement_id, priority).
+	if _, err := tx.ExecContext(ctx, `UPDATE arrangement_cast SET priority = -id WHERE arrangement_id = ?`, arrangementID); err != nil {
+		return err
+	}
+	keep := map[int64]bool{}
+	for _, c := range casts {
+		// A duet needs at least two singers.
+		duet := c.Duet && c.Mode == "persons" && len(c.Singers) >= 2
+		args := []any{c.Priority, c.Mode, nullIfEmpty(c.Pitch), nullIfEmpty(c.Guitar), nullIfEmpty(c.Key), nullIfEmpty(c.Bass), nullIfEmpty(c.StartNote), duet}
+		id := c.ID
+		if id != 0 && existing[id] {
+			if _, err := tx.ExecContext(ctx, `UPDATE arrangement_cast SET priority=?, singer_mode=?, pitch_shift=?, guitar_tuning=?,
+				song_key=?, bass_tuning=?, start_note=?, is_duet=? WHERE id=?`, append(args, id)...); err != nil {
+				return err
+			}
+		} else {
+			res, err := tx.ExecContext(ctx, `INSERT INTO arrangement_cast(arrangement_id, priority, singer_mode, pitch_shift,
+				guitar_tuning, song_key, bass_tuning, start_note, is_duet) VALUES (?,?,?,?,?,?,?,?,?)`, append([]any{arrangementID}, args...)...)
+			if err != nil {
+				return err
+			}
+			id, _ = res.LastInsertId()
+		}
+		keep[id] = true
+		if _, err := tx.ExecContext(ctx, `DELETE FROM arrangement_cast_singer WHERE cast_id = ?`, id); err != nil {
+			return err
+		}
+		for i, p := range c.Singers {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO arrangement_cast_singer(cast_id, person_id, position) VALUES (?,?,?)`, id, p, i+1); err != nil {
+				return foreignKey(err, "unknown singer")
+			}
+		}
+	}
+	for id := range existing {
+		if keep[id] {
+			continue
+		}
+		// Setlists that pinned this cast fall back to the automatic choice.
+		if _, err := tx.ExecContext(ctx, `UPDATE setlist_entry SET cast_id = NULL WHERE cast_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM arrangement_cast WHERE id = ?`, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mediaFor returns the media_file id for name: the old one if the name is unchanged, else an existing
+// row with that name (as the Songbase import does), else a new one with status missing.
+func mediaFor(ctx context.Context, tx *sql.Tx, kind, name string, old sql.NullInt64) (any, error) {
+	if name == "" {
+		return nil, nil
+	}
+	if old.Valid {
+		var ref, path string
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(legacy_ref, ''), COALESCE(source_path, '') FROM media_file WHERE id = ?`, old.Int64).
+			Scan(&ref, &path); err == nil {
+			if name == path || name == ref || name == strings.TrimSuffix(ref, ".docx") {
+				return old.Int64, nil
+			}
+		}
+	}
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM media_file WHERE kind = ? AND (legacy_ref = ? OR legacy_ref = ? OR source_path = ?)
+		ORDER BY status = 'linked' DESC, id LIMIT 1`, kind, name, name+".docx", name).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO media_file(kind, legacy_ref) VALUES (?, ?)`, kind, name)
+	if err != nil {
+		return nil, err
+	}
+	id, _ = res.LastInsertId()
+	return id, nil
+}
+
+func deleteOrphanSong(ctx context.Context, tx *sql.Tx, songID int64) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM song WHERE id = ?
+		AND NOT EXISTS (SELECT 1 FROM arrangement WHERE song_id = ?)
+		AND NOT EXISTS (SELECT 1 FROM medley_part WHERE part_song_id = ?)`, songID, songID, songID)
+	return err
+}
+
+// ---------------------------------------------------------------- Persons
+
+// PersonDetail is a band member or substitute in the Songbase person list.
+type PersonDetail struct {
+	ID       int64    `json:"id"`
+	Name     string   `json:"name"`
+	FullName string   `json:"fullName"`
+	IsMember bool     `json:"isMember"`
+	Active   bool     `json:"active"`
+	Roles    []string `json:"roles"`
+	Notes    string   `json:"notes"`
+	Songs    int      `json:"songs"` // read-only: arrangements this person sings in
+	// Color on screens (lyrics, setlists, stage) and PrintColor on white paper; "" = none, nil on saving = unchanged.
+	Color      *string `json:"color"`
+	PrintColor *string `json:"printColor"`
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// ListPersons returns all persons, also inactive ones.
+func (s *Store) ListPersons(ctx context.Context) ([]PersonDetail, error) {
+	list := []PersonDetail{}
+	err := eachRow(ctx, s.db, `
+		SELECT p.id, p.name, COALESCE(p.full_name, ''), p.is_member, p.is_active, COALESCE(p.notes, ''), COALESCE(p.color, ''), COALESCE(p.print_color, ''),
+		       COALESCE((SELECT group_concat(role) FROM person_role r WHERE r.person_id = p.id), ''),
+		       (SELECT count(DISTINCT c.arrangement_id) FROM arrangement_cast_singer cs JOIN arrangement_cast c ON c.id = cs.cast_id
+		         WHERE cs.person_id = p.id)
+		FROM person p ORDER BY p.is_active DESC, p.is_member DESC, p.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
+		var p PersonDetail
+		var roles string
+		if err := rows.Scan(&p.ID, &p.Name, &p.FullName, &p.IsMember, &p.Active, &p.Notes, &p.Color, &p.PrintColor, &roles, &p.Songs); err != nil {
+			return err
+		}
+		p.Roles = splitList(roles)
+		list = append(list, p)
+		return nil
+	})
+	return list, err
+}
+
+// SavePerson creates (p.ID == 0) or updates a person and returns the id.
+func (s *Store) SavePerson(ctx context.Context, p *PersonDetail, user string) (int64, error) {
+	p.Name = strings.TrimSpace(p.Name)
+	if p.Name == "" {
+		return 0, invalid("the name is missing")
+	}
+	for _, r := range p.Roles {
+		if !personRoles[r] {
+			return 0, invalid("unknown role “{role}”", "role", r)
+		}
+	}
+	for _, c := range []*string{p.Color, p.PrintColor} {
+		if c != nil && *c != "" && !hexColor.MatchString(*c) {
+			return 0, invalid("invalid color “{color}”", "color", *c)
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var scope undoScope
+	if p.ID != 0 {
+		scope.persons = []int64{p.ID}
+	}
+	rec, err := s.record(ctx, tx, user, scope)
+	if err != nil {
+		return 0, err
+	}
+	args := []any{p.Name, nullIfEmpty(p.FullName), p.IsMember, p.Active, nullIfEmpty(p.Notes)}
+	id := p.ID
+	action := "update"
+	if id == 0 {
+		action = "create"
+		res, err := tx.ExecContext(ctx, `INSERT INTO person(name, full_name, is_member, is_active, notes) VALUES (?,?,?,?,?)`, args...)
+		if err != nil {
+			return 0, uniqueErr(err, "“{name}” already exists", "name", p.Name)
+		}
+		id, _ = res.LastInsertId()
+		rec.scope.persons = append(rec.scope.persons, id)
+	} else {
+		res, err := tx.ExecContext(ctx, `UPDATE person SET name=?, full_name=?, is_member=?, is_active=?, notes=? WHERE id=?`, append(args, id)...)
+		if err != nil {
+			return 0, uniqueErr(err, "“{name}” already exists", "name", p.Name)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return 0, ErrPersonNotFound
+		}
+	}
+	for column, c := range map[string]*string{"color": p.Color, "print_color": p.PrintColor} {
+		if c == nil {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE person SET `+column+` = ? WHERE id = ?`, nullIfEmpty(strings.ToLower(*c)), id); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM person_role WHERE person_id = ?`, id); err != nil {
+		return 0, err
+	}
+	for _, r := range p.Roles {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO person_role(person_id, role) VALUES (?,?)`, id, r); err != nil {
+			return 0, err
+		}
+	}
+	if err := logEntity(ctx, tx, "person", id, action, user, map[string]any{"name": p.Name}); err != nil {
+		return 0, err
+	}
+	return id, rec.commit(ctx)
+}
+
+// ---------------------------------------------------------------- helpers
+
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func eachRow(ctx context.Context, q queryer, query string, args []any, fn func(*sql.Rows) error) error {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := fn(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func logEntity(ctx context.Context, tx *sql.Tx, entity string, id int64, action, user string, info map[string]any) error {
+	info["by"] = user
+	diff, _ := json.Marshal(info)
+	_, err := tx.ExecContext(ctx, `INSERT INTO change_log(entity, entity_id, action, diff_json) VALUES (?, ?, ?, ?)`,
+		entity, id, action, string(diff))
+	return err
+}
+
+func uniqueErr(err error, text string, params ...any) error {
+	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
+		return invalid(text, params...)
+	}
+	return err
+}
+
+func nullIfZeroF(f float64) any {
+	if f == 0 {
+		return nil
+	}
+	return f
+}

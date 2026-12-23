@@ -1,0 +1,255 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/SeeAge/setlist-manager/internal/db"
+	"github.com/SeeAge/setlist-manager/internal/msg"
+)
+
+// BandFiles creates, deletes and restores the folders of the bands. Deleting only puts a folder aside.
+type BandFiles interface {
+	// Create makes a band with an empty database. Its ID is made from the name and differs from every
+	// ID used so far, deleted bands and inUse included: users and copies on devices belong to an ID.
+	Create(ctx context.Context, name string, inUse []string) (Band, error)
+	// Delete puts the folder of a closed band aside.
+	Delete(ctx context.Context, id string) error
+	// Open opens a band again after Delete has failed.
+	Open(ctx context.Context, id string) (Band, error)
+	Deleted(ctx context.Context) ([]DeletedBand, error)
+	// Restore brings a deleted band back; ErrNoBand if folder is not one of Deleted.
+	Restore(ctx context.Context, folder string) (Band, error)
+}
+
+// DeletedBand is a band that can be restored.
+type DeletedBand struct {
+	Folder    string `json:"folder"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	DeletedAt int64  `json:"deletedAt"` // Unix seconds
+}
+
+var ErrNoBand = msg.New("this band does not exist")
+
+// drainTime is how long deleting a band waits for its running requests.
+const drainTime = 5 * time.Second
+
+const maxBandName = 60
+
+// managedBand is a band in the administration, with what would be lost by deleting it.
+type managedBand struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	First    bool   `json:"first"` // cannot be deleted
+	Songs    int    `json:"songs"`
+	Setlists int    `json:"setlists"`
+	Users    int    `json:"users"`
+}
+
+func cleanBandName(name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	switch {
+	case name == "":
+		return "", msg.New("please enter a name")
+	case utf8.RuneCountInString(name) > maxBandName:
+		return "", msg.New("the name may have at most {max} characters", "max", maxBandName)
+	case strings.ContainsFunc(name, unicode.IsControl):
+		return "", msg.New("the name contains invalid characters")
+	}
+	return name, nil
+}
+
+// registerBandAdmin adds the administration of the bands, for admins only.
+func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
+	files := cfg.BandFiles
+	var mu sync.Mutex // one change at a time
+
+	admin := func(next http.HandlerFunc) http.HandlerFunc { return signedIn(requireRole(RoleAdmin, next)) }
+	// change runs a change to its end, even if the browser goes away meanwhile.
+	change := func(next func(ctx context.Context, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
+		return admin(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			next(context.WithoutCancel(r.Context()), w, r)
+		})
+	}
+	// nameFree answers the request with an error if another band than id has the name.
+	nameFree := func(w http.ResponseWriter, name, id string) bool {
+		for _, b := range reg.infos() {
+			if b.ID != id && strings.EqualFold(b.Name, name) {
+				httpError(w, http.StatusConflict, msg.New("there is already a band “{name}”", "name", b.Name))
+				return false
+			}
+		}
+		return true
+	}
+	readName := func(w http.ResponseWriter, r *http.Request, id string) (string, bool) {
+		var req struct {
+			Name string `json:"name"`
+		}
+		if !readJSON(w, r, &req) {
+			return "", false
+		}
+		name, err := cleanBandName(req.Name)
+		if err != nil {
+			httpError(w, http.StatusBadRequest, err)
+			return "", false
+		}
+		return name, nameFree(w, name, id)
+	}
+	usersByBand := func(ctx context.Context) (map[string]int, error) {
+		n := map[string]int{}
+		if cfg.Accounts == nil {
+			return n, nil
+		}
+		users, err := cfg.Accounts.List(ctx)
+		for _, u := range users {
+			if u.Band != "" {
+				n[u.Band]++
+			}
+		}
+		return n, err
+	}
+
+	mux.HandleFunc("GET /api/bands/manage", admin(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		users, err := usersByBand(r.Context())
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, err)
+			return
+		}
+		bands := []managedBand{}
+		for _, info := range reg.infos() {
+			b, _ := reg.find(info.ID)
+			m := managedBand{ID: b.ID, Name: b.Name, First: reg.isFirst(b.ID), Users: users[b.ID]}
+			if err := b.Editor.DB().QueryRowContext(r.Context(), `SELECT (SELECT count(*) FROM song), (SELECT count(*) FROM setlist)`).Scan(&m.Songs, &m.Setlists); err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			bands = append(bands, m)
+		}
+		deleted, err := files.Deleted(r.Context())
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"bands": bands, "deleted": deleted})
+	}))
+
+	mux.HandleFunc("POST /api/bands", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		name, ok := readName(w, r, "")
+		if !ok {
+			return
+		}
+		// Users of a band whose folder was removed by hand must not get into the new one.
+		users, err := usersByBand(ctx)
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, err)
+			return
+		}
+		inUse := []string{}
+		for id := range users {
+			inUse = append(inUse, id)
+		}
+		for _, b := range reg.infos() {
+			inUse = append(inUse, b.ID)
+		}
+		b, err := files.Create(ctx, name, inUse)
+		if err == nil {
+			err = reg.add(b)
+		}
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, msg.New("the band could not be created: {error}", "error", err))
+			return
+		}
+		slog.Info("band created", "by", identityOf(r).User, "band", b.ID, "name", name)
+		writeJSON(w, http.StatusCreated, map[string]string{"id": b.ID, "name": b.Name})
+	}))
+
+	mux.HandleFunc("PUT /api/bands/{id}", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		b, ok := reg.find(r.PathValue("id"))
+		if !ok {
+			httpError(w, http.StatusNotFound, ErrNoBand)
+			return
+		}
+		name, ok := readName(w, r, b.ID)
+		if !ok {
+			return
+		}
+		if err := db.SetBandName(ctx, b.Editor.DB(), name); err != nil {
+			httpError(w, http.StatusInternalServerError, err)
+			return
+		}
+		reg.rename(b.ID, name)
+		slog.Info("band renamed", "by", identityOf(r).User, "band", b.ID, "from", b.Name, "to", name)
+		writeJSON(w, http.StatusOK, map[string]string{"id": b.ID, "name": name})
+	}))
+
+	// ?name= must be the current name, so nobody deletes a band by a slip or from an outdated page.
+	mux.HandleFunc("DELETE /api/bands/{id}", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		b, ok := reg.find(r.PathValue("id"))
+		switch {
+		case !ok:
+			httpError(w, http.StatusNotFound, ErrNoBand)
+			return
+		case reg.isFirst(b.ID):
+			httpError(w, http.StatusBadRequest, msg.New("the first band cannot be deleted"))
+			return
+		case r.URL.Query().Get("name") != b.Name:
+			httpError(w, http.StatusBadRequest, msg.New("to delete, please enter the name “{name}” exactly", "name", b.Name))
+			return
+		}
+		reg.remove(b.ID, drainTime)
+		err := b.close()
+		if err == nil {
+			err = files.Delete(ctx, b.ID)
+		}
+		if err != nil {
+			again, openErr := files.Open(ctx, b.ID)
+			if openErr == nil {
+				openErr = reg.add(again)
+			}
+			httpError(w, http.StatusInternalServerError, msg.New("the band could not be deleted: {error}", "error", errors.Join(err, openErr)))
+			return
+		}
+		slog.Info("band deleted", "by", identityOf(r).User, "band", b.ID, "name", b.Name)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	mux.HandleFunc("POST /api/bands/deleted/{folder}/restore", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		folder := r.PathValue("folder")
+		deleted, err := files.Deleted(ctx)
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, err)
+			return
+		}
+		for _, d := range deleted {
+			if d.Folder == folder && !nameFree(w, d.Name, "") {
+				return
+			}
+		}
+		b, err := files.Restore(ctx, folder)
+		if errors.Is(err, ErrNoBand) {
+			httpError(w, http.StatusNotFound, err)
+			return
+		}
+		if err == nil {
+			err = reg.add(b)
+		}
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, msg.New("the band could not be restored: {error}", "error", err))
+			return
+		}
+		slog.Info("band restored", "by", identityOf(r).User, "band", b.ID, "name", b.Name)
+		writeJSON(w, http.StatusOK, map[string]string{"id": b.ID, "name": b.Name})
+	}))
+}

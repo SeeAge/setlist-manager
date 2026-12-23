@@ -1,0 +1,452 @@
+// Package accounts stores the users of the app, their rights and their sessions. They live in a
+// database of their own (users.sqlite), because every band has a separate database and admins see all bands.
+package accounts
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/SeeAge/setlist-manager/internal/db"
+	"github.com/SeeAge/setlist-manager/internal/msg"
+)
+
+const (
+	// SessionLifetime: a device stays signed in this long after its last contact with the server.
+	SessionLifetime = 180 * 24 * time.Hour
+	// renewAfter limits how often using a session writes to the database.
+	renewAfter = 24 * time.Hour
+
+	minPassword = 10
+	maxPassword = 200
+)
+
+var (
+	ErrNotFound  = msg.New("this user no longer exists")
+	ErrLogin     = msg.New("wrong username or password")
+	ErrLastAdmin = msg.New("this is the last active administrator – without them nobody could manage users any more")
+)
+
+// InputError is a problem with the entered data; the message is shown to the user.
+type InputError struct{ *msg.Message }
+
+func (e InputError) Unwrap() error { return e.Message }
+
+func invalid(text string, params ...any) error { return InputError{msg.New(text, params...)} }
+
+const schema = `
+CREATE TABLE IF NOT EXISTS user (
+    id              INTEGER PRIMARY KEY,
+    login           TEXT    NOT NULL UNIQUE,            -- lower case
+    name            TEXT    NOT NULL,
+    password_hash   TEXT    NOT NULL,
+    is_active       INTEGER NOT NULL DEFAULT 1,
+    is_admin        INTEGER NOT NULL DEFAULT 0,         -- everything, all bands
+    band            TEXT    NOT NULL DEFAULT '',        -- ID of the only band of a user who is not admin
+    edit_setlists   INTEGER NOT NULL DEFAULT 0,
+    edit_repertoire INTEGER NOT NULL DEFAULT 0,
+    created_at      INTEGER NOT NULL,
+    last_login_at   INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS session (
+    token_hash      TEXT    PRIMARY KEY,                -- SHA-256, so a copy of the database opens no session
+    user_id         INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    last_seen_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_session_user ON session(user_id);
+-- Credentials from the environment that were already taken over (hash), see EnsureEnvUser.
+CREATE TABLE IF NOT EXISTS env_user (key TEXT PRIMARY KEY, hash TEXT NOT NULL);
+`
+
+// User is an account. Everybody may view the data of their band; the Edit flags allow changes.
+type User struct {
+	ID             int64  `json:"id"`
+	Login          string `json:"login"`
+	Name           string `json:"name"`
+	Active         bool   `json:"active"`
+	Admin          bool   `json:"admin"`
+	Band           string `json:"band"`
+	EditSetlists   bool   `json:"editSetlists"`
+	EditRepertoire bool   `json:"editRepertoire"`
+	LastLogin      int64  `json:"lastLogin"` // Unix seconds, 0 = never
+}
+
+type Store struct {
+	db  *sql.DB
+	now func() time.Time
+}
+
+// Open opens or creates the user database at path.
+func Open(ctx context.Context, path string) (*Store, error) {
+	d, err := db.Connect(path)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := d.ExecContext(ctx, schema); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("Benutzerdatenbank %s: %w", path, err)
+	}
+	return &Store{db: d, now: time.Now}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+const userColumns = `u.id, u.login, u.name, u.is_active, u.is_admin, u.band, u.edit_setlists, u.edit_repertoire, u.last_login_at`
+
+func scanUser(row interface{ Scan(...any) error }, more ...any) (User, error) {
+	var u User
+	err := row.Scan(append([]any{&u.ID, &u.Login, &u.Name, &u.Active, &u.Admin, &u.Band, &u.EditSetlists, &u.EditRepertoire, &u.LastLogin}, more...)...)
+	return u, err
+}
+
+// List returns all users by name.
+func (s *Store) List(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userColumns+` FROM user u ORDER BY u.name COLLATE NOCASE, u.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []User{}
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, u)
+	}
+	return list, rows.Err()
+}
+
+func normalizeLogin(login string) string { return strings.ToLower(strings.TrimSpace(login)) }
+
+func clean(u *User) error {
+	u.Name = strings.TrimSpace(u.Name)
+	if u.Name == "" {
+		u.Name = strings.TrimSpace(u.Login) // as typed, with capitals
+	}
+	u.Login = normalizeLogin(u.Login)
+	switch {
+	case u.Login == "":
+		return invalid("please enter a username")
+	case strings.ContainsFunc(u.Login, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }):
+		return invalid("the username must not contain spaces")
+	case utf8.RuneCountInString(u.Login) > 60 || utf8.RuneCountInString(u.Name) > 60:
+		return invalid("name and username may have at most 60 characters")
+	case !u.Admin && u.Band == "":
+		return invalid("please choose a band")
+	}
+	if u.Admin { // admins may do everything; stale restrictions would only confuse
+		u.Band, u.EditSetlists, u.EditRepertoire = "", false, false
+	}
+	return nil
+}
+
+func checkNewPassword(password string) error {
+	if utf8.RuneCountInString(password) < minPassword {
+		return invalid("the password needs at least {min} characters", "min", minPassword)
+	}
+	if len(password) > maxPassword {
+		return invalid("the password is too long")
+	}
+	return nil
+}
+
+func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func checkLoginFree(ctx context.Context, tx *sql.Tx, login string, id int64) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user WHERE login = ? AND id <> ?`, login, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return invalid("the username “{login}” already exists", "login", login)
+	}
+	return nil
+}
+
+func hasAdmin(ctx context.Context, tx *sql.Tx) (bool, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user WHERE is_admin = 1 AND is_active = 1`).Scan(&n)
+	return n > 0, err
+}
+
+func requireAdminLeft(ctx context.Context, tx *sql.Tx) error {
+	if ok, err := hasAdmin(ctx, tx); err != nil || ok {
+		return err
+	}
+	return ErrLastAdmin
+}
+
+func (s *Store) insert(ctx context.Context, tx *sql.Tx, u *User, hash string) error {
+	res, err := tx.ExecContext(ctx, `INSERT INTO user(login, name, password_hash, is_active, is_admin, band, edit_setlists, edit_repertoire, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.Login, u.Name, hash, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, s.now().Unix())
+	if err != nil {
+		return err
+	}
+	u.ID, err = res.LastInsertId()
+	return err
+}
+
+// Create adds a user and sets u.ID.
+func (s *Store) Create(ctx context.Context, u *User, password string) error {
+	if err := clean(u); err != nil {
+		return err
+	}
+	if err := checkNewPassword(password); err != nil {
+		return err
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := checkLoginFree(ctx, tx, u.Login, 0); err != nil {
+			return err
+		}
+		return s.insert(ctx, tx, u, hash)
+	})
+}
+
+// Update saves u; an empty password keeps the current one. A new password or deactivating the
+// account signs the user out on all devices, except for the session keepToken ("" = none).
+func (s *Store) Update(ctx context.Context, u *User, password, keepToken string) error {
+	if err := clean(u); err != nil {
+		return err
+	}
+	hash := ""
+	if password != "" {
+		if err := checkNewPassword(password); err != nil {
+			return err
+		}
+		var err error
+		if hash, err = hashPassword(password); err != nil {
+			return err
+		}
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := checkLoginFree(ctx, tx, u.Login, u.ID); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE user SET login = ?, name = ?, is_active = ?, is_admin = ?, band = ?, edit_setlists = ?, edit_repertoire = ?,
+			password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END WHERE id = ?`,
+			u.Login, u.Name, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, hash, hash, u.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		if hash != "" || !u.Active {
+			if err := dropSessions(ctx, tx, u.ID, keepToken); err != nil {
+				return err
+			}
+		}
+		return requireAdminLeft(ctx, tx)
+	})
+}
+
+// Delete removes a user and signs them out everywhere.
+func (s *Store) Delete(ctx context.Context, id int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM user WHERE id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return requireAdminLeft(ctx, tx)
+	})
+}
+
+// ChangePassword sets a user's own password after checking the current one (ErrLogin if wrong).
+// The session token stays signed in, all other devices have to sign in again.
+func (s *Store) ChangePassword(ctx context.Context, id int64, current, password, token string) error {
+	var old string
+	if err := s.db.QueryRowContext(ctx, `SELECT password_hash FROM user WHERE id = ?`, id).Scan(&old); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	if !checkPassword(old, current) {
+		return ErrLogin
+	}
+	if err := checkNewPassword(password); err != nil {
+		return err
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE user SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+			return err
+		}
+		return dropSessions(ctx, tx, id, token)
+	})
+}
+
+// ---------------------------------------------------------------- sessions
+
+func tokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func dropSessions(ctx context.Context, tx *sql.Tx, userID int64, keepToken string) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM session WHERE user_id = ? AND token_hash <> ?`, userID, tokenHash(keepToken))
+	return err
+}
+
+// Login checks the password and starts a session. ErrLogin says neither whether the user exists
+// nor whether the account is deactivated.
+func (s *Store) Login(ctx context.Context, login, password string) (User, string, error) {
+	var hash string
+	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+`, u.password_hash FROM user u WHERE u.login = ?`, normalizeLogin(login)), &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		checkPassword(dummyHash, password)
+		return User{}, "", ErrLogin
+	}
+	if err != nil {
+		return User{}, "", err
+	}
+	if !checkPassword(hash, password) || !u.Active {
+		return User{}, "", ErrLogin
+	}
+	raw := make([]byte, 32)
+	rand.Read(raw)
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	now := s.now()
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE last_seen_at < ?`, now.Add(-SessionLifetime).Unix()); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE user SET last_login_at = ? WHERE id = ?`, now.Unix(), u.ID); err != nil {
+			return err
+		}
+		// Only if the password is still the checked one: it may have been changed meanwhile.
+		res, err := tx.ExecContext(ctx, `INSERT INTO session(token_hash, user_id, last_seen_at)
+			SELECT ?, id, ? FROM user WHERE id = ? AND is_active = 1 AND password_hash = ?`, tokenHash(token), now.Unix(), u.ID, hash)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrLogin
+		}
+		return nil
+	})
+	if err != nil {
+		return User{}, "", err
+	}
+	u.LastLogin = now.Unix()
+	return u, token, nil
+}
+
+// Session returns the user of a session with their current rights; ok is false if the session is
+// unknown or expired. renewed: the session was extended, so the cookie should be as well.
+func (s *Store) Session(ctx context.Context, token string) (u User, renewed, ok bool, err error) {
+	if token == "" {
+		return User{}, false, false, nil
+	}
+	now := s.now()
+	var seen int64
+	u, err = scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+`, s.last_seen_at FROM session s JOIN user u ON u.id = s.user_id
+		WHERE s.token_hash = ? AND s.last_seen_at >= ? AND u.is_active = 1`, tokenHash(token), now.Add(-SessionLifetime).Unix()), &seen)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, false, false, nil
+	}
+	if err != nil {
+		return User{}, false, false, err
+	}
+	if now.Sub(time.Unix(seen, 0)) > renewAfter {
+		if _, err := s.db.ExecContext(ctx, `UPDATE session SET last_seen_at = ? WHERE token_hash = ?`, now.Unix(), tokenHash(token)); err != nil {
+			return User{}, false, false, err
+		}
+		renewed = true
+	}
+	return u, renewed, true, nil
+}
+
+// Logout ends a session.
+func (s *Store) Logout(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM session WHERE token_hash = ?`, tokenHash(token))
+	return err
+}
+
+// ---------------------------------------------------------------- accounts from the environment
+
+// EnsureEnvUser takes over an account from the environment (.env): on the first start, and again
+// whenever its login or password there has changed. So an existing installation keeps its access, and a
+// forgotten admin password can be reset in the .env, while passwords changed in the app survive a restart.
+// An admin is also restored if no active admin is left. key names the setting, u the account if it is new.
+func (s *Store) EnsureEnvUser(ctx context.Context, key string, u User, password string) (changed bool, err error) {
+	if err := clean(&u); err != nil {
+		return false, err
+	}
+	credentials := u.Login + "\n" + password
+	var known string
+	if err := s.db.QueryRowContext(ctx, `SELECT hash FROM env_user WHERE key = ?`, key).Scan(&known); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	taken := known != "" && checkPassword(known, credentials)
+	if taken && !u.Admin {
+		return false, nil
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return false, err
+	}
+	if known, err = hashPassword(credentials); err != nil {
+		return false, err
+	}
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		if taken {
+			if ok, err := hasAdmin(ctx, tx); err != nil || ok {
+				return err
+			}
+		}
+		changed = true
+		var id int64
+		err := tx.QueryRowContext(ctx, `SELECT id FROM user WHERE login = ?`, u.Login).Scan(&id)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			u.Active = true
+			err = s.insert(ctx, tx, &u, hash)
+		case err != nil:
+		case u.Admin:
+			if _, err = tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, is_active = 1, is_admin = 1, band = '', edit_setlists = 0, edit_repertoire = 0 WHERE id = ?`, hash, id); err == nil {
+				err = dropSessions(ctx, tx, id, "")
+			}
+		default: // rights set in the app stay
+			if _, err = tx.ExecContext(ctx, `UPDATE user SET password_hash = ? WHERE id = ?`, hash, id); err == nil {
+				err = dropSessions(ctx, tx, id, "")
+			}
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO env_user(key, hash) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET hash = excluded.hash`, key, known)
+		return err
+	})
+	return changed && err == nil, err
+}

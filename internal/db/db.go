@@ -1,0 +1,220 @@
+// Package db opens the SQLite database of the app (schema: datenmodell/schema.sql).
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/SeeAge/setlist-manager/datenmodell"
+	_ "modernc.org/sqlite" // pure Go driver, works with CGO_ENABLED=0 (Docker image from scratch)
+)
+
+// Open opens or creates the database of a band at path. A new or empty file gets the schema.
+func Open(ctx context.Context, path string) (*sql.DB, error) {
+	db, err := Connect(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("Datenbank %s: %w", path, err)
+	}
+	return db, nil
+}
+
+// Connect opens the SQLite file at path with the settings of the app, without touching its content.
+func Connect(path string) (*sql.DB, error) {
+	if dir := filepath.Dir(path); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+	}
+	q := url.Values{}
+	for _, p := range []string{"foreign_keys(1)", "busy_timeout(5000)", "journal_mode(WAL)"} {
+		q.Add("_pragma", p)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	// One connection: writes are serialized, and a band has few concurrent users.
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='table' AND name='person'`).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		_, err := db.ExecContext(ctx, datenmodell.Schema)
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS sheet (
+			id INTEGER PRIMARY KEY, title TEXT NOT NULL, content_html TEXT NOT NULL,
+			page TEXT NOT NULL DEFAULT 'landscape' CHECK (page IN ('landscape','portrait')), song_key TEXT,
+			revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+		CREATE TABLE IF NOT EXISTS sheet_image (hash TEXT PRIMARY KEY, mime_type TEXT NOT NULL, data BLOB NOT NULL);
+		CREATE TABLE IF NOT EXISTS arrangement_sheet (
+			arrangement_id INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
+			sheet_id INTEGER NOT NULL REFERENCES sheet(id) ON DELETE CASCADE,
+			PRIMARY KEY (arrangement_id, sheet_id));
+		CREATE INDEX IF NOT EXISTS ix_arrangement_sheet ON arrangement_sheet(sheet_id)`); err != nil {
+		return err
+	}
+	// Databases created by import_songbase.py or older versions before a column existed.
+	columns := []struct{ table, column, def string }{
+		{"gig_participant", "replaces_person_id", "INTEGER REFERENCES person(id)"},
+		{"person", "color", "TEXT"},
+		{"person", "print_color", "TEXT"},
+		{"setlist_section", "break_after_sec", "INTEGER NOT NULL DEFAULT 0"},
+		{"lyrics", "color_mode", "TEXT NOT NULL DEFAULT 'voices' CHECK (color_mode IN ('voices','persons'))"},
+		{"arrangement_cast", "is_duet", "INTEGER NOT NULL DEFAULT 0 CHECK (is_duet IN (0,1))"},
+		{"sheet", "song_key", "TEXT"},
+		{"setlist_entry", "skip_change", "INTEGER NOT NULL DEFAULT 0"},
+	}
+	for _, c := range columns {
+		has, err := hasColumn(ctx, db, c.table, c.column)
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := db.ExecContext(ctx, `ALTER TABLE `+c.table+` ADD COLUMN `+c.column+` `+c.def); err != nil {
+				return err
+			}
+		}
+	}
+	if err := moveSheetLinks(ctx, db); err != nil {
+		return err
+	}
+	if err := fixNumberedTitles(ctx, db); err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS app_setting (
+		key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))`); err != nil {
+		return err
+	}
+	return seedDuetFlags(ctx, db)
+}
+
+// moveSheetLinks takes over the links of the first version with sheets, where a song had at most one
+// (column arrangement.sheet_id), into arrangement_sheet. The key of those sheets stays open.
+func moveSheetLinks(ctx context.Context, db *sql.DB) error {
+	has, err := hasColumn(ctx, db, "arrangement", "sheet_id")
+	if err != nil || !has {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{
+		`INSERT OR IGNORE INTO arrangement_sheet (arrangement_id, sheet_id) SELECT id, sheet_id FROM arrangement WHERE sheet_id IS NOT NULL`,
+		`ALTER TABLE arrangement DROP COLUMN sheet_id`,
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// fixNumberedTitles repairs works whose title lost its number in the Songbase import, which took " 2" for a
+// marker of a duplicate row: "Song 2" by Blur became the work "Song". The stage title kept the number.
+// Stage titles follow from the work title since 23.12.2026, so without this the number would be lost on saving.
+func fixNumberedTitles(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `UPDATE OR IGNORE song SET title = (SELECT stage_title FROM arrangement WHERE song_id = song.id)
+		WHERE (SELECT count(*) FROM arrangement WHERE song_id = song.id) = 1
+		  AND EXISTS (SELECT 1 FROM arrangement a WHERE a.song_id = song.id AND COALESCE(a.variant_label, '') = ''
+		      AND a.stage_title GLOB '* [0-9]' AND substr(a.stage_title, 1, length(a.stage_title) - 2) = song.title)`)
+	return err
+}
+
+// seedDuetFlags sets arrangement_cast.is_duet once from the old convention "Duett" in the title or
+// variant (casts with at least two singers), so that the title suffix is no longer needed for counting.
+// app_setting 'seed.cast_duet' marks the seed as done; later changes in the app are kept.
+func seedDuetFlags(ctx context.Context, db *sql.DB) error {
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM app_setting WHERE key = 'seed.cast_duet'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM arrangement_cast`).Scan(&n); err != nil || n == 0 {
+		return err // nothing imported yet
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE arrangement_cast SET is_duet = 1
+		WHERE singer_mode = 'persons'
+		  AND (SELECT count(*) FROM arrangement_cast_singer cs WHERE cs.cast_id = arrangement_cast.id) >= 2
+		  AND arrangement_id IN (SELECT id FROM arrangement
+		      WHERE stage_title LIKE '%duett%' OR COALESCE(variant_label, '') LIKE '%duett%')`); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO app_setting (key, value) VALUES ('seed.cast_duet', 'true')`)
+	return err
+}
+
+func hasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, error) {
+	rows, err := db.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return false, err
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+// LoadDemo fills an empty database with the demo repertoire. A database that already has
+// persons (e.g. imported from the Songbase) is left alone.
+func LoadDemo(ctx context.Context, db *sql.DB) (bool, error) {
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM person`).Scan(&n); err != nil || n > 0 {
+		return false, err
+	}
+	if _, err := db.ExecContext(ctx, datenmodell.Demo); err != nil {
+		return false, err
+	}
+	return true, seedDuetFlags(ctx, db)
+}
+
+// BandName is the name of the band the database belongs to (app_setting 'band.name'), "" if not set.
+func BandName(ctx context.Context, db *sql.DB) (string, error) {
+	var name string
+	err := db.QueryRowContext(ctx, `SELECT value FROM app_setting WHERE key = 'band.name'`).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return strings.TrimSpace(name), err
+}
+
+// SetBandName names the band the database belongs to.
+func SetBandName(ctx context.Context, db *sql.DB, name string) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO app_setting (key, value) VALUES ('band.name', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`, name)
+	return err
+}
+
+// InitBand prepares the empty database of a band created in the app. The seeds are for data imported from
+// the Songbase; here they would only overwrite what people enter before the next start.
+func InitBand(ctx context.Context, db *sql.DB, name string) error {
+	if _, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO app_setting (key, value) VALUES
+		('seed.person_colors', 'true'), ('seed.person_print_colors', 'true'), ('seed.cast_duet', 'true')`); err != nil {
+		return err
+	}
+	return SetBandName(ctx, db, name)
+}

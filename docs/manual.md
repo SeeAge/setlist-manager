@@ -1,0 +1,418 @@
+# Manual
+
+All features of Setlist-Manager in detail. For an overview and a quick start see the [README](../README.md),
+for the installation on a Synology NAS see [synology.md](synology.md).
+
+This manual uses the names of the English user interface.
+
+## Overview and names
+
+The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Every tool has the button
+“⌂ Overview” at the top left, which leads back there. The names are defined in one place (`ui/js/nav.js`):
+
+| Name | Address | Purpose |
+|---|---|---|
+| **Setlists** | `#/editor` | plan gigs, put songs together, print versions |
+| **Vocals** | `#/buehne` | setlist and lyrics at the gig for the singers, offline, foot switch |
+| **Metronome** | `#/metronom` | setlist with tempo and a metronome for each song for the drummer, offline |
+| **Keyboard** | `#/keyboard` | setlist with sheet music for the keyboard player, offline |
+| **Practice** | `#/ueben` | listen to the MP3s of a setlist in order, also offline |
+| **Repertoire** | `#/songs` | songs, versions, singers, keys, files |
+| **Lyrics** | `#/texte` | edit lyrics |
+| **Sheet music** | `#/noten` | edit sheet music and notes, DOCX import |
+| **People** | `#/personen` | band and substitutes, colors of the singers |
+| **Lyrics colors** | `#/texte/farben` | colors for voices |
+| **Bands** | `#/bands` | create, rename and delete bands, administrators only |
+| **Users** | `#/benutzer` | users and rights, administrators only |
+| **My account** | `#/konto` | change your own password, sign out |
+
+Under “Upcoming gigs” the overview shows the next three planned setlists, with buttons for the editor, printing and the live views.
+
+## Appearance (light, dark, stage) and language
+
+- The **tools** (overview, setlists, repertoire, lyrics, people, lyrics colors) come in light and dark.
+  The button at the top right switches: **System** (same as the device) → **Light** → **Dark**. The choice applies per device.
+- **Language**: English or German, chosen at the top of the overview. The choice applies per device; without a choice the
+  language of the browser is used. Both work offline too. The data of the band (titles, keys, genres, names you typed)
+  stays as entered; default names such as “Encore” are shown in the chosen language.
+- **Full screen**: the button next to it hides the bars of the browser and the tablet; in the live views it is at the bottom.
+  Full screen stays on when you switch between tools. After switching bands or reloading it comes back with the
+  next tap. If the app is installed on the device and already runs in full screen, there is no button.
+- **Vocals**, **Metronome** and **Keyboard** are always black at the gig, so that the screen gives off as little light as
+  possible. Borders and labels are a dimmed gray; only the song titles in the colors of the singers and the lyrics stand out.
+  The current song is marked with a white bar on the left, songs already played are dimmed.
+- **Lyrics** are on black in the editor too, just as the singers see them on stage. The colors of voices and
+  people stay the same.
+- Colors and spacing are CSS variables at the top of `ui/css/app.css`; the blue accent color does not clash with
+  any default singer color. On a light background, singer names have a colored dot instead of colored text.
+
+## Architecture
+
+- **Server (Go, standard library plus SQLite driver and HTML parser):** API, rights, data storage in SQLite,
+  DOCX and CSV import, serving the MP3s.
+- **Web app (HTML/CSS/JavaScript without a build step, PWA):** all tools and live views.
+  A service worker keeps the app on the device; “Save offline” stores the setlist, all
+  lyrics and the colors in the browser.
+  After an update the app shows “A new version of Setlist-Manager is available.” with “Reload” at the bottom
+  (not on stage, never automatically).
+- **Docker image:** about 11 MB (`scratch` + static Go binary, SQLite without CGO), amd64 and arm64.
+- **Texts:** the texts in the code are English, translations are in `ui/js/lang/`. `ui/js/i18n.js` describes how to add a language.
+
+## Setlists (`#/editor`)
+
+Repertoire, gigs and setlists are stored in SQLite
+(one database per band, schema in `datenmodell/schema.sql`).
+
+- **Create a gig** with date and venue, optionally with the songs of an earlier setlist as a template.
+- **New setlist from an old one:** “Use as template” in the list or “New setlist from this” in the editor.
+  Copies all sets with songs, order, reserve, fixed singers, target length and start time;
+  attendance and substitutes are entered anew for the new gig, and the padding comes from the general setting.
+- **General padding:** under “Settings” in the list of setlists (admin only), 7% by default. Applies to every
+  new setlist, also from a template; existing ones keep their value, and it can still be changed per setlist.
+- **Typing songs:** every section has an input field with autocompletion over title and artist,
+  including parts of words (“vel ac” finds “Black Velvet (Acoustic)”). ↑/↓ choose, Enter inserts, the field stays active.
+  Comments and fillers (titles starting with “!”) only appear if you search for them: “!” or a word from them.
+- **Song list** on the right, shown and hidden with “Song list” in the header (the device remembers the choice; on narrow
+  screens it opens on top and is closed at first): filter by genre, singer, “unplanned only”,
+  “only with singers who are present”, what the substitutes can play and songs suitable for acoustic sets. “+” adds to the marked section.
+- **Drag and drop** within and between sections and from the song list. With the mouse, drag any part of the row
+  (title, background or handle ⠿). By touch, use the handle ⠿, or press and hold the row in the setlist and then drag;
+  a simple swipe scrolls.
+- **Select and deselect:** a click on the title or background does exactly what a click on the checkbox does: it adds the
+  song to the selection, another click removes it. Shift+click adds a range.
+- **Moving several songs together:** if you drag a selected song, the whole block moves along, also into
+  another section; a song that is not selected moves alone. As soon as something is selected, a bar appears at the bottom with
+  “Up”, “Down”, “Move to …” (to the end of a section), “Reserve” and “Remove” for the whole selection. Songs that are not adjacent become one
+  block in setlist order. The selection remains after moving; Esc clears it.
+- **Inserting between two songs:** point between two rows with the mouse and click “+” (touch: tap the pale “+”
+  at the left of the dividing line). An input field opens at this position; Enter inserts and the field
+  moves along, so you can insert several songs or “!” comments one after the other. Esc closes it. While it is open,
+  “+” in the song list inserts there too.
+- **Keyboard in the list:** ↑/↓ move, Enter or Ins = insert below (Shift+Enter above), Alt+↑/↓ move the song,
+  Shift+↑/↓ = select a range, space = select/deselect the song, R = reserve, Del = remove.
+  On a selected song, Alt+↑/↓, R and Del apply to the whole selection, also after a click into the bar at the bottom.
+  Ctrl+A selects all songs of the setlist.
+- **Undo and redo:** buttons at the top or Ctrl+Z and Ctrl+Y (also Ctrl+Shift+Z), up to 100 steps. After a
+  new change there is nothing left to redo.
+- **Sections:** set, encore, reserve, “Not today” (a parking area that counts nowhere); as many as you like.
+  “+ Set” at the end of a section inserts a set right after it, “+ Set before” at the top inserts one before the first.
+  The default names (“Set 1”, “Set 2” …) are renumbered, names you typed stay.
+- **Breaks:** every set and every encore has “Break afterwards … min”. From start time, song lengths, padding and breaks
+  the editor shows the start and end of every set, the end of the gig, the sum of the breaks and the total length with breaks. The lists of setlists
+  (overview and “Setlists”) show songs, length, number of breaks and total length. A break after the
+  last set does not count. On stage the break becomes a row of its own that counts towards the remaining time and the ETA; it
+  shows a break card with “back at …” (from the moment the card is opened) and a countdown. The printout shows breaks and
+  clock times.
+- **Rules, checked live:** singers by attendance (1st singer, otherwise 2nd singer, otherwise “no singer”;
+  can also be fixed per song), songs per singer without reserve (solo 1, duet 0.5 each, “All” 1 for everyone),
+  length per section and in total with padding in % and the deviation from the target length (always including breaks;
+  under 3 minutes green, up to 10 minutes yellow, above that red), reserve counted separately, duplicates (also across
+  different versions of a work), fixed transitions (broken/missing, with “insert”), substitutes who cannot play a song
+  or only with preparation, “RAUS” (German for “out”) in Solos / info.
+- **Saving** happens automatically after every change. If somebody else has saved the setlist in the meantime,
+  a message appears instead of silently overwriting it.
+- **Vocals:** every setlist from the editor appears directly in the live views.
+- **To the repertoire and back:** “♫ Repertoire” in the header opens the repertoire; the setlist is saved first.
+  There, “← Setlist” leads back to the same setlist, also after a detour to lyrics or sheet music. If you did not come from a
+  setlist, you see “☰ Setlists” instead.
+- **Printing:** print versions Normal, Stage, Mixer (landscape), Lights, Large, Drums and GEMA (the German performing rights society; every work once);
+  “Print / save as PDF” uses the browser. The header has the name of the setlist, the gig and the length (with padding).
+  Default columns: Normal = #, title, singer (black), pitch, guitar tuning, key · Stage = title, guitar tuning, key, starts ·
+  Mixer = #, title, singer (black), guitar tuning, solos / info (“!!!” on red), reserve (with a legend of the singers) ·
+  Lights = #, title, reserve, stage lights · Large = title, guitar tuning · Drums = title, BPM · GEMA = #, artist, title.
+  Text size per print version with A−/A+ (saved for everyone, roles setlist/admin;
+  Stage, Large and Drums start larger). Titles are in the print color of the singer (`person.print_color`, darker than on
+  stage), duet/all orange; both can be changed, under People and, for duet/all, under Lyrics colors.
+- **Columns of the print versions:** “Columns” in the print view opens the list of columns of the chosen version. Ticks
+  show or hide columns, the handle ⠿ (or the arrow keys) moves them; the preview follows
+  at once. The title is always visible, GEMA is fixed. Saved per print version and band for all setlists
+  (`app_setting` “print.columns”, roles setlist/admin); “Restore defaults” brings back the default columns.
+  A message appears if the table does not fit the width of A4.
+
+## Repertoire (`#/songs`)
+
+The repertoire as a table and a form for editing, directly on the database.
+
+- **Table:** title/artist, genre, length, 1st and 2nd singer with pitch, guitar tuning (colored), key, starting note, starts,
+  solos / info, suitable for acoustic, BPM, year, lyrics/MP3. Tap a column to sort. Search over title, artist, singer and info (“/” jumps
+  to the search field, Enter opens the first match), filter by genre, singer, status (in the repertoire / no longer) and type.
+  Column filters as in Excel or Google Sheets: “▾” in the column heading opens the values of the column (with count, search,
+  “(Select all)”, A→Z/Z→A). Active filters are marked blue, “× Clear column filters” resets them all.
+- **Editing in the table** (button at the top, roles repertoire/admin): the cells become input fields as in a
+  spreadsheet. Title, variant (to the right of the title), artist, pitch, key, starting note (1st singer above, 2nd below), starts, solos / info, BPM and year are text, the length uses the
+  same picker as the target length (minutes:seconds), guitar tuning and genre are lists (“+ new genre …”
+  for a new one), 1st and 2nd singer are chosen from the singers of the band and the combinations already in use,
+  plus All/?/no vocals (“–” removes the singers; substitutes only in the form). Every cell is saved as soon as you leave it (Enter, Tab, click elsewhere): green
+  border = saved, red = not saved, with a message at the top. Enter/↓ jumps to the row below,
+  Shift+Enter/↑ to the one above, Esc reverts the input. Title, artist, genre, year and BPM apply to all versions
+  of the song. “›” at the start of the row opens the form with all fields and ends editing in the table.
+- **Editing a song** in the side panel (a full page on tablet/phone): work (artist, title, genre, year, BPM,
+  GEMA details; applies to all versions), version (variant, length, starts, solos, stage lights,
+  comment, in the repertoire), singers in order of preference (1st singer, 2nd singer, …), each with its voices in order
+  (1 = lyrics white, 2 = cyan; the singers of the band are offered, substitutes can be unfolded under “▸ Substitutes”) or
+  “All”/“?”/“no vocals”, guitar tuning as a list, which substitutes can play it, fixed transitions and file names for
+  lyrics and MP3. Save with the button or Ctrl+S; unsaved changes are not lost when you switch songs.
+  Title and × stay at the top while scrolling; next to “Save” at the bottom, “Close” closes the side panel.
+- **The title in repertoire and setlist** is formed automatically from title and variant (“Angels” + “L” = “Angels (L)”) and is
+  read-only in the form. Changing the title renames all versions of the song. Every title exists only once per band;
+  two different songs with the same name need a variant to tell them apart.
+- **Undo and redo:** buttons at the top or Ctrl+Z and Ctrl+Y (also Ctrl+Shift+Z), up to 100 steps. Applies to all of your
+  own changes to songs, including deleting and changing several songs at once, until the page is reloaded or the
+  server restarted. While typing in a field, Ctrl+Z first reverts what you typed. Only what
+  the step changed is reverted; if somebody has changed the same value in the meantime, it stays and a message appears.
+- **New version** copies a song as another version of the same work (e.g. “Angels (Acoustic)”).
+- **Deleting** is only possible while the song is in no setlist; otherwise set it to “no longer in the repertoire”.
+- **Select and deselect:** a click on a row selects the song and opens it, another click on the same
+  row deselects it. If several songs are selected, only the clicked one is deselected.
+- **Several songs at once:** Ctrl+click (one by one), Shift+click (range), checkboxes, Ctrl+A (all visible)
+  or press and hold on a tablet; after that every tap selects more songs. A bar at the bottom shows the number,
+  “Select all visible” and “Clear selection”. In the side panel (tablet: “Edit …”) you can set, for all
+  selected songs, which substitutes can play them, “in the repertoire”, suitable for acoustic, starts, genre, type and
+  GEMA; fields with “do not change” stay. “Delete” removes all that are in no setlist and names the others.
+  Typical for a new substitute: filter “Substitute …” → name → “still open”, select songs, set “Yes”.
+- **Keyboard in the table:** ↑/↓ move (from the search field ↓ leads into the table), space = select/deselect the song,
+  Shift+↑/↓ = range, Enter = open the form, Esc = clear the selection.
+- Everyone signed in may view, only the roles repertoire and admin may edit. Every change is recorded in `change_log`.
+
+To try it out: `go run . -demo` fills an empty database with a small demo repertoire.
+
+## People (`#/personen`)
+
+Singers of the band and substitutes with roles and colors. The page applies to the whole app and has its own
+tile on the overview; buttons in the repertoire and in the lyrics colors lead here.
+
+- **Band/substitute, active, roles:** if someone has left, switch “active” off so that the history is kept.
+- **Screen color** (`person.color`): applies to setlists, repertoire, lyrics and the stage (instead of `singers` from
+  `SV_SETTINGS`). Singers with a color get a button in the lyrics editor.
+- **Print color** (`person.print_color`): title color in the print versions; without one the screen color is used.
+- **Saving:** at once after every change. Undo and redo work as in the repertoire, also for colors; each page
+  only reverts its own changes.
+- Everyone signed in may view, only the roles repertoire and admin may edit.
+
+## Lyrics (`#/texte`)
+
+The lyrics are stored in the database (table `lyrics`) and edited in the app, also on a tablet.
+DOCX files are only a source for the import.
+
+- **Import:** on the first start with an empty lyrics table, all `*.docx` files from `SV_LYRICS_DIR` are imported
+  and assigned to the versions by the file name in the repertoire. Later: button “Import DOCX lyrics”.
+  Existing lyrics are never overwritten.
+- **Color conventions:** in the editor all lyrics have the switch “Voices / People”.
+  - *Voices* (default): lead voice white, second voice blue, duet green, all pink (no button),
+    audience orange, instructions yellow.
+  - *People* (when everyone sings): several voices white, and one button per singer with a color.
+  - Labels, colors and buttons of the voices are set under `#/texte/farben`, the colors of the singers under
+    `#/personen`.
+  - The role is stored (`data-voice="duet"`, `data-voice="p3"` …), not the color: a changed color
+    applies to all lyrics at once.
+- **Formatting:** also free colors from DOCX (e.g. orange strumming arrows in chord lines), text size,
+  bold/italic/underline, chord font (fixed width), alignment, tabs. The toolbar shows
+  the format at the selection. Sanitized HTML is stored (see `internal/richtext`).
+  From DOCX, the colors of the convention become voices (white, cyan, green, pink, orange, yellow); other colors stay colors.
+- **Saving:** automatically after every change. If another device has changed the lyrics in the meantime, the editor asks
+  which version should apply. Pasting from other apps only takes the text.
+- **Assignment:** lyrics can belong to several versions (“Angels” and “Angels (L)”).
+- **Access:** tile “Lyrics” on the overview; in setlists and repertoire every song with lyrics
+  has a “Lyrics” link. The back button of the lyrics editor then leads back to the setlist or the repertoire.
+- **Vocals** looks for lyrics by title (“Title, Artist”), first in the database, then as DOCX.
+  Reload setlists saved offline with “Update offline copy” so that changes reach the device.
+- The roles `admin` and `repertoire` may edit, everyone may read.
+
+## Sheet music and Keyboard (`#/noten`, `#/keyboard`)
+
+Sheet music and notes for the keyboard player. **Sheet music** is the list with the editor, **Keyboard** the live view: same
+controls as “Vocals”, but with sheet music instead of lyrics. It only stops at songs with sheet music (marked ♩ in the list) and at breaks.
+
+- **Import:** “Import DOCX sheet music” uploads one or more DOCX files from the device. Existing sheets are never overwritten.
+  New ones are assigned to the versions by file name (“Title, Artist”, “Artist - Title” or just the title if it is unique).
+  Text, formatting and images (PNG, JPEG, GIF, WebP, also cropped) are imported. Tables become lines with tabs, text boxes normal
+  lines; drawn shapes and EMF/WMF images are missing. After the import the app says what is affected. Dark text is lightened for the black background.
+- **Editor:** as for lyrics, without voices and people, but with text color and images (button, paste or drop;
+  tap an image, then A−/A+ for its size).
+- **Page format** “Landscape” or “Portrait” per sheet: the page is scaled to the width of the screen; landscape shows more at a glance on a tablet.
+  The import uses the format of the DOCX file.
+- **Key and transposing:** every sheet has the key it is written in. It is played in the (sounding) key of the singers
+  who sing it in the setlist. “Keyboard” shows the difference in semitones (“Transpose −2”), also 0, so that a value from the previous song is reset,
+  and “?” if one of the two keys is missing or one is major and the other minor. A song can have several sheets: the one with the smallest transposition is shown.
+  When assigning, a sheet without a key takes over that of the song if all its singers have the same one. Pitch and guitar tuning do not matter, they are already part of the key.
+  Spelling follows the German convention: “Gm” or “g”, “Eb” or “Es”; B and Bb are the same note, a semitone below H (`internal/keys`).
+- **Offline:** “Save offline” in Vocals, Metronome and Keyboard loads the setlist, lyrics and sheet music including images.
+- CSV setlists have no sheet music and are therefore missing under “Keyboard”.
+- Stored in the tables `sheet`, `arrangement_sheet` and `sheet_image` of the band database. The server deletes images that no sheet needs any more at startup.
+
+## Practice: MP3s of the setlist (`#/ueben`)
+
+The MP3s stay where they are, for example in a Nextcloud: the container mounts the
+MP3 folder read-only (`SV_MEDIA_DIR`), nothing is copied.
+
+- **Linking:** at startup, every 10 minutes and with a button on the page, the server looks for the file of every song
+  by the MP3 name from the repertoire (`media_file.legacy_ref`): first as a path in the MP3 folder
+  (`XMAS Songs/Hallelujah - Pentatonix -1HT`), otherwise by file name in all subfolders (the folder closest to
+  the root wins, so `Angels - Robbie Williams.mp3` before `Lite/Angels - Robbie Williams.mp3`). Upper/lower case
+  and `.mp3` do not matter. New files show up by themselves, deleted ones count as missing again.
+  “Practice” lists songs without a matching file; in the repertoire the MP3 field suggests the files of the folder while typing,
+  and a linked song can be played right there.
+- **Player:** every setlist from “Setlists” has “Practice” (overview, setlists). Songs are played in
+  setlist order, songs without MP3 and breaks are skipped. Back/next, seeking, volume (50% at first, remembered per device), repeating a song;
+  “Lyrics” shows the lyrics of the current song. On a phone, the lock screen, notification, headphone and
+  car buttons work through the Media Session API. The player remembers song and position for each setlist.
+- **Save offline** (in the list and in the player) loads the setlist, lyrics and all MP3s of the setlist onto the device (Cache Storage of the browser);
+  they are then played from there, also without a network. “Update offline copy” only fetches changed or new files
+  (the URL contains the file version), “Remove from device” deletes MP3s that no other saved setlist needs.
+- API: `GET /api/media/<id>` (with range requests for seeking, everyone signed in), `GET /api/media` (status),
+  `POST /api/media/scan` (repertoire/admin), `GET /api/media/files` (files to choose from).
+
+## Controls on stage
+
+| Key (a PageFlip pedal sends WASD) | Effect |
+|---|---|
+| D / → / Page Down | list → lyrics of the current song → list with the next song → … |
+| A / ← / Page Up | lyrics → list; in the list: lyrics of the previous song |
+| W / ↑ and S / ↓ | scroll |
+| Esc | back to the list |
+| + / − | larger / smaller text (list or lyrics, whichever is visible) |
+
+On a tablet or phone without a foot switch: swipe left = next (like D), swipe right = back (like A),
+double tap on the lyrics = back to the list. Swiping vertically scrolls as usual.
+Tapping a song opens its lyrics, “← Setlist” at the bottom left (or tapping “Now:”) leads back to the list,
+“Next:” moves on. “A−” / “A+” at the top right change the text size in steps of 10% (50 to 300%),
+separately for list and lyrics; line height and spacing grow along. The setting
+applies per device and is remembered, also offline.
+At the top: clock, remaining time up to the reserve (without songs marked as reserve), ETA.
+Breaks from the editor are stops of their own with a break card instead of lyrics. The lyrics view also shows the time since the start of the song. The screen stays on (Wake Lock).
+
+### Columns of the live views
+
+“Columns” at the bottom of the setlist in Vocals, Metronome and Keyboard opens the list of columns of this view. It works like the one of the
+print versions: ticks show or hide columns, the handle ⠿ (or the arrow keys) moves them, “Restore defaults” resets them.
+
+- Default columns: Vocals = title, singer, pitch, guitar tuning · Metronome = title, singer, BPM · Keyboard = title, singer, key, transpose.
+- The title and the notes about missing data are always visible. If the choice differs from the default, the columns have headings.
+- Saved per view and band for all setlists and devices (`app_setting` “stage.columns”). The roles setlist and admin may change it,
+  only with a connection to the server.
+- Other devices take over the choice when they next open a setlist; without internet the last one loaded applies.
+- If there are more columns than fit on the screen, they become narrower; on a phone it is better to choose only a few.
+
+### Missing lyrics, sheet music and BPM
+
+Every live view shows whether its data is missing for a song in the setlist: lyrics (`#/buehne`), sheet music (`#/keyboard`) or BPM (`#/metronom`).
+
+- **List of setlists:** below every setlist “✓ … complete” or the affected songs by title.
+- **Setlist:** a label at the song (⚠ on a phone) and the number in the footer; tapping the number jumps to the next affected song.
+  If the data is missing for all songs, only the footer says so.
+- **Song:** a label at “Next:” if something is missing for the following song.
+- Reserve counts, “Not today” and fillers (“!…”) do not. A tempo set on the device counts as present in the metronome.
+  Medleys (type “Medley” in the repertoire) may have no BPM.
+- For setlists saved offline, the data on the device counts. If the server has more in the meantime, the list asks for “Update offline copy”.
+
+## Metronome (`#/metronom`)
+
+The live view for the drummer, meant for a tablet in landscape format: same setlist, same controls (swipe, double tap,
+foot switch D/A, “← Setlist”, A−/A+), but with the tempo of each song in the list and a metronome instead of the lyrics.
+It stops at every song, also without lyrics, and at breaks; fillers (“!…”) are skipped.
+
+- **Tempo** comes from the repertoire (BPM). −/+ (hold = fast) and “Tap” change it, 10 to 400 BPM. A changed tempo
+  is yellow, is remembered for this song on this device and can be reset to the repertoire with “↺”. If
+  the tempo in the repertoire changes, the new one from there applies again. Songs without BPM show “–”.
+- **Lights:** one per beat. Tapping cycles accented → normal → muted.
+- **Start/stop** with the large button, W/S, ↑/↓ or space. The click stops when you leave the song.
+- **Time signature and rhythm** (per song and device): 1/4 to 5/4, 7/4, 3/8, 6/8, 9/8, 12/8; quarters, eighths, triplets, shuffle, sixteenths.
+  In the eighth-note meters the tempo counts dotted quarters. The repertoire has no time signature; the default is 1/4 (every beat the same).
+- **For all songs on the device:** sound (tap to hear it), volume, click off (lights only), stop after 1 to 16 bars
+  (count-in), start as soon as a song is opened (default) or wait for the start button.
+- The click is scheduled ahead on the clock of the sound card (Web Audio) and needs no files. “Save offline” is shared with “Vocals”.
+- CSV setlists contain no tempo; use “Tap” or −/+ there.
+
+## Several bands
+
+Every band has its own database with repertoire, people, lyrics, colors, gigs and setlists.
+Every band is a folder under `data/bands`. The first band is in `first-band`. The file `data/first-band-umgezogen.txt` marks it as the first one; keep that file.
+
+```
+data/bands/first-band/setlist.sqlite  first band
+data/bands/second-band/setlist.sqlite   another band
+data/bands/second-band/media            MP3s (or SV_MEDIA_DIR_SECOND_BAND)
+data/bands/second-band/lyrics           optional: DOCX files for the first import
+data/users.sqlite                       users of all bands
+```
+
+- The folder name is the fixed ID (`a-z`, `0-9`, `-`), the displayed name is stored in `app_setting` as `band.name`.
+  Folders copied by hand are recognized when the server starts.
+- Administrators manage the bands under `#/bands` (button “Bands” on the overview), without a restart:
+  - **Create** makes a folder with an empty database. The ID is formed from the name (“Die Ärzte” → `die-aerzte`)
+    and is never used twice, not even after deleting.
+  - **Rename** only changes the displayed name; folder, address, users and setlists saved offline stay valid.
+  - **Delete** asks for the name as confirmation and moves the folder to `data/bands/_geloescht/<id>_<time>`.
+    It can be restored under “Deleted bands”. The data is only gone for good once this folder is deleted
+    by hand. MP3s outside the band folder (`SV_MEDIA_DIR_…`) are not touched.
+  - The first band can be renamed but not deleted.
+- If there is more than one band, the overview shows a choice at the top, and every tool names the band in the “Overview” button.
+  The band is part of the address (`/?band=second-band#/songs`); without it the last one used is opened.
+- API: `/api/…` is the first band, `/bands/<id>/api/…` another one, `/api/bands` returns the bands of the user.
+- Setlists, lyrics and MP3s saved offline are kept apart by band on the device too.
+- On every request the server checks whether the user may open the band, see [Users and rights](#users-and-rights).
+
+## Users and rights
+
+Users apply to all bands and are therefore stored centrally in `data/users.sqlite` (`internal/accounts`), not in the band databases.
+Administrators manage them under `#/benutzer` (button “Users” on the overview).
+
+| Right | may |
+|---|---|
+| **Administrator** | everything, all bands, manage bands and users |
+| **Edit setlists** | gigs and setlists of their own band |
+| **Edit repertoire, lyrics and sheet music** | songs, people, lyrics, sheet music, colors of their own band |
+| no tick | view their own band, Vocals, Metronome, Keyboard, Practice |
+
+- Every user except the administrators belongs to exactly one band. Changed rights apply at once.
+- The first administrator comes from `SV_AUTH_USER`/`SV_AUTH_PASSWORD`. Without `SV_AUTH_PASSWORD` there is no login (local use on a PC).
+- The last active administrator can neither be blocked nor deleted.
+- Vocals, Metronome, Keyboard and Practice show setlists saved on the device without a login and are never covered by the
+  login window. In the other tools it appears on top of the page; afterwards you continue where you were, without losing input.
+
+## CSV format
+
+Setlists can also be uploaded as CSV for the live views: columns `SongName, Singer, Tune, Guitar, Duration,
+Reserve, LyricsFileName`. Delimiter `;`, `,` or tab, UTF-8 or Latin-1.
+Rows with `LyricsFileName = Lyrics Link` are section headings (e.g. “Set 1”),
+songs starting with `!` are fillers (skipped by “Next”).
+Lyrics are looked up as `<LyricsFileName>.docx` in the lyrics folder.
+
+## Configuration (environment variables)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SV_ADDR` | `:8080` | port |
+| `SV_LYRICS_DIR` | `/data/lyrics` | lyrics DOCX files for the import (may be read-only) |
+| `SV_SETTINGS` | – | JSON with colors of singers and guitar tunings, see `settings.example.json` |
+| `SV_MEDIA_DIR` | `/data/media` | MP3 folder of the first band (read-only) |
+| `SV_BANDS_DIR` | `/data/bands` | the bands, one folder each, see [Several bands](#several-bands). The folder above it is the data folder |
+| `SV_DB` | `setlist.sqlite` in the data folder | former place of the database of the first band, moved from there into the band folder. If set, its folder is the data folder |
+| `SV_DATA_DIR` | `setlists` in the data folder | former place of the uploaded setlists of the first band, moved as well |
+| `SV_MEDIA_DIR_<ID>` | `<band folder>/media` | MP3 folder of another band, e.g. `SV_MEDIA_DIR_SECOND_BAND` |
+| `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything |
+| `SV_VIEWER_USER` / `SV_VIEWER_PASSWORD` | `buehne` / empty | optional view-only account for the first band, e.g. for stage devices; also created on the first start |
+| `SV_USERS_DB` | `users.sqlite` in the data folder | database with users, rights and logins |
+| `SV_REQUIRE_AUTH` | – | `1` = do not start without `SV_AUTH_PASSWORD` (set in `docker-compose.yml`) |
+
+The defaults are those of the Docker image; without Docker the paths start with `data/` in the current folder.
+
+## Development
+
+```sh
+go test ./...                     # server
+node --test jstest/*.mjs          # logic of the web app, translations
+SV_LYRICS_DIR=/path/to/lyrics SV_MEDIA_DIR=/path/to/mp3s go run . -demo
+```
+
+### Updating the Go version
+
+Security updates for Go are released about once a month ([release history](https://go.dev/doc/devel/release)); every major version
+is supported for about a year. The version is written in two places that must always match:
+
+1. `go.mod`: `go get go@1.27.5 && go mod tidy`
+2. `Dockerfile`: `FROM golang:1.27.5-alpine`
+
+Both name the exact version on purpose. On a PC, `go run .` downloads it if necessary (from Go 1.21 on).
+A Docker host pulls the matching base image instead of using an older one from its cache. If the
+versions differ, the Docker build fails or builds with another version than the PC.

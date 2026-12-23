@@ -1,0 +1,62 @@
+package db
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+)
+
+// A database from the first version with sheets (one per song, column arrangement.sheet_id) keeps its links.
+func TestMoveSheetLinks(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	d, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`DROP TABLE arrangement_sheet; ALTER TABLE sheet DROP COLUMN song_key;
+		ALTER TABLE arrangement ADD COLUMN sheet_id INTEGER REFERENCES sheet(id) ON DELETE SET NULL;
+		INSERT INTO sheet (id, title, content_html) VALUES (7, 'Angels', '');
+		INSERT INTO song (id, title) VALUES (1, 'Angels');
+		INSERT INTO arrangement (id, song_id, stage_title, sheet_id) VALUES (1, 1, 'Angels', 7), (2, 1, 'Angels (L)', NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	for range 2 { // the second start changes nothing
+		if d, err = Open(ctx, path); err != nil {
+			t.Fatal(err)
+		}
+		var n, arr, sheet int
+		if err := d.QueryRow(`SELECT count(*), max(arrangement_id), max(sheet_id) FROM arrangement_sheet`).Scan(&n, &arr, &sheet); err != nil || n != 1 || arr != 1 || sheet != 7 {
+			t.Errorf("links: %d %d %d %v", n, arr, sheet, err)
+		}
+		if has, _ := hasColumn(ctx, d, "arrangement", "sheet_id"); has {
+			t.Error("old column stays")
+		}
+		d.Close()
+	}
+}
+
+// "Song 2" by Blur: the import took the number for a duplicate marker. Only that case is repaired.
+func TestFixNumberedTitles(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	d, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO song (id, artist, title) VALUES (1, 'Blur', 'Song'), (2, 'Robbie Williams', 'Angels'), (3, 'X', 'Hallelujah');
+		INSERT INTO arrangement (song_id, stage_title, variant_label) VALUES (1, 'Song 2', NULL), (2, 'Engel', NULL),
+			(3, 'Hallelujah', NULL), (3, 'Hallelujah 2', NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if d, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var got string
+	if err := d.QueryRow(`SELECT group_concat(title, '|') FROM (SELECT title FROM song ORDER BY id)`).Scan(&got); err != nil || got != "Song 2|Angels|Hallelujah" {
+		t.Fatalf("%q %v", got, err)
+	}
+}

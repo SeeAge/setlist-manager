@@ -1,0 +1,180 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/SeeAge/setlist-manager/internal/msg"
+)
+
+// BandInfo is a band as the app sees it in GET /api/bands.
+type BandInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Base is the URL prefix of the band's API: "" for the first band, else "/bands/<id>".
+	Base string `json:"base"`
+}
+
+// openBand is a band in use. Each band has a handler of its own, so a request can only ever reach
+// the database of its band.
+type openBand struct {
+	Band
+	handler http.Handler
+	active  sync.WaitGroup // requests being answered
+}
+
+// registry holds the bands in use, the first band first. Admins add, rename and delete bands while the server runs.
+type registry struct {
+	mu   sync.RWMutex
+	list []*openBand
+}
+
+func newRegistry(bands []Band) (*registry, error) {
+	if len(bands) == 0 {
+		return nil, errors.New("no band set up")
+	}
+	reg := &registry{}
+	for _, b := range bands {
+		if err := reg.add(b); err != nil {
+			return nil, err
+		}
+	}
+	return reg, nil
+}
+
+// add puts a band into use, the first one without URL prefix.
+func (reg *registry) add(b Band) error {
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	for _, o := range reg.list {
+		if o.ID == b.ID {
+			return fmt.Errorf("there are two bands %q", b.ID)
+		}
+	}
+	b.base = ""
+	if len(reg.list) > 0 {
+		b.base = "/bands/" + b.ID
+	}
+	reg.list = append(reg.list, &openBand{Band: b, handler: http.StripPrefix(b.base, bandOnly(b.ID, bandAPI(b)))})
+	return nil
+}
+
+func (reg *registry) infos() []BandInfo {
+	reg.mu.RLock()
+	defer reg.mu.RUnlock()
+	infos := make([]BandInfo, len(reg.list))
+	for i, b := range reg.list {
+		infos[i] = BandInfo{ID: b.ID, Name: b.Name, Base: b.base}
+	}
+	return infos
+}
+
+// find returns a copy of the band.
+func (reg *registry) find(id string) (Band, bool) {
+	reg.mu.RLock()
+	defer reg.mu.RUnlock()
+	for _, b := range reg.list {
+		if b.ID == id {
+			return b.Band, true
+		}
+	}
+	return Band{}, false
+}
+
+func (reg *registry) isFirst(id string) bool {
+	reg.mu.RLock()
+	defer reg.mu.RUnlock()
+	return reg.list[0].ID == id
+}
+
+func (reg *registry) rename(id, name string) {
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	for _, b := range reg.list {
+		if b.ID == id {
+			b.Name = name
+		}
+	}
+}
+
+// remove takes a band out of use and waits for its running requests, at most for the given time
+// (somebody may be listening to a long MP3).
+func (reg *registry) remove(id string, wait time.Duration) {
+	reg.mu.Lock()
+	var gone *openBand
+	for i, b := range reg.list {
+		if b.ID == id {
+			gone = b
+			reg.list = append(reg.list[:i:i], reg.list[i+1:]...)
+			break
+		}
+	}
+	reg.mu.Unlock()
+	if gone == nil {
+		return
+	}
+	idle := make(chan struct{})
+	go func() { gone.active.Wait(); close(idle) }()
+	select {
+	case <-idle:
+	case <-time.After(wait):
+	}
+}
+
+// serve answers a request to the API of the band id; false if there is no such band.
+func (reg *registry) serve(id string, w http.ResponseWriter, r *http.Request) bool {
+	reg.mu.RLock()
+	var band *openBand
+	for _, b := range reg.list {
+		if b.ID == id {
+			band = b
+			band.active.Add(1)
+			break
+		}
+	}
+	reg.mu.RUnlock()
+	if band == nil {
+		return false
+	}
+	defer band.active.Done()
+	band.handler.ServeHTTP(w, r)
+	return true
+}
+
+// registerBands mounts the API of every band and the list of bands the user may open.
+func registerBands(mux *http.ServeMux, reg *registry) {
+	first := reg.infos()[0].ID
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { reg.serve(first, w, r) })
+	mux.HandleFunc("GET /api/bands", signedIn(func(w http.ResponseWriter, r *http.Request) {
+		id := identityOf(r)
+		list := []BandInfo{}
+		for _, b := range reg.infos() {
+			if id.CanOpen(b.ID) {
+				list = append(list, b)
+			}
+		}
+		writeJSON(w, http.StatusOK, list)
+	}))
+	mux.HandleFunc("/bands/", func(w http.ResponseWriter, r *http.Request) {
+		id, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/bands/"), "/")
+		if strings.HasPrefix(rest, "api/") && id != first && reg.serve(id, w, r) {
+			return
+		}
+		// Without this an unknown band would get the start page of the app instead of an error.
+		httpError(w, http.StatusNotFound, msg.New("there is no band “{id}”", "id", id))
+	})
+}
+
+func bandOnly(band string, next http.Handler) http.Handler {
+	return signedIn(func(w http.ResponseWriter, r *http.Request) {
+		if !identityOf(r).CanOpen(band) {
+			httpError(w, http.StatusForbidden, msg.New("you have no access to this band"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

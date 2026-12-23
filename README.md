@@ -1,0 +1,114 @@
+# Setlist-Manager
+
+**Repertoire, setlists and stage view for cover bands, in one self-hosted web app.**
+
+Setlist-Manager accompanies a band from choosing the songs to the last note: maintain songs and singers,
+put setlists together, practice at home, and show lyrics, sheet music and tempo at the gig. It runs in the browser on
+PCs, tablets and phones. The live views also work **without internet**.
+
+![Overview with all tools and the upcoming gigs](docs/images/overview.png)
+
+## Features
+
+### Planning setlists
+
+Type songs (with autocompletion) or drag them in. The editor keeps track of length, breaks and
+clock times, picks the singers depending on who is present, and points out duplicate songs, missing singers,
+guitar changes and songs a substitute cannot play.
+
+![Setlist editor with sets, singers, length and song list](docs/images/setlists.png)
+
+### On stage
+
+Black background, large text, controlled by foot switch, keyboard or swiping. With “Save offline” everything
+is on the device. Everyone gets the view they need:
+
+| Vocals: setlist | Vocals: lyrics, colored by voice |
+|---|---|
+| ![Setlist on stage with remaining time and expected end](docs/images/vocals-setlist.png) | ![Lyrics with colors for lead voice, second voice, duet and audience](docs/images/vocals.png) |
+| **Keyboard: sheet music with transposition** | **Metronome: tempo for each song** |
+| ![Sheet with chords and the note Transpose −2](docs/images/keyboard.png) | ![Metronome with a light and 112 BPM](docs/images/metronome.png) |
+
+### Maintaining the repertoire
+
+All songs in one table with filters and direct editing: versions, singers, keys, guitar tuning, tempo
+and which substitutes can play them.
+
+![Repertoire as a table with singers, keys and tunings](docs/images/repertoire.png)
+
+### Editing lyrics and sheet music
+
+Its own editor with colors for voices or people, a chord font and import from DOCX. Sheets can also contain
+images.
+
+![Lyrics editor with buttons for the voices](docs/images/lyrics-editor.png)
+
+### Printing
+
+Print versions for band, stage, mixer, lights and drums, plus a list of titles for GEMA (the German performing rights society), also as PDF.
+
+<img src="docs/images/print.png" alt="Print version of a setlist" width="600">
+
+### And also
+
+- **Practice:** listen to the MP3s of a setlist in the right order, also offline and with the phone locked
+- **Several bands:** each with its own database
+- **Users and rights:** administrators, editors and view-only users
+- **English and German**, switchable per device; more languages are easy to add (`ui/js/i18n.js`)
+- **Dark and light** for the tools, switchable or following the system; the stage is always black
+
+All features are described in detail in the **[manual](docs/manual.md)**.
+
+## Try it
+
+With [Go](https://go.dev/dl/) 1.27.5 or later (from Go 1.21 on, the right version is downloaded automatically):
+
+```sh
+git clone https://github.com/SeeAge/setlist-manager.git
+cd setlist-manager
+go run . -demo
+```
+
+Then open <http://localhost:8080>. `-demo` fills an empty database with a small sample repertoire. Without a
+password there is no login, so this is only meant for your own computer.
+
+## Install
+
+With Docker, for example on a NAS or a small server:
+
+```sh
+docker build -t setlist-manager .
+docker run -d --name setlist-manager -p 8080:8080 \
+  -e SV_REQUIRE_AUTH=1 -e SV_AUTH_USER=admin -e SV_AUTH_PASSWORD='a-long-password' \
+  -v "$PWD/data:/data" setlist-manager
+```
+
+- Browsers only allow saving offline over **HTTPS**. Outside your own computer, put a reverse proxy with a
+  certificate in front of it.
+- MP3s for practicing: mount the folder with `-v /path/to/mp3s:/data/media:ro`.
+- All data is in the folder `data`. Back up this folder.
+- For Synology NAS there are [step-by-step instructions](docs/synology.md). Paths, port and
+  passwords for `docker-compose.yml` go into a `.env` file (template: `.env.example`).
+- More settings: [configuration](docs/manual.md#configuration-environment-variables).
+
+## Technology
+
+- **Server:** Go with SQLite, a single program without further services
+- **Web app:** HTML, CSS and JavaScript without a framework or build step, works offline as a PWA
+- **Docker image:** based on `scratch`, for amd64 and arm64
+
+```sh
+go test ./...               # server
+node --test jstest/*.mjs    # logic of the web app
+```
+
+The screenshots show the dark theme. Print versions stay white like the paper. People and gigs are sample data, the lyrics shown are made up.
+
+## License
+
+Copyright © 2026 SeeAge. Setlist-Manager is free software under the [GNU Affero General Public License 3.0](LICENSE)
+(version 3 only, `AGPL-3.0-only`). You may use, change and share it. If you distribute a changed version or let others
+use it over a network, you must offer them its source code under the same license; point `SOURCE_URL` in
+`ui/js/app.js` to your own repository for this. There is no warranty.
+
+Improvements are welcome, preferably as a pull request.

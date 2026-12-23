@@ -1,0 +1,282 @@
+package editor
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestSongCRUD(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+
+	// Black Velvet (id 3): 1. Lena, 2. Mia.
+	d, err := s.GetSong(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Artist != "Alannah Myles" || len(d.Casts) != 2 || d.Casts[0].Singers[0] != 2 || d.Lyrics != "Black Velvet, Alannah Myles" {
+		t.Fatalf("unexpected %+v", d)
+	}
+	oldFirst := d.Casts[0].ID
+
+	// Swap 1. and 2. singer, add readiness and a transition, change the work.
+	d.Casts[0], d.Casts[1] = d.Casts[1], d.Casts[0]
+	d.Readiness = map[string]string{"5": "prep"}
+	d.TransitionsTo = []int64{4}
+	d.BPM = 92
+	d.Comment = "Akustikgeeignet"
+	if _, err := s.SaveSong(ctx, d, "test"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetSong(ctx, 3)
+	if got.Casts[0].Singers[0] != 1 || got.Casts[1].ID != oldFirst || got.Casts[1].Priority != 2 {
+		t.Fatalf("casts not swapped: %+v", got.Casts)
+	}
+	if got.Readiness["5"] != "prep" || len(got.TransitionsTo) != 1 || got.BPM != 92 || !got.AcousticOK {
+		t.Fatalf("not saved: %+v", got)
+	}
+
+	// Stale updatedAt -> conflict.
+	d.UpdatedAt = "2000-01-01 00:00:00"
+	if _, err := s.SaveSong(ctx, d, "test"); !errors.Is(err, ErrSongConflict) {
+		t.Fatalf("want conflict, got %v", err)
+	}
+
+	// New variant of an existing work: found by artist + title, stage title derived.
+	nv := &SongDetail{Artist: "Alannah Myles", SongTitle: "Black Velvet", Variant: "Akustik", Active: true, GemaRelevant: true,
+		DurationSec: 250, Lyrics: "Black Velvet, Alannah Myles.docx",
+		Casts: []Cast{{Mode: "persons", Singers: []int64{3, 4}, Guitar: "E"}}}
+	id, err := s.SaveSong(ctx, nv, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, _ := s.GetSong(ctx, id)
+	if created.Title != "Black Velvet (Akustik)" || created.SongID != got.SongID || len(created.Siblings) != 1 ||
+		created.Lyrics != "Black Velvet, Alannah Myles" || created.Casts[0].Singers[1] != 4 {
+		t.Fatalf("new variant: %+v", created)
+	}
+
+	// Duplicate stage title.
+	dup := &SongDetail{SongTitle: "Black Velvet", Variant: "Akustik"}
+	if _, err := s.SaveSong(ctx, dup, "test"); err == nil {
+		t.Fatal("duplicate title accepted")
+	}
+	// Cast without singers.
+	bad := &SongDetail{SongTitle: "Neu", Casts: []Cast{{Mode: "persons"}}}
+	var ve ValidationError
+	if _, err := s.SaveSong(ctx, bad, "test"); !errors.As(err, &ve) {
+		t.Fatalf("want validation error, got %v", err)
+	}
+
+	// Delete: the new one goes, the work stays (Black Velvet still uses it).
+	if err := s.DeleteSong(ctx, id, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetSong(ctx, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("still there: %v", err)
+	}
+	if _, err := s.GetSong(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDeleteSongUsedInSetlist(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	sl := &Setlist{Gig: Gig{Date: "2026-12-24"}, Sections: []Section{{Kind: "set", Name: "Set 1", Entries: []Entry{{ArrangementID: 3}}}}}
+	if _, err := s.Create(ctx, sl, "test"); err != nil {
+		t.Fatal(err)
+	}
+	var ve ValidationError
+	if err := s.DeleteSong(ctx, 3, "test"); !errors.As(err, &ve) {
+		t.Fatalf("want refusal, got %v", err)
+	}
+	// Removing a pinned cast lets the setlist fall back to automatic.
+	d, _ := s.GetSong(ctx, 3)
+	pinned := d.Casts[1].ID
+	sl2, _ := s.Get(ctx, 1)
+	sl2.Sections[0].Entries[0].CastID = &pinned
+	if _, err := s.Save(ctx, 1, sl2, "test"); err != nil {
+		t.Fatal(err)
+	}
+	d.Casts = d.Casts[:1]
+	if _, err := s.SaveSong(ctx, d, "test"); err != nil {
+		t.Fatal(err)
+	}
+	sl3, _ := s.Get(ctx, 1)
+	if sl3.Sections[0].Entries[0].CastID != nil {
+		t.Fatal("pinned cast not reset")
+	}
+}
+
+func TestPersons(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	id, err := s.SavePerson(ctx, &PersonDetail{Name: "Sabine", Active: true, Roles: []string{"vocal_f"}}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SavePerson(ctx, &PersonDetail{Name: "Mia"}, "test"); err == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	list, _ := s.ListPersons(ctx)
+	if len(list) != 8 {
+		t.Fatalf("got %d persons", len(list))
+	}
+	for _, p := range list {
+		if p.ID == id && (p.IsMember || len(p.Roles) != 1) {
+			t.Fatalf("saved wrong: %+v", p)
+		}
+		if p.Name == "Ben" && p.Songs == 0 {
+			t.Fatal("song count missing")
+		}
+	}
+}
+
+// The stage title always follows from work title and variant; a new work title renames all arrangements.
+func TestStageTitleDerived(t *testing.T) {
+	s, ctx := NewStore(openDemo(t)), context.Background()
+	d, err := s.GetSong(ctx, 1) // Angels, sibling 2 = Angels (L)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := everything(t, s)
+	other, _ := s.GetSong(ctx, 2)
+	d.SongTitle, d.Variant, d.Title = "Engel", "Akustik", "ignored"
+	var step int64
+	if _, err := s.SaveSong(WithStep(ctx, &step), d, "t"); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := s.GetSong(ctx, 1)
+	b, _ := s.GetSong(ctx, 2)
+	if a.Title != "Engel (Akustik)" || b.Title != "Engel (L)" {
+		t.Fatalf("titles %q, %q", a.Title, b.Title)
+	}
+	// A form of the sibling opened before must not bring the old title back.
+	other.UpdatedAt = "2000-01-01 00:00:00"
+	if _, err := s.SaveSong(ctx, other, "t"); !errors.Is(err, ErrSongConflict) {
+		t.Fatalf("want conflict, got %v", err)
+	}
+	mustUndo(t, s, step)
+	if after := everything(t, s); !equalState(before, after) {
+		t.Fatalf("undo: %v", difference(before, after))
+	}
+	// A rename that hits the title of another song changes nothing.
+	d, _ = s.GetSong(ctx, 1)
+	d.SongTitle = "Black Velvet"
+	var ve ValidationError
+	if _, err := s.SaveSong(ctx, d, "t"); !errors.As(err, &ve) {
+		t.Fatalf("want validation error, got %v", err)
+	}
+	if after := everything(t, s); !equalState(before, after) {
+		t.Fatal("failed save changed something")
+	}
+}
+
+func TestPersonColors(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	find := func() PersonDetail {
+		t.Helper()
+		list, err := s.ListPersons(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range list {
+			if p.Name == "Mia" {
+				return p
+			}
+		}
+		t.Fatal("Mia missing")
+		return PersonDetail{}
+	}
+	save := func(color, print *string) error {
+		p := find()
+		p.Color, p.PrintColor = color, print
+		_, err := s.SavePerson(ctx, &p, "test")
+		return err
+	}
+	str := func(s string) *string { return &s }
+
+	if err := save(str("#AABBCC"), str("#112233")); err != nil {
+		t.Fatal(err)
+	}
+	if p := find(); *p.Color != "#aabbcc" || *p.PrintColor != "#112233" {
+		t.Errorf("saved %q %q", *p.Color, *p.PrintColor)
+	}
+	// Without the fields (an older app) the colors stay.
+	if err := save(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p := find(); *p.Color != "#aabbcc" || *p.PrintColor != "#112233" {
+		t.Errorf("not kept: %q %q", *p.Color, *p.PrintColor)
+	}
+	if err := save(str(""), nil); err != nil {
+		t.Fatal(err)
+	}
+	if p := find(); *p.Color != "" || *p.PrintColor != "#112233" {
+		t.Errorf("not removed: %q %q", *p.Color, *p.PrintColor)
+	}
+	var bad ValidationError
+	if err := save(str("red"), nil); !errors.As(err, &bad) {
+		t.Errorf("want ValidationError, got %v", err)
+	}
+}
+
+// The duet mark comes once from "Duett" in the title (demo: Shallow) and is then edited per cast.
+func TestDuetFlag(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	shallow, err := s.GetSong(ctx, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shallow.Casts) == 0 || !shallow.Casts[0].Duet {
+		t.Fatalf("Shallow (Duett) not marked: %+v", shallow.Casts)
+	}
+	bv, _ := s.GetSong(ctx, 3)
+	if bv.Casts[0].Duet {
+		t.Fatal("Black Velvet marked as duet")
+	}
+
+	shallow.Casts[0].Duet = false
+	if _, err := s.SaveSong(ctx, shallow, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetSong(ctx, 8); got.Casts[0].Duet {
+		t.Fatal("duet mark not removed")
+	}
+
+	// A duet needs two singers.
+	bv.Casts[0].Duet = true
+	if _, err := s.SaveSong(ctx, bv, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetSong(ctx, 3); got.Casts[0].Duet {
+		t.Fatal("solo cast saved as duet")
+	}
+
+	rep, err := LoadRepertoire(ctx, s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range rep.Arrangements {
+		if a.ID == 11 && !a.Casts[0].Duet {
+			t.Fatalf("repertoire misses duet mark: %+v", a.Casts)
+		}
+	}
+}
+
+func TestParkExcludedLast(t *testing.T) {
+	secs := []Section{{Kind: "set", Name: "Set 1"}, {Kind: "excluded", Name: "Heute nicht"}, {Kind: "reserve", Name: "Reserve"}, {Kind: "encore", Name: "Zugabe"}}
+	ParkExcludedLast(secs)
+	got := []string{}
+	for _, s := range secs {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, ",") != "Set 1,Reserve,Zugabe,Heute nicht" {
+		t.Fatalf("order = %v", got)
+	}
+}

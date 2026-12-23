@@ -1,0 +1,222 @@
+// Own account (#/konto) and, for admins, the user administration (#/benutzer).
+import { locale, serverError, t } from './i18n.js';
+import { h } from './dom.js';
+import { homeLink, setTitle, viewButtons } from './nav.js';
+import { clearDevice } from './data.js';
+import { fetchSession, knownSession, logout, serverFetch } from './session.js';
+import { describeRights, isAdmin, suggestPassword } from './session-core.js';
+
+const MIN_PASSWORD = 10; // as in internal/accounts
+
+export async function api(path, options = {}) {
+    let res;
+    try {
+        res = await serverFetch(path, {
+            ...options, cache: 'no-store',
+            headers: options.body ? { 'Content-Type': 'application/json' } : {},
+            body: options.body ? JSON.stringify(options.body) : undefined,
+        });
+    } catch {
+        throw new Error(t('Server not reachable.'));
+    }
+    if (!res.ok) {
+        const message = serverError(await res.json().catch(() => null), res.status);
+        throw new Error(message);
+    }
+    return res.status === 204 ? null : res.json();
+}
+
+export function messageBox() {
+    const box = h('div', { class: 'message', role: 'status', hidden: true });
+    const say = (text, isError = false) => {
+        box.replaceChildren(...[].concat(text).map(t => h('div', {}, t)));
+        box.className = 'message' + (isError ? ' error' : '');
+        box.hidden = !text;
+    };
+    return [box, say];
+}
+
+export const page = (title, ...content) => h('div', { class: 'home' },
+    h('header', { class: 'home-header' }, homeLink(), h('h1', {}, title), viewButtons()), ...content);
+
+// ---------------------------------------------------------------- own account
+
+export function renderAccount(app) {
+    setTitle(t('My account'));
+    const [box, say] = messageBox();
+    const who = h('p', {});
+    const content = h('div', { hidden: true });
+    const input = (autocomplete, attrs = {}) => h('input', { type: 'password', autocomplete, required: true, ...attrs });
+    const current = input('current-password'), next = input('new-password', { minlength: MIN_PASSWORD }), again = input('new-password');
+    const userName = h('input', { type: 'text', autocomplete: 'username', hidden: true }); // for password managers
+
+    const change = h('form', {
+        class: 'ed-new', onsubmit: async e => {
+            e.preventDefault();
+            if (next.value !== again.value) { say(t('The two new passwords are different.'), true); return; }
+            try {
+                await api('/api/session/password', { method: 'PUT', body: { current: current.value, password: next.value } });
+                change.reset();
+                say(t('Password changed. You have to sign in again on other devices.'));
+            } catch (err) { say(err.message, true); }
+        },
+    }, h('h2', {}, t('Change password')), userName,
+        h('div', { class: 'ed-fields' }, h('label', {}, t('Current password'), current),
+            h('label', {}, t('New password (at least {n} characters)', { n: MIN_PASSWORD }), next), h('label', {}, t('Repeat new password'), again)),
+        h('button', { type: 'submit', class: 'button primary' }, t('Change password')));
+
+    const clear = h('input', { type: 'checkbox' });
+    const leave = h('section', { class: 'ed-new' }, h('h2', {}, t('Sign out')),
+        h('p', {}, h('label', { class: 'check' }, clear, t('Delete setlists, lyrics and MP3s saved offline from this device'))),
+        h('button', {
+            type: 'button', class: 'button', onclick: async () => {
+                try {
+                    await logout();
+                    if (clear.checked) await clearDevice();
+                    location.assign('/');
+                } catch { say(t('Signing out needs a connection to the server.'), true); }
+            },
+        }, t('Sign out')));
+
+    content.append(change, leave);
+    app.replaceChildren(page(t('My account'), who, box, content));
+    (async () => {
+        const info = await fetchSession();
+        if (!info) { say(t('Server not reachable.'), true); return; }
+        who.textContent = info.loginRequired ? t('Signed in as {name}, username {login}.', { name: info.identity.name || info.identity.user, login: info.identity.user })
+            : t('Sign-in is switched off on this server.');
+        userName.value = info.identity.user;
+        content.hidden = !info.loginRequired;
+    })();
+}
+
+/** Entries of the overview for the signed-in user: own account and, for admins, bands and users. */
+export function accountLinks() {
+    const box = h('span', { class: 'account-links' });
+    const draw = info => box.replaceChildren(...[
+        isAdmin(info?.identity) && h('a', { class: 'button small', href: '#/bands', title: t('Create, rename, delete bands') }, t('Bands')),
+        isAdmin(info?.identity) && h('a', { class: 'button small', href: '#/benutzer' }, t('Users')),
+        info?.loginRequired && h('a', { class: 'button small', href: '#/konto', title: t('My account: change password, sign out') }, info.identity.name || info.identity.user),
+    ].filter(Boolean));
+    draw(knownSession());
+    fetchSession().then(info => { if (info) draw(info); });
+    return box;
+}
+
+// ---------------------------------------------------------------- user administration
+
+export function renderUsers(app) {
+    setTitle(t('Users'));
+    const [box, say] = messageBox();
+    const list = h('ul', { class: 'setlists' }, h('li', { class: 'hint' }, t('Loading …')));
+    const formSlot = h('div', {});
+    const add = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => openForm(null) }, t('+ User'));
+    const note = h('p', { class: 'hint' });
+    let state = null;
+    let pendingDelete = 0;
+
+    const bandName = id => state.bands.find(b => b.id === id)?.name || t('unknown band ({id})', { id });
+
+    async function reload() {
+        try { state = await api('/api/users'); } catch (e) {
+            list.replaceChildren();
+            say(e.message, true);
+            return;
+        }
+        add.hidden = false;
+        note.textContent = state.loginRequired
+            ? t('Administrators see and edit all bands, everyone else only their own. Changed rights apply at once.')
+            : t('Sign-in is switched off on this server: anyone who can reach it may do everything. The users here only apply once a password is set up (SV_AUTH_PASSWORD).');
+        list.replaceChildren(...state.users.map(row));
+        if (!state.users.length) list.append(h('li', { class: 'hint' }, t('No users yet.')));
+    }
+
+    function row(u) {
+        const last = u.lastLogin ? t('last signed in {date}', { date: new Date(u.lastLogin * 1000).toLocaleDateString(locale, { dateStyle: 'medium' }) }) : t('never signed in');
+        return h('li', {},
+            h('div', { class: 'setlist-info' },
+                h('span', { class: 'setlist-name' }, u.name, u.id === state.self && t(' (you)'),
+                    !u.active && h('span', { class: 'badge badge-csv' }, t('blocked'))),
+                h('span', { class: 'setlist-meta' }, [u.login, describeRights(u, bandName), last].join(' · '))),
+            h('div', { class: 'setlist-actions' },
+                h('button', { type: 'button', class: 'button', onclick: () => openForm(u) }, t('Edit')),
+                u.id !== state.self && h('button', { type: 'button', class: 'button danger', onclick: () => remove(u) }, t('Delete'))));
+    }
+
+    async function remove(u) {
+        // Second tap confirms (no browser dialog).
+        if (pendingDelete !== u.id) {
+            pendingDelete = u.id;
+            say(t('Really delete “{name}”? Tap Delete again to confirm.', { name: u.name }), true);
+            return;
+        }
+        pendingDelete = 0;
+        try {
+            await api(`/api/users/${u.id}`, { method: 'DELETE' });
+            formSlot.replaceChildren();
+            say(t('“{name}” deleted.', { name: u.name }));
+        } catch (e) { say(e.message, true); }
+        await reload();
+    }
+
+    function openForm(u) {
+        pendingDelete = 0;
+        say('');
+        const self = !!u && u.id === state.self;
+        const name = h('input', { type: 'text', autocomplete: 'off', maxlength: 60, required: true, value: u?.name || '' });
+        const loginName = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: 60, required: true, value: u?.login || '' });
+        // Readable, because the admin passes it on.
+        const password = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', minlength: MIN_PASSWORD, required: !u, class: 'user-password' });
+        const check = (checked, disabled = false) => h('input', { type: 'checkbox', checked, disabled });
+        const admin = check(!!u?.admin, self), active = check(u ? u.active : true, self);
+        const setlists = check(!!u?.editSetlists), repertoire = check(!!u?.editRepertoire);
+        const known = !u?.band || state.bands.some(b => b.id === u.band);
+        const band = h('select', { required: true },
+            h('option', { value: '' }, t('please choose')),
+            !known && h('option', { value: u.band }, bandName(u.band)),
+            state.bands.map(b => h('option', { value: b.id }, b.name)));
+        band.value = u?.band || '';
+        const label = (input, text) => h('label', { class: 'check' }, input, text);
+        const limited = h('div', {},
+            h('div', { class: 'ed-fields' }, h('label', {}, t('Band'), band)),
+            h('p', { class: 'user-checks' }, label(setlists, t('Edit setlists')), label(repertoire, t('Edit repertoire, lyrics and sheet music'))),
+            h('p', { class: 'hint' }, t('Without a tick: view only, Vocals, Metronome, Keyboard and Practice.')));
+        const showLimited = () => { limited.hidden = admin.checked; band.disabled = admin.checked; };
+        admin.addEventListener('change', showLimited);
+        showLimited();
+
+        const form = h('form', {
+            class: 'ed-new', onsubmit: async e => {
+                e.preventDefault();
+                const body = {
+                    login: loginName.value, name: name.value, password: password.value, active: active.checked, admin: admin.checked,
+                    band: band.value, editSetlists: setlists.checked, editRepertoire: repertoire.checked,
+                };
+                try {
+                    const saved = await api(u ? `/api/users/${u.id}` : '/api/users', { method: u ? 'PUT' : 'POST', body });
+                    formSlot.replaceChildren();
+                    say([t('“{name}” saved.', { name: saved.name }), ...(body.password && !self
+                        ? [t('To pass on: {url} · Username: {login} · Password: {password}', { url: location.origin, login: saved.login, password: body.password })] : [])]);
+                    await reload();
+                } catch (err) { say(err.message, true); }
+                box.scrollIntoView({ block: 'nearest' });
+            },
+        }, h('h2', {}, u ? t('Edit {name}', { name: u.name }) : t('New user')),
+            h('div', { class: 'ed-fields' }, h('label', {}, t('Name'), name), h('label', {}, t('Username'), loginName),
+                h('label', {}, u ? t('New password (empty = unchanged)') : t('Password (at least {n} characters)', { n: MIN_PASSWORD }),
+                    h('span', { class: 'user-password-row' }, password, h('button', {
+                        type: 'button', class: 'button small',
+                        onclick: () => { password.value = suggestPassword(n => crypto.getRandomValues(new Uint8Array(n))); },
+                    }, t('Suggest'))))),
+            h('p', { class: 'user-checks' }, label(admin, t('Administrator (all bands, all rights)')), label(active, t('may sign in'))),
+            limited,
+            h('div', { class: 'setlist-actions' }, h('button', { type: 'submit', class: 'button primary' }, t('Save')),
+                h('button', { type: 'button', class: 'button', onclick: () => { formSlot.replaceChildren(); say(''); } }, t('Cancel'))));
+        formSlot.replaceChildren(form);
+        form.scrollIntoView({ block: 'nearest' });
+        name.focus();
+    }
+
+    app.replaceChildren(page(t('Users'), box, note, formSlot, h('p', {}, add), list));
+    reload();
+}

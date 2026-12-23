@@ -1,0 +1,135 @@
+package accounts
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+var ctx = context.Background()
+
+func open(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "users.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func canLogin(t *testing.T, s *Store, login, password string) bool {
+	t.Helper()
+	_, _, err := s.Login(ctx, login, password)
+	if err != nil && !errors.Is(err, ErrLogin) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+func ensureAdmin(t *testing.T, s *Store, login, password string, want bool) {
+	t.Helper()
+	if changed, err := s.EnsureEnvUser(ctx, "admin", User{Login: login, Admin: true}, password); err != nil || changed != want {
+		t.Fatalf("EnsureEnvUser(%s): changed=%v err=%v, want changed=%v", login, changed, err, want)
+	}
+}
+
+func TestEnvAdmin(t *testing.T) {
+	s := open(t)
+	ensureAdmin(t, s, "Ben", "kurz", true) // existing passwords may be short
+	u, token, err := s.Login(ctx, "ben", "kurz")
+	if err != nil || !u.Admin {
+		t.Fatalf("first login: %+v %v", u, err)
+	}
+	// A password changed in the app survives a restart …
+	if err := s.ChangePassword(ctx, u.ID, "kurz", "in der App geändert", token); err != nil {
+		t.Fatal(err)
+	}
+	ensureAdmin(t, s, "Ben", "kurz", false)
+	if canLogin(t, s, "ben", "kurz") || !canLogin(t, s, "ben", "in der App geändert") {
+		t.Fatal("restart must not reset the password")
+	}
+	// … and a new one in the .env resets it.
+	ensureAdmin(t, s, "Ben", "vergessen", true)
+	if !canLogin(t, s, "ben", "vergessen") {
+		t.Fatal("reset by .env")
+	}
+	if _, _, ok, _ := s.Session(ctx, token); ok {
+		t.Error("a reset signs out all devices")
+	}
+}
+
+func TestEnvViewerKeepsRights(t *testing.T) {
+	s := open(t)
+	viewer := User{Login: "buehne", Band: "a"}
+	ensure := func(pw string, want bool) {
+		if changed, err := s.EnsureEnvUser(ctx, "viewer", viewer, pw); err != nil || changed != want {
+			t.Fatalf("%s: %v %v", pw, changed, err)
+		}
+	}
+	ensureAdmin(t, s, "band", "pw", true)
+	ensure("view", true)
+	list, _ := s.List(ctx)
+	u := list[1]
+	u.EditSetlists = true
+	if err := s.Update(ctx, &u, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	ensure("neu", true)
+	if list, _ := s.List(ctx); !list[1].EditSetlists {
+		t.Error("rights set in the app must stay")
+	}
+	if err := s.Delete(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	ensure("neu", false) // deleted in the app stays deleted
+}
+
+func TestLastAdminStays(t *testing.T) {
+	s := open(t)
+	ensureAdmin(t, s, "a", "pw", true)
+	list, _ := s.List(ctx)
+	u := list[0]
+	if err := s.Delete(ctx, u.ID); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("delete: %v", err)
+	}
+	u.Active = false
+	if err := s.Update(ctx, &u, "", ""); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("deactivate: %v", err)
+	}
+	if !canLogin(t, s, "a", "pw") {
+		t.Fatal("rolled back")
+	}
+	// Even if the database has no admin any more, the next start restores the one from the .env.
+	s.db.Exec(`UPDATE user SET is_active = 0`)
+	ensureAdmin(t, s, "a", "pw", true)
+	if !canLogin(t, s, "a", "pw") {
+		t.Fatal("restored")
+	}
+}
+
+func TestSessionExpiresAndRenews(t *testing.T) {
+	s := open(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	ensureAdmin(t, s, "a", "pw", true)
+	_, token, err := s.Login(ctx, "a", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(wantRenewed, wantOK bool) {
+		t.Helper()
+		if _, renewed, ok, err := s.Session(ctx, token); err != nil || renewed != wantRenewed || ok != wantOK {
+			t.Fatalf("renewed=%v ok=%v err=%v", renewed, ok, err)
+		}
+	}
+	check(false, true)
+	now = now.Add(SessionLifetime - time.Hour)
+	check(true, true)
+	now = now.Add(SessionLifetime - time.Hour)
+	check(true, true)
+	now = now.Add(SessionLifetime + time.Hour)
+	check(false, false)
+}

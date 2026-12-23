@@ -1,0 +1,38 @@
+# Synology Container Manager → Project → Create → Path: the folder with this file.
+# Step-by-step instructions: docs/synology.md
+# Passwords, usernames, paths and port are in .env next to this file (template: .env.example).
+# .env is not in the repository, so updates with git pull do not overwrite it.
+name: setlist-manager
+services:
+  setlist-manager:
+    build: .
+    image: setlist-manager:latest
+    container_name: setlist-manager
+    restart: unless-stopped
+    ports:
+      # Only for the home network or a reverse proxy. Do NOT open this port in the router;
+      # from outside only over HTTPS (reverse proxy, port 443).
+      - "${SV_PORT:-8080}:8080"
+    # Passes further settings from .env on, e.g. SV_MEDIA_DIR_<ID>.
+    env_file: .env
+    environment:
+      # Required: the container does not start without a password.
+      SV_REQUIRE_AUTH: "1"
+      # Administrator. Created on the first start; further users in the app under "Users".
+      # A password changed here resets the account (forgotten password):
+      SV_AUTH_USER: ${SV_AUTH_USER:-band}
+      SV_AUTH_PASSWORD: ${SV_AUTH_PASSWORD:-}
+      # Optional: view-only account for the first band, also created on the first start:
+      SV_VIEWER_USER: ${SV_VIEWER_USER:-buehne}
+      SV_VIEWER_PASSWORD: ${SV_VIEWER_PASSWORD:-}
+    volumes:
+      # bands/<ID>/setlist.sqlite (repertoire, lyrics, gigs and setlists of each band) and users.sqlite (users).
+      - "${SV_HOST_DATA:-/volume1/docker/setlist-manager/data}:/data"
+      # MP3s of the first band, read-only, nothing is copied. An empty volume without SV_HOST_MEDIA.
+      - "${SV_HOST_MEDIA:-no-mp3s}:/data/media:ro"
+      # Common music folder for the MP3s of further bands; subfolder of each band: SV_MEDIA_DIR_<ID> in .env.
+      - "${SV_HOST_MUSIC:-no-mp3s}:/data/musik:ro"
+      # Optional, only for the DOCX import on the lyrics page (afterwards the lyrics are in the database):
+      # - /volume1/music/lyrics:/data/lyrics:ro
+volumes:
+  no-mp3s:

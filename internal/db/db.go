@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/SeeAge/setlist-manager/datenmodell"
+	"github.com/SeeAge/setlist-manager/internal/recording"
 	_ "modernc.org/sqlite" // pure Go driver, works with CGO_ENABLED=0 (Docker image from scratch)
 )
 
@@ -67,7 +68,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			arrangement_id INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
 			sheet_id INTEGER NOT NULL REFERENCES sheet(id) ON DELETE CASCADE,
 			PRIMARY KEY (arrangement_id, sheet_id));
-		CREATE INDEX IF NOT EXISTS ix_arrangement_sheet ON arrangement_sheet(sheet_id)`); err != nil {
+		CREATE INDEX IF NOT EXISTS ix_arrangement_sheet ON arrangement_sheet(sheet_id);
+		CREATE TABLE IF NOT EXISTS recording (
+			arrangement_id INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
+			media_file_id INTEGER NOT NULL REFERENCES media_file(id) ON DELETE CASCADE,
+			kind TEXT NOT NULL CHECK (kind IN ('original','transposed','live','karaoke','voice')), label TEXT,
+			PRIMARY KEY (arrangement_id, media_file_id));
+		CREATE INDEX IF NOT EXISTS ix_recording_media ON recording(media_file_id)`); err != nil {
 		return err
 	}
 	// Databases created by import_songbase.py or older versions before a column existed.
@@ -93,6 +100,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	if err := moveSheetLinks(ctx, db); err != nil {
+		return err
+	}
+	if err := addDefaultRecordings(ctx, db); err != nil {
 		return err
 	}
 	if err := fixNumberedTitles(ctx, db); err != nil {
@@ -122,6 +132,47 @@ func moveSheetLinks(ctx context.Context, db *sql.DB) error {
 		`ALTER TABLE arrangement DROP COLUMN sheet_id`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// addDefaultRecordings enters the MP3 of every arrangement as a recording, for databases from the time when a song
+// had just one. The kind is guessed from the file name; everything else stays as it is.
+func addDefaultRecordings(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, `SELECT a.id, m.id, COALESCE(m.source_path, m.legacy_ref, '') FROM arrangement a
+		JOIN media_file m ON m.id = a.audio_file_id
+		WHERE NOT EXISTS (SELECT 1 FROM recording r WHERE r.arrangement_id = a.id AND r.media_file_id = m.id)`)
+	if err != nil {
+		return err
+	}
+	type entry struct {
+		arrangement, media int64
+		path               string
+	}
+	var list []entry
+	for rows.Next() {
+		var e entry
+		if err := rows.Scan(&e.arrangement, &e.media, &e.path); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, e)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(list) == 0 {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, e := range list {
+		kind, label := recording.Guess(e.path)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recording(arrangement_id, media_file_id, kind, label) VALUES (?,?,?,NULLIF(?, ''))`,
+			e.arrangement, e.media, kind, label); err != nil {
 			return err
 		}
 	}

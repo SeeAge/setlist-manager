@@ -18,6 +18,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 | **Keyboard** | `#/keyboard` | setlist with sheet music for the keyboard player, offline |
 | **Practice** | `#/ueben` | listen to the MP3s of a setlist in order, also offline |
 | **Repertoire** | `#/songs` | songs, versions, singers, keys, files |
+| **Audio** | `#/audio` | recordings of every song (original, transposed, rehearsal, karaoke, second voice) with a player |
 | **Lyrics** | `#/texte` | edit lyrics |
 | **Sheet music** | `#/noten` | edit sheet music and notes, DOCX import |
 | **People** | `#/personen` | band and substitutes, colors of the singers |
@@ -250,17 +251,34 @@ MP3 folder read-only (`SV_MEDIA_DIR`), nothing is copied.
   (`XMAS Songs/Hallelujah - Pentatonix -1HT`), otherwise by file name in all subfolders (the folder closest to
   the root wins, so `Angels - Robbie Williams.mp3` before `Lite/Angels - Robbie Williams.mp3`). Upper/lower case
   and `.mp3` do not matter. New files show up by themselves, deleted ones count as missing again.
-  “Practice” lists songs without a matching file; in the repertoire the MP3 field suggests the files of the folder while typing,
-  and a linked song can be played right there.
+  “Practice” lists songs without a matching file. Which files belong to a song is set under “Audio”.
 - **Player:** every setlist from “Setlists” has “Practice” (overview, setlists). Songs are played in
   setlist order, songs without MP3 and breaks are skipped. Back/next, seeking, volume (50% at first, remembered per device), repeating a song;
   “Lyrics” shows the lyrics of the current song. On a phone, the lock screen, notification, headphone and
   car buttons work through the Media Session API. The player remembers song and position for each setlist.
-- **Save offline** (in the list and in the player) loads the setlist, lyrics and all MP3s of the setlist onto the device (Cache Storage of the browser);
+- **Recordings:** if a song has several recordings (see “Audio”), buttons under the title switch between them, at the same place in the song.
+  The choice holds for the song on this device; without a choice the default recording plays.
+- **Save offline** (in the list and in the player) loads the setlist, lyrics and the MP3s of the setlist onto the device (Cache Storage of the browser), of each song the chosen
+  recording, with “all recordings” all of them;
   they are then played from there, also without a network. “Update offline copy” only fetches changed or new files
   (the URL contains the file version), “Remove from device” deletes MP3s that no other saved setlist needs.
 - API: `GET /api/media/<id>` (with range requests for seeking, everyone signed in), `GET /api/media` (status),
   `POST /api/media/scan` (repertoire/admin), `GET /api/media/files` (files to choose from).
+
+## Audio: recordings of the songs (`#/audio`)
+
+A table of the repertoire with one column per kind of recording: **original**, **transposed** (the original in the key of the band),
+**rehearsal/gig**, **karaoke** and **second voice**. A cell can hold several recordings. The page only links files of the MP3 folder,
+it never changes them.
+
+- **Listening:** tap a recording to play it in the bar at the bottom. Another recording of the same song goes on at the same place, to compare them.
+- **Assigning** (repertoire/admin): “+” in a cell chooses a file, “⋯” changes kind, name and default or removes the recording from the song.
+  “Files without a song” lists everything not assigned yet, with suggestions by file name (“-1HT”, “Karaoke”, “Zweitstimmen” in the name or folder),
+  which can be taken over one by one or all at once. Undo and redo work as in the repertoire.
+- **Default (★):** the recording “Practice” plays unless another one is chosen there. The MP3 a song had before there were several recordings is its default.
+- The repertoire shows only the original of a song.
+- Stored in the table `recording`; the default is `arrangement.audio_file_id`.
+- API: `GET /api/recordings`, `GET /api/recordings/unassigned`, `POST /api/recordings`, `PUT` and `DELETE /api/recordings/<song>/<file>`.
 
 ## Controls on stage
 

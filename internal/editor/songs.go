@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/SeeAge/setlist-manager/internal/msg"
+	"github.com/SeeAge/setlist-manager/internal/recording"
 )
 
 // Songbase: view and edit the repertoire (song = work, arrangement = one row of the old Songbase sheet).
@@ -75,6 +76,7 @@ type SongDetail struct {
 
 	AudioLinked bool       `json:"audioLinked"` // read-only: file found in Nextcloud
 	AudioID     int64      `json:"audioId"`     // read-only: linked file (/api/media/<id>), 0 = none
+	Original    *Recording `json:"original"`    // read-only: the original among the recordings (edited under #/audio), nil = none
 	LyricsID    int64      `json:"lyricsId"`    // read-only: lyrics text in the app (edited under #/texte)
 	LyricsTitle string     `json:"lyricsTitle"` // read-only
 	Sheets      []SheetRef `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/noten)
@@ -123,6 +125,16 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 	d.AudioLinked = audioStatus == "linked"
 	if d.AudioLinked {
 		d.AudioID = audioID
+	}
+
+	recs, err := loadRecordings(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range recs[id] {
+		if r.Kind == recording.Original && (d.Original == nil || r.Default) {
+			d.Original = &recs[id][i]
+		}
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
@@ -315,6 +327,9 @@ func (s *Store) SaveSong(ctx context.Context, d *SongDetail, user string) (int64
 		}
 	}
 
+	if err := addDefaultRecording(ctx, tx, id); err != nil {
+		return 0, err
+	}
 	if err := writeCasts(ctx, tx, id, d.Casts); err != nil {
 		return 0, err
 	}

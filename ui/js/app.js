@@ -16,6 +16,7 @@ import { renderPrint } from './print.js';
 import { renderSongbase } from './songbase.js';
 import { LYRICS, SHEETS, renderTextList, renderTextEditor, renderColorSettings } from './lyrics-editor.js';
 import { renderPersons } from './persons.js';
+import { renderAudio } from './audio.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
 import { renderPracticeList, renderPlayer } from './player.js';
 import { createMetronome, entryConfig } from './metronome.js';
@@ -70,6 +71,7 @@ function route() {
     else if (e?.[1]) cleanup = renderEditor(app, Number(e[1]));
     else if (e) cleanup = renderEditorList(app);
     else if (/^#\/personen\b/.test(location.hash)) cleanup = renderPersons(app);
+    else if (/^#\/audio\b/.test(location.hash)) cleanup = renderAudio(app);
     else if (/^#\/bands\b/.test(location.hash)) renderBands(app);
     else if (/^#\/benutzer\b/.test(location.hash)) renderUsers(app);
     else if (/^#\/konto\b/.test(location.hash)) renderAccount(app);
@@ -101,7 +103,7 @@ function renderHome() {
         h('h2', {}, t('Gig##overview')),
         h('nav', { class: 'tiles' }, tile('setlisten'), tile('buehne'), tile('metronom'), tile('keyboard'), tile('ueben')),
         h('h2', {}, t('Maintain the repertoire')),
-        h('nav', { class: 'tiles' }, tile('repertoire'), tile('lyrics'), tile('noten'), tile('personen')),
+        h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('noten'), tile('personen')),
         h('h2', {}, t('Upcoming gigs')),
         upcoming,
         h('footer', { class: 'hint' }, tx('Free software under the {link}.',

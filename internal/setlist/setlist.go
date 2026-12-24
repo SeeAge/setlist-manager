@@ -36,6 +36,8 @@ type Entry struct {
 	Artist string `json:"artist,omitempty"`
 	// Audio is the linked MP3 (from the editor), nil = none.
 	Audio *Audio `json:"audio,omitempty"`
+	// Recordings are all recordings of the song that can be played (from the editor), Audio among them.
+	Recordings []Audio `json:"recordings,omitempty"`
 	// Further columns the band can show in the live views (from the editor, see ui/js/stage-columns.js).
 	Nr          int    `json:"nr,omitempty"`          // number in the setlist, 0 = not counted (fillers, section Reserve)
 	DurationSec int    `json:"durationSec,omitempty"` // without the padding that Duration includes
@@ -55,6 +57,10 @@ type Audio struct {
 	// URL with the file version, so a changed file gets a new URL (and a new offline copy).
 	URL  string `json:"url"`
 	Size int64  `json:"size"`
+	// Only in Entry.Recordings: kind (package recording), label and file name without extension.
+	Kind  string `json:"kind,omitempty"`
+	Label string `json:"label,omitempty"`
+	Name  string `json:"name,omitempty"`
 }
 
 // HasLyrics reports whether the row is a song with a lyrics file.

@@ -223,6 +223,7 @@ func (l *Library) scan(ctx context.Context) (Report, error) {
 	rows, err := l.db.QueryContext(ctx, `
 		SELECT m.id, COALESCE(m.legacy_ref, ''), COALESCE(m.source_path, ''), m.status, COALESCE(m.etag, ''),
 		       EXISTS (SELECT 1 FROM arrangement a WHERE a.audio_file_id = m.id)
+		       OR EXISTS (SELECT 1 FROM recording r WHERE r.media_file_id = m.id)
 		FROM media_file m WHERE m.kind = 'audio'`)
 	if err != nil {
 		return rep, err
@@ -296,6 +297,10 @@ func (l *Library) mergeDuplicate(ctx context.Context, tx *sql.Tx, id int64, rel 
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ? WHERE audio_file_id = ?`, keep, id); err != nil {
+		return err
+	}
+	// A song that has both already keeps one; the other goes with the entry.
+	if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE recording SET media_file_id = ? WHERE media_file_id = ?`, keep, id); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE media_file SET status = 'linked' WHERE id = ?`, keep); err != nil {

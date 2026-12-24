@@ -157,6 +157,19 @@ CREATE TABLE arrangement_sheet (
 CREATE INDEX ix_arrangement_sheet ON arrangement_sheet(sheet_id);
 
 -- ---------------------------------------------------------------------
+-- Recordings of a version: the original, the original in the key of the band, a rehearsal or gig,
+-- karaoke, a second voice. arrangement.audio_file_id is the default one and always among them.
+-- ---------------------------------------------------------------------
+CREATE TABLE recording (
+    arrangement_id  INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
+    media_file_id   INTEGER NOT NULL REFERENCES media_file(id) ON DELETE CASCADE,
+    kind            TEXT    NOT NULL CHECK (kind IN ('original','transposed','live','karaoke','voice')),
+    label           TEXT,                           -- tells several of a kind apart ("-1HT", "Rehearsal in May")
+    PRIMARY KEY (arrangement_id, media_file_id)
+);
+CREATE INDEX ix_recording_media ON recording(media_file_id);
+
+-- ---------------------------------------------------------------------
 -- Singer variant of a version: 1st singer (priority 1), 2nd singer (priority 2) ...
 -- Each variant has its own pitch/tuning/key (Sheet: "1. TonL" / "2. TonL" etc.)
 -- The setlist takes the variant with the lowest priority whose singers are all present.

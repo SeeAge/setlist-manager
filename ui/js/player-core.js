@@ -1,18 +1,43 @@
 // Player logic without DOM (tested in jstest/player-core.test.mjs).
-import { locale } from './i18n.js';
+import { locale, t } from './i18n.js';
+
+/** Kinds of recordings in the order of the columns on the audio page (internal/recording). */
+export const KINDS = {
+    original: t('Original'), transposed: t('Transposed'), live: t('Rehearsal/gig'), karaoke: t('Karaoke'), voice: t('Second voice'),
+};
+
+/** Address of a recording without the file version: stays the same when the file changes. */
+export const recordingId = audio => audio.url.replace(/\?.*/, '');
+
+/** Name of a recording among the others of the song: "Transposed", with label or file name if there are several of the kind. */
+export function recordingName(rec, all) {
+    const kind = KINDS[rec.kind] || rec.kind;
+    if (rec.label) return `${kind} · ${rec.label}`;
+    return all.filter(r => r.kind === rec.kind).length > 1 && rec.name ? `${kind} · ${rec.name}` : kind;
+}
+
+/** The recording to play for a setlist row: the one chosen for this song on this device, else the default one. */
+export function chosenAudio(entry, choices = {}) {
+    const id = choices[entry.songName];
+    // The default one as in the setlist: a copy on the device may be of an older file version.
+    if (!id || (entry.audio && recordingId(entry.audio) === id)) return entry.audio;
+    return entry.recordings?.find(r => recordingId(r) === id) || entry.audio;
+}
 
 /**
  * Tracks of a setlist in setlist order: every song row with an MP3, with its section.
  * Breaks, headers and songs without MP3 are not played (songs without MP3 are listed as such).
+ * choices: recording chosen per song (chosenAudio).
  */
-export function buildTracks(entries) {
+export function buildTracks(entries, choices) {
     const tracks = [];
     let section = '';
     entries.forEach((e, row) => {
         if (e.isHeader) { section = e.songName; return; }
-        if (e.isBreak || !e.audio?.url) return;
+        const audio = !e.isBreak && chosenAudio(e, choices);
+        if (!audio?.url) return;
         tracks.push({ row, section, title: e.songName, artist: e.artist || '', singer: e.singer || '',
-            reserve: !!e.reserve, lyrics: e.lyricsFileName || '', audio: e.audio });
+            reserve: !!e.reserve, lyrics: e.lyricsFileName || '', audio, recordings: e.recordings || [] });
     });
     return tracks;
 }
@@ -27,6 +52,15 @@ export function nextAfterEnd(index, count, repeatOne) {
 export function previousIndex(index, currentTime) {
     if (currentTime > 3 || index <= 0) return { index: Math.max(0, index), restart: true };
     return { index: index - 1, restart: false };
+}
+
+/** Songs of the audio page whose title, artist or files contain all words of the search. */
+export function searchSongs(songs, text) {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    return songs.filter(s => {
+        const all = [s.title, s.artist, ...s.recordings.flatMap(r => [r.path, r.label || ''])].join(' ').toLowerCase();
+        return words.every(w => all.includes(w));
+    });
 }
 
 /** 0:00 / 1:02:03 */

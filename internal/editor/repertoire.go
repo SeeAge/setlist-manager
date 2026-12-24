@@ -121,6 +121,10 @@ type Arrangement struct {
 	AcousticOK  bool              `json:"acousticOk"` // can be played on the acoustic set
 	Casts       []Cast            `json:"casts"`
 	Readiness   map[string]string `json:"readiness"` // person id -> yes, no, prep, partial
+
+	// For the GEMA list: title of the work if it differs, and whether the work belongs on the list.
+	OriginalTitle string `json:"originalTitle,omitempty"`
+	GemaRelevant  bool   `json:"gemaRelevant"`
 }
 
 // Repertoire is everything the editor needs for search, variant choice and checks.
@@ -182,7 +186,8 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		       COALESCE(l.id, (SELECT t.id FROM lyrics t WHERE t.title = replace(m.legacy_ref, '.docx', '') COLLATE NOCASE ORDER BY t.id LIMIT 1), 0),
 		       a.is_active, a.is_acoustic_ok,
 		       COALESCE(au.source_path, au.legacy_ref, ''), COALESCE(au.status = 'linked', 0),
-		       CASE WHEN au.status = 'linked' THEN au.id ELSE 0 END, COALESCE(au.size_bytes, 0), COALESCE(au.etag, '')
+		       CASE WHEN au.status = 'linked' THEN au.id ELSE 0 END, COALESCE(au.size_bytes, 0), COALESCE(au.etag, ''),
+		       COALESCE(s.original_title, ''), s.gema_relevant
 		FROM arrangement a
 		JOIN song s ON s.id = a.song_id
 		LEFT JOIN media_file m ON m.id = a.lyrics_file_id
@@ -196,7 +201,7 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		var a Arrangement
 		if err := rows.Scan(&a.ID, &a.SongID, &a.Title, &a.Artist, &a.SongTitle, &a.Kind, &a.Variant, &a.Genre,
 			&a.BPM, &a.Year, &a.DurationSec, &a.Solos, &a.Comment, &a.StartBy, &a.StageLight, &a.Lyrics, &a.LyricsID, &a.Active, &a.AcousticOK, &a.Audio, &a.AudioLinked,
-			&a.AudioID, &a.AudioSize, &a.AudioVer); err != nil {
+			&a.AudioID, &a.AudioSize, &a.AudioVer, &a.OriginalTitle, &a.GemaRelevant); err != nil {
 			rows.Close()
 			return nil, err
 		}

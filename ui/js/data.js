@@ -5,7 +5,7 @@ import { currentViews } from './addresses.js';
 import { serverError, t } from './i18n.js';
 import { bandKey, bandUrl } from './bands.js';
 import { isSetlistKey } from './bands-core.js';
-import { isEditorSetlist, songGaps } from './core.js';
+import { isEditorSetlist, songGaps, stageDiffers } from './core.js';
 import { chosenAudio } from './player-core.js';
 import { serverFetch } from './session.js';
 
@@ -116,6 +116,9 @@ function matchRows(setlist, fresh) {
     return setlist.entries.map((e, i) => same ? fresh[i] : fresh.find(x => x.songName === e.songName && x.singer === e.singer));
 }
 
+/** Is the setlist on the server newer than the copy on this device? Both as in the lists (summary). */
+export const copyOutdated = (server, copy) => !!server && !!copy && Date.parse(server.uploaded) > Date.parse(copy.uploaded);
+
 // Fields of the columns a band can add to the live views (stage-columns.js).
 const COLUMN_FIELDS = ['nr', 'durationSec', 'bass', 'startNote', 'startBy', 'solos', 'genre', 'year', 'comment', 'artist', 'key', 'bpm'];
 /**
@@ -134,6 +137,13 @@ export async function addColumnFields(setlist) {
         await localSet('setlist:' + setlist.id, setlist);
         return true;
     } catch { return false; }
+}
+
+/** Has the setlist been changed on the server since it was saved on this device? false without a copy or a connection. */
+export async function setlistOutdated(id) {
+    const copy = await localGet('setlist:' + id);
+    if (!copy) return false;
+    try { return stageDiffers(copy, await api(`/api/setlists/${encodeURIComponent(id)}`)); } catch { return false; }
 }
 
 /** Setlist for the metronome. */

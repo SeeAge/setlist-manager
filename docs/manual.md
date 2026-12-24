@@ -121,7 +121,7 @@ Repertoire, gigs and setlists are stored in SQLite
 - **To the repertoire and back:** “♫ Repertoire” in the header opens the repertoire; the setlist is saved first.
   There, “← Setlist” leads back to the same setlist, also after a detour to lyrics or sheet music. If you did not come from a
   setlist, you see “☰ Setlists” instead.
-- **Printing:** print versions Normal, Stage, Mixer (landscape), Lights, Large, Drums and GEMA (the German performing rights society; every work once);
+- **Printing:** print versions Normal, Stage, Mixer (landscape), Lights, Large, Drums and GEMA (the German performing rights society; every work once, only those “relevant for GEMA”, with the original title if there is one);
   “Print / save as PDF” uses the browser. The header has the name of the setlist, the gig and the length (with padding).
   Default columns: Normal = #, title, singer (black), pitch, guitar tuning, key · Stage = title, guitar tuning, key, starts ·
   Mixer = #, title, singer (black), guitar tuning, solos / info (“!!!” on red), reserve (with a legend of the singers) ·
@@ -166,6 +166,9 @@ The repertoire as a table and a form for editing, directly on the database.
   own changes to songs, including deleting and changing several songs at once, until the page is reloaded or the
   server restarted. While typing in a field, Ctrl+Z first reverts what you typed. Only what
   the step changed is reverted; if somebody has changed the same value in the meantime, it stays and a message appears.
+- **“+ Song” with the artist and title of an existing song** adds another version of it. Fields of the work left empty keep their values.
+- **Changed by somebody else:** if the song, or its work through another version, has been changed since the form was opened,
+  a message appears instead of overwriting the change.
 - **New version** copies a song as another version of the same work (e.g. “Angels (Acoustic)”).
 - **Deleting** is only possible while the song is in no setlist; otherwise set it to “no longer in the repertoire”.
 - **Select and deselect:** a click on a row selects the song and opens it, another click on the same
@@ -342,6 +345,10 @@ Every live view shows whether its data is missing for a song in the setlist: lyr
 - Reserve counts, “Not today” and fillers (“!…”) do not. A tempo set on the device counts as present in the metronome.
   Medleys (type “Medley” in the repertoire) may have no BPM.
 - For setlists saved offline, the data on the device counts. If the server has more in the meantime, the list asks for “Update offline copy”.
+
+**Changed setlists:** if a setlist saved offline has been changed on the server since, the list says so, and with a connection
+the live view shows “Setlist changed – update” in its footer. Nothing changes by itself during a gig; tapping the button
+loads the current state and stays at the same song.
 
 ## Metronome (`#/metronome`)
 

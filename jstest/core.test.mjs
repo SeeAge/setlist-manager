@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist }
+import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers }
     from '../ui/js/core.js';
 
 const song = (name, duration = '', reserve = '') => ({ songName: name, lyricsFileName: name, duration, reserve });
@@ -175,4 +175,23 @@ test('returnSetlist: the Repertoire leads back to the setlist the user came from
     for (const elsewhere of ['', '#/', '#/editor', '#/editor?template=12', '#/vocals/e12', '#/print/12/normal']) {
         assert.equal(walk('#/editor/12', elsewhere, '#/songs'), null, elsewhere);
     }
+});
+
+test('stageDiffers: tells when a copy on the device shows another setlist than the server', () => {
+    const server = () => ({ name: 'Gig', entries: [{ songName: 'A', singer: 'Mia', guitar: 'E', bpm: 100, transpose: 0 }, { songName: 'B', singer: '' }] });
+    const changed = change => { const s = server(); change(s); return s; };
+    const copy = { ...server(), columnFields: true, sheetsSaved: true };
+    assert.equal(stageDiffers(copy, server()), false);
+    assert.equal(stageDiffers(copy, changed(s => { s.entries[1].isHeader = false; s.entries[1].bpm = 0; })), false); // empty is empty
+    assert.equal(stageDiffers(copy, changed(s => s.entries.push({ songName: 'C', singer: '' }))), true);
+    assert.equal(stageDiffers(copy, changed(s => s.entries.reverse())), true);
+    assert.equal(stageDiffers(copy, changed(s => { s.entries[0].singer = 'Lena'; })), true);
+    assert.equal(stageDiffers(copy, changed(s => { s.entries[0].bpm = 104; })), true);
+    assert.equal(stageDiffers(copy, changed(s => { delete s.entries[0].transpose; })), true);
+    // A copy from before there were more columns does not count as changed because it lacks them.
+    const old = server();
+    delete old.entries[0].bpm;
+    assert.equal(stageDiffers(old, server()), false);
+    // Deleted on the server or not reachable: the copy stays as it is.
+    assert.equal(stageDiffers(copy, null), false);
 });

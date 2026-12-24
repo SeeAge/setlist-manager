@@ -54,7 +54,7 @@ Print versions for band, stage, mixer, lights and drums, plus a list of titles f
 - **Practice:** listen to the MP3s of a setlist in the right order, also offline and with the phone locked
 - **Audio:** several recordings per song, such as original, transposed, rehearsal, karaoke and second voice; upload the MP3s in the app or use an existing folder, and let the server transpose the original
 - **Several bands:** each with its own database
-- **Users and rights:** administrators, editors and view-only users
+- **Users and rights:** administrators, editors, view-only users, and substitutes who only see their own setlists
 - **English and German**, switchable per device; more languages are easy to add (`ui/js/i18n.js`)
 - **Dark and light** for the tools, switchable or following the system; the stage is always black
 

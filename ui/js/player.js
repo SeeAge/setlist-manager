@@ -7,6 +7,7 @@ import { sectionText, breakText, singerText } from './data-texts.js';
 import * as data from './data.js';
 import { h } from './dom.js';
 import { bandKey } from './bands.js';
+import { substituteView } from './session.js';
 import { recordingId, recordingName, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, DEFAULT_VOLUME } from './player-core.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
 import { isFiller, isEditorSetlist } from './core.js';
@@ -46,7 +47,7 @@ export function renderPracticeList(app) {
 
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.ueben.name),
-            h('a', { class: 'button tool-link t-setlisten', href: TOOLS.setlisten.href, title: t('Edit setlists') }, `${TOOLS.setlisten.icon} ${TOOLS.setlisten.name}`),
+            !substituteView() && h('a', { class: 'button tool-link t-setlisten', href: TOOLS.setlisten.href, title: t('Edit setlists') }, `${TOOLS.setlisten.icon} ${TOOLS.setlisten.name}`),
             status, viewButtons()),
         mediaBox,
         message,
@@ -147,14 +148,14 @@ export function renderPracticeList(app) {
             .sort((a, b) => b.uploaded.localeCompare(a.uploaded));
         list.replaceChildren(...all.map(s => row(s, serverIds.has(s.id), saved.get(s.id))));
         if (!all.length) list.append(h('li', { class: 'hint' }, result.serverReachable
-            ? t('No setlists yet. Add new ones under “Setlists”.')
+            ? substituteView() ? t('No setlists with you as a substitute yet.') : t('No setlists yet. Add new ones under “Setlists”.')
             : t('Without a connection there are only setlists downloaded beforehand with “Save offline”.')));
         return result;
     }
 
     (async () => {
         const result = await reload();
-        if (alive && result.serverReachable) showMedia();
+        if (alive && result.serverReachable && !substituteView()) showMedia();
     })();
 
     return () => { alive = false; };
@@ -267,7 +268,7 @@ export function renderPlayer(app, id) {
             h('header', { class: 'home-header' },
                 h('a', { class: 'button', href: TOOLS.ueben.href }, `← ${TOOLS.ueben.name}`), homeLink(),
                 // Editor setlists ("e<id>") open directly in the setlist editor; CSV setlists only have the overview.
-                h('a', { class: 'button tool-link t-setlisten', href: isEditorSetlist(id) ? `#/editor/${String(id).slice(1)}` : TOOLS.setlisten.href,
+                !substituteView() && h('a', { class: 'button tool-link t-setlisten', href: isEditorSetlist(id) ? `#/editor/${String(id).slice(1)}` : TOOLS.setlisten.href,
                     title: t('Open this setlist in the setlist editor') }, t('{icon} Edit setlist', { icon: TOOLS.setlisten.icon })),
                 h('h1', {}, setlist.name), viewButtons()),
             message,

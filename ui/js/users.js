@@ -115,6 +115,7 @@ export function renderUsers(app) {
     let state = null;
     let pendingDelete = 0;
 
+    const substituteName = u => state.substitutes[u.band]?.find(p => p.id === u.personId)?.name || t('unknown##person');
     const bandName = id => state.bands.find(b => b.id === id)?.name || t('unknown band ({id})', { id });
 
     async function reload() {
@@ -137,7 +138,7 @@ export function renderUsers(app) {
             h('div', { class: 'setlist-info' },
                 h('span', { class: 'setlist-name' }, u.name, u.id === state.self && t(' (you)'),
                     !u.active && h('span', { class: 'badge badge-csv' }, t('blocked'))),
-                h('span', { class: 'setlist-meta' }, [u.login, describeRights(u, bandName), last].join(' · '))),
+                h('span', { class: 'setlist-meta' }, [u.login, describeRights(u, bandName, substituteName), last].join(' · '))),
             h('div', { class: 'setlist-actions' },
                 h('button', { type: 'button', class: 'button', onclick: () => openForm(u) }, t('Edit')),
                 u.id !== state.self && h('button', { type: 'button', class: 'button danger', onclick: () => remove(u) }, t('Delete'))));
@@ -176,13 +177,32 @@ export function renderUsers(app) {
             !known && h('option', { value: u.band }, bandName(u.band)),
             state.bands.map(b => h('option', { value: b.id }, b.name)));
         band.value = u?.band || '';
+        // Links the account to a substitute of the chosen band (#/personen).
+        const substitute = h('select');
+        const listSubstitutes = () => {
+            const linked = band.value === u?.band ? u.personId : 0;
+            substitute.replaceChildren(h('option', { value: '' }, t('none – sees the whole band')),
+                ...(state.substitutes[band.value] || []).filter(p => p.active || p.id === linked).map(p => h('option', { value: p.id }, p.name)));
+            substitute.value = linked || '';
+        };
+        listSubstitutes();
         const label = (input, text) => h('label', { class: 'check' }, input, text);
-        const limited = h('div', {},
-            h('div', { class: 'ed-fields' }, h('label', {}, t('Band'), band)),
+        const memberRights = h('div', {},
             h('p', { class: 'user-checks' }, label(setlists, t('Edit setlists')), label(repertoire, t('Edit repertoire, lyrics and sheet music'))),
             h('p', { class: 'hint' }, t('Without a tick: view only, Vocals, Metronome, Keyboard and Practice.')));
-        const showLimited = () => { limited.hidden = admin.checked; band.disabled = admin.checked; };
+        const substituteHint = h('p', { class: 'hint' }, t('Only sees the setlists this person is entered in as a substitute, view only, and can listen to all audio files of the band.'));
+        const limited = h('div', {},
+            h('div', { class: 'ed-fields' }, h('label', {}, t('Band'), band), h('label', {}, t('Substitute (from “People”)'), substitute)),
+            memberRights, substituteHint);
+        const showLimited = () => {
+            limited.hidden = admin.checked;
+            band.disabled = admin.checked;
+            memberRights.hidden = !!substitute.value;
+            substituteHint.hidden = !substitute.value;
+        };
         admin.addEventListener('change', showLimited);
+        substitute.addEventListener('change', showLimited);
+        band.addEventListener('change', () => { listSubstitutes(); showLimited(); });
         showLimited();
 
         const form = h('form', {
@@ -190,7 +210,7 @@ export function renderUsers(app) {
                 e.preventDefault();
                 const body = {
                     login: loginName.value, name: name.value, password: password.value, active: active.checked, admin: admin.checked,
-                    band: band.value, editSetlists: setlists.checked, editRepertoire: repertoire.checked,
+                    band: band.value, editSetlists: setlists.checked, editRepertoire: repertoire.checked, personId: Number(substitute.value),
                 };
                 try {
                     const saved = await api(u ? `/api/users/${u.id}` : '/api/users', { method: u ? 'PUT' : 'POST', body });

@@ -3,7 +3,7 @@
 import { serverError, t } from './i18n.js';
 import { h } from './dom.js';
 import { languageSelect } from './nav.js';
-import { isOpenSetlist, worksOffline } from './session-core.js';
+import { isOpenSetlist, isSubstitute, worksOffline } from './session-core.js';
 
 const USER_KEY = 'sv-user', BANDS_KEY = 'sv-bands';
 
@@ -13,13 +13,19 @@ const store = info => { try { localStorage.setItem(USER_KEY, JSON.stringify(info
 /** Last known answer of GET /api/session ({ identity, loginRequired }), also without internet; null = never signed in. */
 export const knownSession = load;
 
+/** Is a substitute signed in? Then the app only offers their part. Also known without internet. */
+export const substituteView = () => isSubstitute(load()?.identity);
+
 /** Asks the server who is signed in; null if it is not reachable or nobody is. */
 export async function fetchSession() {
     try {
         const res = await serverFetch('/api/session', { cache: 'no-store' });
         if (!res.ok) return null;
         const info = await res.json();
+        const before = substituteView();
         store(info);
+        // An admin has changed what this account is: the page on the screen offers the wrong things.
+        if (substituteView() !== before) location.reload();
         return info;
     } catch { return null; }
 }

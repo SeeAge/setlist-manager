@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS user (
     band            TEXT    NOT NULL DEFAULT '',        -- ID of the only band of a user who is not admin
     edit_setlists   INTEGER NOT NULL DEFAULT 0,
     edit_repertoire INTEGER NOT NULL DEFAULT 0,
+    person_id       INTEGER NOT NULL DEFAULT 0,         -- substitute: person.id in the database of the band, 0 = none
     created_at      INTEGER NOT NULL,
     last_login_at   INTEGER NOT NULL DEFAULT 0
 );
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS env_user (key TEXT PRIMARY KEY, hash TEXT NOT NULL);
 `
 
 // User is an account. Everybody may view the data of their band; the Edit flags allow changes.
+// The account of a substitute (PersonID) only sees the setlists that person is entered in, and all recordings.
 type User struct {
 	ID             int64  `json:"id"`
 	Login          string `json:"login"`
@@ -77,6 +79,7 @@ type User struct {
 	Band           string `json:"band"`
 	EditSetlists   bool   `json:"editSetlists"`
 	EditRepertoire bool   `json:"editRepertoire"`
+	PersonID       int64  `json:"personId"`  // substitute in the database of the band, 0 = none
 	LastLogin      int64  `json:"lastLogin"` // Unix seconds, 0 = never
 }
 
@@ -95,16 +98,30 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		d.Close()
 		return nil, fmt.Errorf("Benutzerdatenbank %s: %w", path, err)
 	}
+	if err := addPersonColumn(ctx, d); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("Benutzerdatenbank %s: %w", path, err)
+	}
 	return &Store{db: d, now: time.Now}, nil
+}
+
+// addPersonColumn updates databases from before substitutes could have an account.
+func addPersonColumn(ctx context.Context, d *sql.DB) error {
+	has, err := db.HasColumn(ctx, d, "user", "person_id")
+	if err != nil || has {
+		return err
+	}
+	_, err = d.ExecContext(ctx, `ALTER TABLE user ADD COLUMN person_id INTEGER NOT NULL DEFAULT 0`)
+	return err
 }
 
 func (s *Store) Close() error { return s.db.Close() }
 
-const userColumns = `u.id, u.login, u.name, u.is_active, u.is_admin, u.band, u.edit_setlists, u.edit_repertoire, u.last_login_at`
+const userColumns = `u.id, u.login, u.name, u.is_active, u.is_admin, u.band, u.edit_setlists, u.edit_repertoire, u.person_id, u.last_login_at`
 
 func scanUser(row interface{ Scan(...any) error }, more ...any) (User, error) {
 	var u User
-	err := row.Scan(append([]any{&u.ID, &u.Login, &u.Name, &u.Active, &u.Admin, &u.Band, &u.EditSetlists, &u.EditRepertoire, &u.LastLogin}, more...)...)
+	err := row.Scan(append([]any{&u.ID, &u.Login, &u.Name, &u.Active, &u.Admin, &u.Band, &u.EditSetlists, &u.EditRepertoire, &u.PersonID, &u.LastLogin}, more...)...)
 	return u, err
 }
 
@@ -145,7 +162,10 @@ func clean(u *User) error {
 		return invalid("please choose a band")
 	}
 	if u.Admin { // admins may do everything; stale restrictions would only confuse
-		u.Band, u.EditSetlists, u.EditRepertoire = "", false, false
+		u.Band, u.EditSetlists, u.EditRepertoire, u.PersonID = "", false, false, 0
+	}
+	if u.PersonID != 0 { // substitutes only view
+		u.EditSetlists, u.EditRepertoire = false, false
 	}
 	return nil
 }
@@ -197,9 +217,9 @@ func requireAdminLeft(ctx context.Context, tx *sql.Tx) error {
 }
 
 func (s *Store) insert(ctx context.Context, tx *sql.Tx, u *User, hash string) error {
-	res, err := tx.ExecContext(ctx, `INSERT INTO user(login, name, password_hash, is_active, is_admin, band, edit_setlists, edit_repertoire, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.Login, u.Name, hash, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, s.now().Unix())
+	res, err := tx.ExecContext(ctx, `INSERT INTO user(login, name, password_hash, is_active, is_admin, band, edit_setlists, edit_repertoire, person_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.Login, u.Name, hash, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, u.PersonID, s.now().Unix())
 	if err != nil {
 		return err
 	}
@@ -247,9 +267,9 @@ func (s *Store) Update(ctx context.Context, u *User, password, keepToken string)
 		if err := checkLoginFree(ctx, tx, u.Login, u.ID); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE user SET login = ?, name = ?, is_active = ?, is_admin = ?, band = ?, edit_setlists = ?, edit_repertoire = ?,
+		res, err := tx.ExecContext(ctx, `UPDATE user SET login = ?, name = ?, is_active = ?, is_admin = ?, band = ?, edit_setlists = ?, edit_repertoire = ?, person_id = ?,
 			password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END WHERE id = ?`,
-			u.Login, u.Name, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, hash, hash, u.ID)
+			u.Login, u.Name, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, u.PersonID, hash, hash, u.ID)
 		if err != nil {
 			return err
 		}
@@ -434,7 +454,7 @@ func (s *Store) EnsureEnvUser(ctx context.Context, key string, u User, password 
 			err = s.insert(ctx, tx, &u, hash)
 		case err != nil:
 		case u.Admin:
-			if _, err = tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, is_active = 1, is_admin = 1, band = '', edit_setlists = 0, edit_repertoire = 0 WHERE id = ?`, hash, id); err == nil {
+			if _, err = tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, is_active = 1, is_admin = 1, band = '', edit_setlists = 0, edit_repertoire = 0, person_id = 0 WHERE id = ?`, hash, id); err == nil {
 				err = dropSessions(ctx, tx, id, "")
 			}
 		default: // rights set in the app stay

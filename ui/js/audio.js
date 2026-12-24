@@ -4,7 +4,7 @@
 import { serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
 import { bandUrl } from './bands.js';
-import { serverFetch } from './session.js';
+import { serverFetch, substituteView } from './session.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, toolButton, viewButtons } from './nav.js';
 import { KINDS, displayPath, formatTime, isOwnFile, searchSongs, startVolume } from './player-core.js';
 import { VOLUME_KEY, icon, setIcon } from './player.js';
@@ -449,7 +449,7 @@ export function renderAudio(app) {
     // ------------------------------------------------------------ page
 
     app.replaceChildren(h('div', { class: 'home audio-page' },
-        h('header', { class: 'home-header' }, homeLink(), repertoireLink(), toolButton('ueben', TOOLS.ueben.href, `${TOOLS.ueben.icon} ${TOOLS.ueben.name}`),
+        h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('ueben', TOOLS.ueben.href, `${TOOLS.ueben.icon} ${TOOLS.ueben.name}`),
             h('h1', {}, TOOLS.audio.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message, unassigned,
         h('div', { class: 'au-tools' }, search, count, uploadBtn, picker),

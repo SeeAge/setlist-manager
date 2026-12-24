@@ -68,6 +68,8 @@ const texts = {
     'Really delete “{name}” from the server? Tap Delete again to confirm.': '„{name}“ wirklich vom Server löschen? Zum Bestätigen nochmal auf Löschen tippen.',
     '“{name}” deleted.': '„{name}“ gelöscht.',
     'Delete': 'Löschen',
+    'No upcoming gigs with you as a substitute.': 'Keine geplanten Auftritte mit dir als Aushilfe.',
+    'No setlists with you as a substitute yet.': 'Noch keine Setlisten mit dir als Aushilfe.',
     'No setlists yet.': 'Noch keine Setlisten.',
     'No setlists yet. Upload a CSV.': 'Noch keine Setlisten. Lade eine CSV hoch.',
     'Edit setlists': 'Setlisten bearbeiten',
@@ -194,6 +196,13 @@ const texts = {
     'Repertoire, lyrics and sheet music': 'Repertoire, Lyrics und Noten',
     'edits {areas}': 'bearbeitet {areas}',
     'view only': 'nur ansehen',
+    'substitute {name}: own setlists and audio': 'Aushilfe {name}: eigene Setlisten und Audio',
+    'unknown##person': 'unbekannt',
+    'none – sees the whole band': 'keine – sieht die ganze Band',
+    'Substitute (from “People”)': 'Aushilfe (aus „Personen“)',
+    'Only sees the setlists this person is entered in as a substitute, view only, and can listen to all audio files of the band.': 'Sieht nur die Setlisten, in denen diese Person als Aushilfe eingetragen ist, ohne etwas zu ändern, und kann alle Audiodateien der Band anhören.',
+    'this person is not a substitute of the band': 'diese Person ist keine Aushilfe der Band',
+    'substitutes have no access to this': 'Aushilfen haben darauf keinen Zugriff',
 
     // Account and users
     'My account': 'Mein Konto',

@@ -24,7 +24,8 @@ import { formatBpm } from './metronome-core.js';
 import { visibleColumns, columnsToStore } from './columns-core.js';
 import { columnPanel } from './column-panel.js';
 import { STAGE_COLUMNS, STAGE_VIEWS } from './stage-columns.js';
-import { serverFetch } from './session.js';
+import { serverFetch, substituteView } from './session.js';
+import { openToSubstitutes } from './session-core.js';
 import { accountLinks, renderAccount, renderUsers } from './users.js';
 import { renderBands } from './band-admin.js';
 import { registerServiceWorker } from './update.js';
@@ -41,6 +42,7 @@ let songbase = null;
 function route() {
     // Former address, for bookmarks.
     if (/^#\/songs\/personen\b/.test(location.hash)) { location.replace(TOOLS.personen.href); return; }
+    if (substituteView() && !openToSubstitutes(location.hash)) { location.replace('#/'); return; }
     trackReturn(location.hash);
     const s = location.hash.match(/^#\/songs(?:\/(\w+))?\/?$/);
     // Within the Songbase only the side panel changes; table, search and filters stay.
@@ -88,6 +90,7 @@ registerServiceWorker();
 
 function renderHome() {
     setTitle();
+    const substitute = substituteView();
     const status = h('span', { class: 'status' });
     const upcoming = h('ul', { class: 'setlists' }, h('li', { class: 'hint' }, t('Loading …')));
     const tile = key => {
@@ -101,9 +104,9 @@ function renderHome() {
         h('header', { class: 'home-header' }, h('h1', {}, APP_NAME), status, accountLinks(), languageSelect(), viewButtons()),
         bandSwitch(),
         h('h2', {}, t('Gig##overview')),
-        h('nav', { class: 'tiles' }, tile('setlisten'), tile('buehne'), tile('metronom'), tile('keyboard'), tile('ueben')),
-        h('h2', {}, t('Maintain the repertoire')),
-        h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('noten'), tile('personen')),
+        h('nav', { class: 'tiles' }, !substitute && tile('setlisten'), tile('buehne'), tile('metronom'), tile('keyboard'), tile('ueben'), substitute && tile('audio')),
+        !substitute && h('h2', {}, t('Maintain the repertoire')),
+        !substitute && h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('noten'), tile('personen')),
         h('h2', {}, t('Upcoming gigs')),
         upcoming,
         h('footer', { class: 'hint' }, tx('Free software under the {link}.',
@@ -133,16 +136,16 @@ function renderHome() {
         const next = setlists.filter(s => s.date && s.date >= from).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
         upcoming.replaceChildren(...next.map(s => h('li', {},
             h('div', { class: 'setlist-info' },
-                h('a', { class: 'setlist-name', href: `#/editor/${s.id}` }, s.name),
+                h('a', { class: 'setlist-name', href: substitute ? `#/buehne/e${s.id}` : `#/editor/${s.id}` }, s.name),
                 h('span', { class: 'setlist-meta' }, [new Date(s.date + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }), s.venue, listStats(s)].filter(Boolean).join(' · '))),
             h('div', { class: 'setlist-actions' },
-                toolButton('setlisten', `#/editor/${s.id}`, t('Edit')),
-                toolButton('setlisten', `#/druck/${s.id}/normal`, t('Print')),
+                !substitute && toolButton('setlisten', `#/editor/${s.id}`, t('Edit')),
+                !substitute && toolButton('setlisten', `#/druck/${s.id}/normal`, t('Print')),
                 toolButton('ueben', `#/ueben/e${s.id}`, TOOLS.ueben.name),
                 toolButton('metronom', `#/metronom/e${s.id}`, TOOLS.metronom.name),
                 toolButton('keyboard', `#/keyboard/e${s.id}`, TOOLS.keyboard.name),
                 toolButton('buehne', `#/buehne/e${s.id}`, TOOLS.buehne.name)))));
-        if (!next.length) upcoming.append(h('li', { class: 'hint' }, tx('No upcoming gigs. Add new ones under {link}.', {
+        if (!next.length) upcoming.append(h('li', { class: 'hint' }, substitute ? t('No upcoming gigs with you as a substitute.') : tx('No upcoming gigs. Add new ones under {link}.', {
             link: h('a', { class: 't-setlisten', href: TOOLS.setlisten.href }, TOOLS.setlisten.name),
         })));
     })();
@@ -177,7 +180,7 @@ function gapLine(tool, server, copy) {
 
 /** Setlists for the stage; tool 'metronom' leads to the metronome, 'keyboard' to the sheets instead of the lyrics. */
 async function renderStageList(tool) {
-    const metro = tool === 'metronom', keys = tool === 'keyboard';
+    const metro = tool === 'metronom', keys = tool === 'keyboard', substitute = substituteView();
     setTitle(TOOLS[tool].name);
     const status = h('span', { class: 'status' }, t('Loading …'));
     const message = h('div', { class: 'message', hidden: true });
@@ -226,7 +229,7 @@ async function renderStageList(tool) {
         const result = await data.listSetlists();
         status.textContent = result.serverReachable ? t('Server connected') : t('Offline – saved setlists only');
         status.className = 'status ' + (result.serverReachable ? 'online' : 'offline');
-        upload.hidden = metro || keys || !result.serverReachable;
+        upload.hidden = metro || keys || substitute || !result.serverReachable;
         const serverIds = new Set(result.server.map(s => s.id));
         const offlineIds = new Set(result.offline.filter(s => !keys || s.sheetsSaved).map(s => s.id));
         const copies = new Map(result.offline.filter(s => offlineIds.has(s.id)).map(s => [s.id, s]));
@@ -262,7 +265,7 @@ async function renderStageList(tool) {
                     offline && h('button', { class: 'button', onclick: () => action(() => data.removeOffline(s.id)) },
                         t('Remove from device')),
                     // Only uploaded CSV setlists; those from the editor are deleted under "Setlisten".
-                    onServer && !metro && !isEditorSetlist(s.id) && h('button', {
+                    onServer && !metro && !substitute && !isEditorSetlist(s.id) && h('button', {
                         class: 'button danger', onclick: () => action(async () => {
                             // Second tap confirms (no browser dialog).
                             if (pendingDelete !== s.id) {
@@ -277,13 +280,13 @@ async function renderStageList(tool) {
                         }),
                     }, t('Delete'))));
         }));
-        if (all.length === 0) list.append(h('li', { class: 'hint' }, metro || keys ? t('No setlists yet.') : t('No setlists yet. Upload a CSV.')));
+        if (all.length === 0) list.append(h('li', { class: 'hint' }, substitute ? t('No setlists with you as a substitute yet.') : metro || keys ? t('No setlists yet.') : t('No setlists yet. Upload a CSV.')));
     }
 
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS[tool].name),
-            h('a', { class: 'button tool-link t-setlisten', href: TOOLS.setlisten.href, title: t('Edit setlists') }, `${TOOLS.setlisten.icon} ${TOOLS.setlisten.name}`),
-            keys && h('a', { class: 'button tool-link t-noten', href: TOOLS.noten.href, title: t('Edit and import sheet music') }, `${TOOLS.noten.icon} ${TOOLS.noten.name}`),
+            !substitute && h('a', { class: 'button tool-link t-setlisten', href: TOOLS.setlisten.href, title: t('Edit setlists') }, `${TOOLS.setlisten.icon} ${TOOLS.setlisten.name}`),
+            keys && !substitute && h('a', { class: 'button tool-link t-noten', href: TOOLS.noten.href, title: t('Edit and import sheet music') }, `${TOOLS.noten.icon} ${TOOLS.noten.name}`),
             status, viewButtons()),
         message,
         upload,

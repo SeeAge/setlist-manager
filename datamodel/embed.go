@@ -1,5 +1,5 @@
-// Package datenmodell embeds the SQLite schema, so the server can create an empty database.
-package datenmodell
+// Package datamodel embeds the SQLite schema, so the server can create an empty database.
+package datamodel
 
 import _ "embed"
 

@@ -1,4 +1,4 @@
-// Package db opens the SQLite database of the app (schema: datenmodell/schema.sql).
+// Package db opens the SQLite database of the app (schema: datamodel/schema.sql).
 package db
 
 import (
@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/SeeAge/setlist-manager/datenmodell"
+	"github.com/SeeAge/setlist-manager/datamodel"
 	"github.com/SeeAge/setlist-manager/internal/recording"
 	_ "modernc.org/sqlite" // pure Go driver, works with CGO_ENABLED=0 (Docker image from scratch)
 )
@@ -55,7 +55,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if n == 0 {
-		_, err := db.ExecContext(ctx, datenmodell.Schema)
+		_, err := db.ExecContext(ctx, datamodel.Schema)
 		return err
 	}
 	if _, err := db.ExecContext(ctx, `
@@ -238,7 +238,7 @@ func LoadDemo(ctx context.Context, db *sql.DB) (bool, error) {
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM person`).Scan(&n); err != nil || n > 0 {
 		return false, err
 	}
-	if _, err := db.ExecContext(ctx, datenmodell.Demo); err != nil {
+	if _, err := db.ExecContext(ctx, datamodel.Demo); err != nil {
 		return false, err
 	}
 	return true, seedDuetFlags(ctx, db)

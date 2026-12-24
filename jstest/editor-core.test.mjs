@@ -398,3 +398,16 @@ test('substituteIssues: songs a substitute can not play (for the song list filte
     assert.deepEqual(substituteIssues(a(5), subs, rep.persons), []); // filler
     assert.deepEqual(substituteIssues(a(1), [], rep.persons), []);
 });
+
+test('songs a substitute can play after the gig', async () => {
+    const { songsToLearn } = await import('../ui/js/editor-core.js');
+    const sl = setlist([
+        ['set', [1, 5, 2, { arrangementId: 3, isReserve: true }]], ['encore', [4, 2]], ['reserve', [9, 4]], ['excluded', [10]],
+    ]);
+    const arrangements = new Map(rep.arrangements);
+    arrangements.set(2, { ...arrangements.get(2), readiness: { 5: 'yes' } });
+    const { open, known } = songsToLearn(sl.sections, arrangements, 5);
+    // Without the filler (5) and "Heute nicht" (10), every song once; 4 was played, so it is not reserve.
+    assert.deepEqual(open.map(s => [s.a.id, s.reserve, s.readiness]), [[1, false, 'no'], [3, true, ''], [4, false, ''], [9, true, '']]);
+    assert.equal(known, 1);
+});

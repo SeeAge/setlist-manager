@@ -46,7 +46,7 @@ function track(job) {
 }
 
 /** Request that changes the repertoire; label names it for undo, as text or as a function of the answer. */
-const change = (path, label, options) => track(api(path, { ...options, label }));
+export const change = (path, label, options) => track(api(path, { ...options, label }));
 
 async function api(path, { label, ...options } = {}) {
     let res;

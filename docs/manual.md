@@ -397,8 +397,12 @@ Administrators manage them under `#/benutzer` (button “Users” on the overvie
 | **Edit setlists** | gigs and setlists of their own band |
 | **Edit repertoire, lyrics and sheet music** | songs, people, lyrics, sheet music, colors of their own band |
 | no tick | view their own band, Vocals, Metronome, Keyboard, Practice |
+| **Substitute** | the setlists they are entered in as a substitute (Vocals, Metronome, Keyboard, Practice) and all recordings (Audio), view only |
 
 - Every user except the administrators belongs to exactly one band. Changed rights apply at once.
+- For a substitute, create a user and choose the person under “Substitute (from “People”)”. As soon as this person is entered as a substitute
+  in a setlist, the user sees it, with the lyrics and sheet music of its songs; when removed, it is gone again. All other setlists,
+  the repertoire and people are refused by the server, too. A copy already saved offline stays on the device.
 - The first administrator comes from `SV_AUTH_USER`/`SV_AUTH_PASSWORD`. Without `SV_AUTH_PASSWORD` there is no login (local use on a PC).
 - The last active administrator can neither be blocked nor deleted.
 - Vocals, Metronome, Keyboard and Practice show setlists saved on the device without a login and are never covered by the

@@ -30,7 +30,7 @@ func TestMoveSheetLinks(t *testing.T) {
 		if err := d.QueryRow(`SELECT count(*), max(arrangement_id), max(sheet_id) FROM arrangement_sheet`).Scan(&n, &arr, &sheet); err != nil || n != 1 || arr != 1 || sheet != 7 {
 			t.Errorf("links: %d %d %d %v", n, arr, sheet, err)
 		}
-		if has, _ := hasColumn(ctx, d, "arrangement", "sheet_id"); has {
+		if has, _ := HasColumn(ctx, d, "arrangement", "sheet_id"); has {
 			t.Error("old column stays")
 		}
 		d.Close()

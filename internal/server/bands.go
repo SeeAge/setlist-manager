@@ -59,7 +59,8 @@ func (reg *registry) add(b Band) error {
 	if len(reg.list) > 0 {
 		b.base = "/bands/" + b.ID
 	}
-	reg.list = append(reg.list, &openBand{Band: b, handler: http.StripPrefix(b.base, bandOnly(b.ID, bandAPI(b)))})
+	api := bandAPI(b)
+	reg.list = append(reg.list, &openBand{Band: b, handler: http.StripPrefix(b.base, bandOnly(b.ID, api, substituteAPI(b, api)))})
 	return nil
 }
 
@@ -169,10 +170,15 @@ func registerBands(mux *http.ServeMux, reg *registry) {
 	})
 }
 
-func bandOnly(band string, next http.Handler) http.Handler {
+// bandOnly lets in the users of the band; accounts of substitutes only get to their part of the API.
+func bandOnly(band string, next, substitutes http.Handler) http.Handler {
 	return signedIn(func(w http.ResponseWriter, r *http.Request) {
 		if !identityOf(r).CanOpen(band) {
 			httpError(w, http.StatusForbidden, msg.New("you have no access to this band"))
+			return
+		}
+		if identityOf(r).Can(RoleSubstitute) && !identityOf(r).Can(RoleAdmin) {
+			substitutes.ServeHTTP(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)

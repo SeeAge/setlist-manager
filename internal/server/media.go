@@ -21,6 +21,10 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 			writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
 			return
 		}
+		if identityOf(r).person != 0 { // the state of the MP3 folder is no business of substitutes
+			writeJSON(w, http.StatusOK, map[string]any{"enabled": true})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "report": lib.LastReport(),
 			"canScan": identityOf(r).Can(RoleRepertoire), "canTranspose": cfg.Transpose != nil && identityOf(r).Can(RoleRepertoire),
 			"canUpload": cfg.Editor != nil && lib.CanUpload() && identityOf(r).Can(RoleRepertoire)})

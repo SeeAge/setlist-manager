@@ -13,12 +13,14 @@ import (
 )
 
 // Roles, as confirmed by the band: admin = everything incl. users, repertoire = songs, persons and
-// lyrics, setlist = gigs and setlists, viewer = read only, stage and MP3s.
+// lyrics, setlist = gigs and setlists, viewer = read only, stage and MP3s,
+// substitute = only their own setlists and the recordings, see substitute.go.
 const (
 	RoleAdmin      = "admin"
 	RoleRepertoire = "repertoire"
 	RoleSetlist    = "setlist"
 	RoleViewer     = "viewer"
+	RoleSubstitute = "substitute"
 )
 
 const sessionCookie = "sv_session"
@@ -30,6 +32,9 @@ type Identity struct {
 	Roles []string `json:"roles"`
 	// Bands are the IDs of the bands the user may open (admins: all, whatever is in here).
 	Bands []string `json:"bands,omitempty"`
+
+	// person is the substitute (person.id in the database of the band) this account belongs to, 0 = none.
+	person int64
 
 	id int64 // accounts.User.ID, 0 without login
 }
@@ -50,6 +55,11 @@ func identityFor(u accounts.User) Identity {
 		id.Roles = []string{RoleAdmin}
 		return id
 	}
+	id.Bands = []string{u.Band}
+	if u.PersonID != 0 {
+		id.Roles, id.person = []string{RoleSubstitute}, u.PersonID
+		return id
+	}
 	id.Roles = []string{RoleViewer}
 	if u.EditSetlists {
 		id.Roles = append(id.Roles, RoleSetlist)
@@ -57,7 +67,6 @@ func identityFor(u accounts.User) Identity {
 	if u.EditRepertoire {
 		id.Roles = append(id.Roles, RoleRepertoire)
 	}
-	id.Bands = []string{u.Band}
 	return id
 }
 
@@ -245,7 +254,12 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 			accountError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"users": users, "bands": reg.infos(), "self": identityOf(r).id, "loginRequired": cfg.RequireLogin})
+		substitutes, err := substitutesByBand(r.Context(), reg, users)
+		if err != nil {
+			accountError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"users": users, "bands": reg.infos(), "substitutes": substitutes, "self": identityOf(r).id, "loginRequired": cfg.RequireLogin})
 	}))
 
 	save := func(create bool) http.HandlerFunc {
@@ -261,6 +275,15 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 			if _, ok := reg.find(u.Band); !ok && !u.Admin && u.Band != "" {
 				httpError(w, http.StatusBadRequest, msg.New("this band does not exist"))
 				return
+			}
+			if !u.Admin && u.PersonID != 0 {
+				if ok, err := isSubstitute(r.Context(), reg, u.Band, u.PersonID); err != nil {
+					accountError(w, err)
+					return
+				} else if !ok {
+					httpError(w, http.StatusBadRequest, msg.New("this person is not a substitute of the band"))
+					return
+				}
 			}
 			var err error
 			if create {
@@ -284,7 +307,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 				accountError(w, err)
 				return
 			}
-			slog.Info("user saved", "by", identityOf(r).User, "user", u.Login, "admin", u.Admin, "band", u.Band, "active", u.Active)
+			slog.Info("user saved", "by", identityOf(r).User, "user", u.Login, "admin", u.Admin, "band", u.Band, "substitute", u.PersonID, "active", u.Active)
 			writeJSON(w, http.StatusOK, u)
 		})
 	}

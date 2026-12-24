@@ -89,7 +89,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		{"setlist_entry", "skip_change", "INTEGER NOT NULL DEFAULT 0"},
 	}
 	for _, c := range columns {
-		has, err := hasColumn(ctx, db, c.table, c.column)
+		has, err := HasColumn(ctx, db, c.table, c.column)
 		if err != nil {
 			return err
 		}
@@ -118,7 +118,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 // moveSheetLinks takes over the links of the first version with sheets, where a song had at most one
 // (column arrangement.sheet_id), into arrangement_sheet. The key of those sheets stays open.
 func moveSheetLinks(ctx context.Context, db *sql.DB) error {
-	has, err := hasColumn(ctx, db, "arrangement", "sheet_id")
+	has, err := HasColumn(ctx, db, "arrangement", "sheet_id")
 	if err != nil || !has {
 		return err
 	}
@@ -212,7 +212,8 @@ func seedDuetFlags(ctx context.Context, db *sql.DB) error {
 	return err
 }
 
-func hasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, error) {
+// HasColumn reports whether a table has a column.
+func HasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, error) {
 	rows, err := db.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
 	if err != nil {
 		return false, err

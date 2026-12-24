@@ -10,9 +10,16 @@ export const isOpenSetlist = hash => /^#\/(buehne|metronom|keyboard|ueben)\/[A-Z
 
 export const isAdmin = identity => !!identity?.roles?.includes('admin');
 
-/** What a user may do, in words. user as in GET /api/users, bandName(id) => name. */
-export function describeRights(user, bandName) {
+/** Account of a substitute: only their own setlists, view only, and the recordings (internal/server/substitute.go). */
+export const isSubstitute = identity => !!identity?.roles?.includes('substitute');
+
+/** Pages that exist for substitutes; the others need data the server does not give them. */
+export const openToSubstitutes = hash => /^(#\/?)?$/.test(hash) || /^#\/(buehne|metronom|keyboard|ueben|audio|konto)\b/.test(hash);
+
+/** What a user may do, in words. user as in GET /api/users, bandName(id) => name, substituteName(user) => name. */
+export function describeRights(user, bandName, substituteName) {
     if (user.admin) return t('Administrator · all bands');
+    if (user.personId) return `${bandName(user.band)} · ${t('substitute {name}: own setlists and audio', { name: substituteName(user) })}`;
     const edits = [user.editSetlists && t('Setlists'), user.editRepertoire && t('Repertoire, lyrics and sheet music')].filter(Boolean);
     return `${bandName(user.band)} · ${edits.length ? t('edits {areas}', { areas: edits.join(', ') }) : t('view only')}`;
 }

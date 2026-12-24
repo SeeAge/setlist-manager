@@ -137,6 +137,20 @@ func (s *Store) StageArrangements(ctx context.Context) (map[int64][]int64, error
 	return out, rows.Err()
 }
 
+// SubstituteSetlists returns the setlists of the gigs a person is entered in as a substitute.
+func (s *Store) SubstituteSetlists(ctx context.Context, personID int64) (map[int64]bool, error) {
+	ids := map[int64]bool{}
+	err := eachRow(ctx, s.db, `
+		SELECT sl.id FROM setlist sl JOIN gig_participant p ON p.gig_id = sl.gig_id
+		WHERE p.person_id = ? AND p.is_substitute = 1 AND sl.is_template = 0`, []any{personID}, func(rows *sql.Rows) error {
+		var id int64
+		err := rows.Scan(&id)
+		ids[id] = true
+		return err
+	})
+	return ids, err
+}
+
 // List returns all setlists of gigs, newest gig first.
 func (s *Store) List(ctx context.Context) ([]Summary, error) {
 	rows, err := s.db.QueryContext(ctx, `

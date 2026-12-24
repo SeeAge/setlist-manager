@@ -33,7 +33,7 @@ func testBand(t *testing.T, id, name string) Band {
 	d.Exec(`UPDATE arrangement SET audio_file_id = 100 WHERE id = 3`)
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "Black Velvet - Alannah Myles.mp3"), []byte(id), 0o644)
-	lib := media.New(d, root)
+	lib := media.New(d, root, "")
 	if _, err := lib.Scan(ctx); err != nil {
 		t.Fatal(err)
 	}

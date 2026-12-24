@@ -28,7 +28,7 @@ func TestMediaPlayerAPI(t *testing.T) {
 	d.Exec(`UPDATE arrangement SET audio_file_id = 100 WHERE id = 3`)
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "Black Velvet - Alannah Myles.mp3"), []byte("0123456789"), 0o644)
-	lib := media.New(d, root)
+	lib := media.New(d, root, "")
 	store, _ := setlist.NewStore(t.TempDir())
 	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil), Settings: DefaultSettings(),
 		Media: lib}},

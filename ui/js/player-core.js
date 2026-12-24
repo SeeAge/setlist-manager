@@ -6,6 +6,11 @@ export const KINDS = {
     original: t('Original'), transposed: t('Transposed'), live: t('Rehearsal/gig'), karaoke: t('Karaoke'), voice: t('Second voice'),
 };
 
+/** Files uploaded in the app have this in front of their name, see internal/media/own.go. */
+const OWN = 'app:/';
+export const isOwnFile = path => path.startsWith(OWN);
+export const displayPath = path => isOwnFile(path) ? path.slice(OWN.length) : path;
+
 /** Address of a recording without the file version: stays the same when the file changes. */
 export const recordingId = audio => audio.url.replace(/\?.*/, '');
 
@@ -58,7 +63,7 @@ export function previousIndex(index, currentTime) {
 export function searchSongs(songs, text) {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     return songs.filter(s => {
-        const all = [s.title, s.artist, ...s.recordings.flatMap(r => [r.path, r.label || ''])].join(' ').toLowerCase();
+        const all = [s.title, s.artist, ...s.recordings.flatMap(r => [displayPath(r.path), r.label || ''])].join(' ').toLowerCase();
         return words.every(w => all.includes(w));
     });
 }

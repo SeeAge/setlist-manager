@@ -28,6 +28,7 @@ const defaultBandID = "first-band"
 type bandFiles struct {
 	id, name                    string // name: used until the database has one (app_setting 'band.name')
 	db, setlists, lyrics, media string
+	audio                       string // files uploaded in the app
 }
 
 var bandID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -100,6 +101,7 @@ func filesOf(dir, id string) bandFiles {
 	return bandFiles{
 		id: id, name: id, db: filepath.Join(root, "setlist.sqlite"),
 		setlists: filepath.Join(root, "setlists"),
+		audio:    filepath.Join(root, "audio"),
 		lyrics:   filepath.Join(root, "lyrics"),
 		media:    env("SV_MEDIA_DIR_"+strings.ToUpper(strings.ReplaceAll(id, "-", "_")), filepath.Join(root, "media")),
 	}
@@ -155,8 +157,8 @@ func openBand(ctx context.Context, f bandFiles, settings server.StageSettings, d
 	if err := notes.PruneImages(ctx); err != nil {
 		log.Warn("removing unused sheet images failed", "err", err)
 	}
-	// MP3s stay in the Nextcloud folder; the app only links them (start, every 10 minutes, on demand).
-	library := media.New(database, f.media)
+	// The MP3 folder is only linked, uploads go to the audio folder of the band (scan at start, every 10 minutes, on demand).
+	library := media.New(database, f.media, f.audio)
 	lastMediaErr := ""
 	ctx, stop := context.WithCancel(ctx)
 	stopped := make(chan struct{})

@@ -40,7 +40,7 @@ func TestRecordings(t *testing.T) {
 	for _, f := range []string{"Black Velvet - Alannah Myles -1HT.mp3", "Black Velvet - Alannah Myles.mp3", "Karaoke/Black Velvet (Karaoke).mp3", "Something else.mp3"} {
 		os.WriteFile(filepath.Join(root, f), []byte(f), 0o644)
 	}
-	lib := media.New(d, root)
+	lib := media.New(d, root, "")
 	lib.Scan(ctx)
 	store, _ := setlist.NewStore(t.TempDir())
 	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil), Settings: DefaultSettings(), Media: lib}},

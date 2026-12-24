@@ -243,8 +243,8 @@ controls as “Vocals”, but with sheet music instead of lyrics. It only stops 
 
 ## Practice: MP3s of the setlist (`#/ueben`)
 
-The MP3s stay where they are, for example in a Nextcloud: the container mounts the
-MP3 folder read-only (`SV_MEDIA_DIR`), nothing is copied.
+The MP3s are uploaded in the app (see [Audio](#audio-recordings-of-the-songs-audio)) or stay where they are, for example in a Nextcloud: the container
+mounts that MP3 folder read-only (`SV_MEDIA_DIR`), nothing is copied.
 
 - **Linking:** at startup, every 10 minutes and with a button on the page, the server looks for the file of every song
   by the MP3 name from the repertoire (`media_file.legacy_ref`): first as a path in the MP3 folder
@@ -268,17 +268,26 @@ MP3 folder read-only (`SV_MEDIA_DIR`), nothing is copied.
 ## Audio: recordings of the songs (`#/audio`)
 
 A table of the repertoire with one column per kind of recording: **original**, **transposed** (the original in the key of the band),
-**rehearsal/gig**, **karaoke** and **second voice**. A cell can hold several recordings. The page only links files of the MP3 folder,
-it never changes them.
+**rehearsal/gig**, **karaoke** and **second voice**. A cell can hold several recordings.
+
+The files come from two places, one of them is enough:
+
+- **Uploaded in the app:** stored in the folder `audio` of the band (`data/bands/<id>/audio`). They can be renamed and deleted on this page.
+- **MP3 folder** (`SV_MEDIA_DIR`), for example in a Nextcloud: the app only reads it. Rename and delete those files where they are.
 
 - **Listening:** tap a recording to play it in the bar at the bottom. Another recording of the same song goes on at the same place, to compare them.
 - **Assigning** (repertoire/admin): “+” in a cell chooses a file, “⋯” changes kind, name and default or removes the recording from the song.
   “Files without a song” lists everything not assigned yet, with suggestions by file name (“-1HT”, “Karaoke”, “Zweitstimmen” in the name or folder),
   which can be taken over one by one or all at once. Undo and redo work as in the repertoire.
+- **Uploading** (repertoire/admin): “Upload MP3s” takes several files at once (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, up to 200 MB each); they
+  then are among the files without a song, with suggestions. “+” in a cell uploads a file for this song right away. If the name is taken by another file, a number is added.
+- **Renaming and deleting** an uploaded file: “⋯” at the recording or in the list of files. The songs keep a renamed file.
+  Deleting takes the file away from all its songs and cannot be undone.
 - **Default (★):** the recording “Practice” plays unless another one is chosen there. The MP3 a song had before there were several recordings is its default.
 - The repertoire shows only the original of a song.
 - Stored in the table `recording`; the default is `arrangement.audio_file_id`.
-- API: `GET /api/recordings`, `GET /api/recordings/unassigned`, `POST /api/recordings`, `PUT` and `DELETE /api/recordings/<song>/<file>`.
+- API: `GET /api/recordings`, `GET /api/recordings/unassigned`, `POST /api/recordings`, `PUT` and `DELETE /api/recordings/<song>/<file>`;
+  uploaded files: `POST /api/media/files?name=<name>` (the body is the file), `PUT /api/media/files` (`path`, `name`), `DELETE /api/media/files?path=<path>`.
 
 ## Controls on stage
 
@@ -349,7 +358,8 @@ Every band is a folder under `data/bands`. The first band is in `first-band`. Th
 ```
 data/bands/first-band/setlist.sqlite  first band
 data/bands/second-band/setlist.sqlite   another band
-data/bands/second-band/media            MP3s (or SV_MEDIA_DIR_SECOND_BAND)
+data/bands/second-band/audio            MP3s uploaded in the app
+data/bands/second-band/media            optional: existing MP3s, only read (or SV_MEDIA_DIR_SECOND_BAND)
 data/bands/second-band/lyrics           optional: DOCX files for the first import
 data/users.sqlite                       users of all bands
 ```

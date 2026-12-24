@@ -67,7 +67,7 @@ e.g. `SV_MEDIA_DIR_SECOND_BAND=/data/musik/Second Band/Songs`.
    - `SV_PORT`, if not 8080.
    - `SV_HOST_MEDIA` → the folder with the MP3s, e.g. in a Nextcloud on the same Synology. Without a custom
      `NEXTCLOUD_DATADIR`, the data of Nextcloud AIO is under
-     `/volume1/@docker/volumes/nextcloud_aio_nextcloud_data/_data/<user>/files/…`. Without this entry there are no MP3s.
+     `/volume1/@docker/volumes/nextcloud_aio_nextcloud_data/_data/<user>/files/…`. Without this entry only MP3s uploaded in the app are there.
 2. **Container Manager** → **Project** → **Create**.
 3. Project name `setlist-manager`, path `/docker/setlist-manager/app`,
    source: use the existing `docker-compose.yml`.
@@ -189,5 +189,5 @@ Download a new ZIP from GitHub, replace the contents of `/docker/setlist-manager
 
 ## 9. Backup
 
-Back up `/docker/setlist-manager/data` with **Hyper Backup**. For a copy that is guaranteed to be consistent,
+Back up `/docker/setlist-manager/data` with **Hyper Backup**; the MP3s uploaded in the app are in there too. For a copy that is guaranteed to be consistent,
 stop the container briefly (or back up at night when nobody is editing).

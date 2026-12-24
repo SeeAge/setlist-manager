@@ -65,8 +65,8 @@ CREATE TABLE media_file (
     kind            TEXT    NOT NULL CHECK (kind IN ('audio','lyrics','other')),
     status          TEXT    NOT NULL DEFAULT 'missing'
                     CHECK (status IN ('missing','linked')),  -- 'missing' = only a name from the import, not found yet
-    storage         TEXT    NOT NULL DEFAULT 'nextcloud' CHECK (storage IN ('nextcloud','local')),
-    source_path     TEXT,                           -- e.g. "Repertoire/Angels - Robbie Williams -1HT.mp3"
+    storage         TEXT    NOT NULL DEFAULT 'nextcloud' CHECK (storage IN ('nextcloud','local')),  -- MP3 folder of the band / uploaded in the app
+    source_path     TEXT,                           -- e.g. "Repertoire/Angels - Robbie Williams -1HT.mp3", uploaded files "app:/Angels.mp3"
     legacy_ref      TEXT,                           -- old name from the Songbase ("Mp3 Link" / "Lyrics File")
     mime_type       TEXT,
     size_bytes      INTEGER,

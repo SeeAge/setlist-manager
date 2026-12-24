@@ -21,8 +21,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=build /setlist-manager /setlist-manager
 ENV SV_ADDR=:8080 \
-    SV_LYRICS_DIR=/data/lyrics \
-    SV_MEDIA_DIR=/data/media \
+    SV_MUSIC_DIR=/music \
     SV_BANDS_DIR=/data/bands
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s CMD ["/setlist-manager", "-healthcheck"]

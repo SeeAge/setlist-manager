@@ -75,7 +75,8 @@ export function renderPracticeList(app) {
         }, t('Scan for MP3s'));
         const line = !r.scannedAt ? t('Scanning the MP3 folder …')
             : r.rootOk ? t('MP3 folder: {files} files, {linked} songs linked.', { files: r.files, linked: r.linked })
-                : t('MP3 folder not readable ({path}). Check the path in SV_MEDIA_DIR.', { path: r.root || t('not set##path') });
+                : r.root ? t('MP3 folder not readable ({path}).', { path: r.root })
+                    : t('Songs use an MP3 folder, but none is chosen for this band. An administrator can do that under “Bands”.');
         mediaBox.className = 'media-status' + (r.scannedAt && !r.rootOk ? ' error' : '');
         mediaBox.replaceChildren(...[h('div', { class: 'media-line' }, h('span', {}, line), scan), details].filter(Boolean));
         mediaBox.hidden = false;

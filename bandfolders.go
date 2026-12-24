@@ -32,6 +32,7 @@ type bandFolders struct {
 	ctx      context.Context // of the process; the MP3 scan of a band outlives the request that opened it
 	dir      string
 	first    string // ID of the first band
+	music    musicFolder
 	settings server.StageSettings
 }
 
@@ -66,11 +67,9 @@ func (b *bandFolders) Create(ctx context.Context, name string, inUse []string) (
 		if err := errors.Join(db.InitBand(ctx, database, name), database.Close()); err != nil {
 			return server.Band{}, err
 		}
-		// Ready for the MP3s and lyrics to be copied in.
-		for _, dir := range []string{"media", "lyrics"} {
-			if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
-				return server.Band{}, err
-			}
+		// Ready for the lyrics to be copied in.
+		if err := os.MkdirAll(filepath.Join(root, "lyrics"), 0o755); err != nil {
+			return server.Band{}, err
 		}
 		return b.Open(ctx, id)
 	}()
@@ -83,7 +82,7 @@ func (b *bandFolders) Create(ctx context.Context, name string, inUse []string) (
 }
 
 func (b *bandFolders) Open(_ context.Context, id string) (server.Band, error) {
-	return openBand(b.ctx, filesOf(b.dir, id), b.settings, false)
+	return openBand(b.ctx, filesOf(b.dir, id), b.music, b.settings, false)
 }
 
 func (b *bandFolders) Delete(ctx context.Context, id string) error {
@@ -211,4 +210,12 @@ func windowsDevice(s string) bool {
 		return true
 	}
 	return len(s) == 4 && (strings.HasPrefix(s, "com") || strings.HasPrefix(s, "lpt")) && s[3] >= '0' && s[3] <= '9'
+}
+
+func (b *bandFolders) Folder(folder string) (server.MusicFolder, error) {
+	return b.music.Folder(folder)
+}
+
+func (b *bandFolders) Choose(ctx context.Context, band server.Band, folder string) error {
+	return b.music.Choose(ctx, band, folder)
 }

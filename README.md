@@ -88,7 +88,8 @@ docker run -d --name setlist-manager -p 8080:8080 \
 
 - Browsers only allow saving offline over **HTTPS**. Outside your own computer, put a reverse proxy with a
   certificate in front of it.
-- MP3s for practicing: upload them in the app, or mount an existing folder with `-v /path/to/mp3s:/data/media:ro`.
+- MP3s for practicing: upload them in the app, or mount an existing folder with `-v /path/to/music:/music:ro` and choose
+  the subfolder of your band under “Bands”.
 - All data is in the folder `data`. Back up this folder.
 - For Synology NAS there are [step-by-step instructions](docs/synology.md). Paths, port and
   passwords for `docker-compose.yml` go into a `.env` file (template: `.env.example`).

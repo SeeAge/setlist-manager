@@ -25,6 +25,10 @@ type BandFiles interface {
 	// Open opens a band again after Delete has failed.
 	Open(ctx context.Context, id string) (Band, error)
 	Deleted(ctx context.Context) ([]DeletedBand, error)
+	// Folder looks into a folder of the music folder all bands share, "." = the music folder itself.
+	Folder(folder string) (MusicFolder, error)
+	// Choose makes a folder of the music folder the MP3 folder of the band, "" = none.
+	Choose(ctx context.Context, b Band, folder string) error
 	// Restore brings a deleted band back; ErrNoBand if folder is not one of Deleted.
 	Restore(ctx context.Context, folder string) (Band, error)
 }
@@ -37,7 +41,17 @@ type DeletedBand struct {
 	DeletedAt int64  `json:"deletedAt"` // Unix seconds
 }
 
-var ErrNoBand = msg.New("this band does not exist")
+// MusicFolder is what lies directly in a folder of the music folder.
+type MusicFolder struct {
+	Folder  string   `json:"folder"` // with slashes, "." = the music folder itself
+	Folders []string `json:"folders"`
+	Files   int      `json:"files"` // audio files
+}
+
+var (
+	ErrNoBand   = msg.New("this band does not exist")
+	ErrNoFolder = msg.New("this folder does not exist")
+)
 
 // drainTime is how long deleting a band waits for its running requests.
 const drainTime = 5 * time.Second
@@ -52,6 +66,8 @@ type managedBand struct {
 	Songs    int    `json:"songs"`
 	Setlists int    `json:"setlists"`
 	Users    int    `json:"users"`
+	Folder   string `json:"folder"`      // MP3 folder in the music folder, "" = none
+	Outside  string `json:"otherFolder"` // MP3 folder in use that was not chosen in the app
 }
 
 func cleanBandName(name string) (string, error) {
@@ -135,6 +151,13 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 				httpError(w, http.StatusInternalServerError, err)
 				return
 			}
+			if m.Folder, _, err = db.MediaFolder(r.Context(), b.Editor.DB()); err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			if m.Folder == "" && b.Media != nil {
+				m.Outside = b.Media.Root()
+			}
 			bands = append(bands, m)
 		}
 		deleted, err := files.Deleted(r.Context())
@@ -143,6 +166,42 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"bands": bands, "deleted": deleted})
+	}))
+
+	folderError := func(w http.ResponseWriter, err error) {
+		if errors.Is(err, ErrNoFolder) {
+			httpError(w, http.StatusNotFound, err)
+			return
+		}
+		httpError(w, http.StatusServiceUnavailable, msg.New("music folder not readable: {error}", "error", err))
+	}
+	mux.HandleFunc("GET /api/bands/folders", admin(func(w http.ResponseWriter, r *http.Request) {
+		found, err := files.Folder(r.URL.Query().Get("in"))
+		if err != nil {
+			folderError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, found)
+	}))
+	mux.HandleFunc("PUT /api/bands/{id}/folder", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		b, ok := reg.find(r.PathValue("id"))
+		if !ok {
+			httpError(w, http.StatusNotFound, ErrNoBand)
+			return
+		}
+		var req struct {
+			Folder string `json:"folder"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		if err := files.Choose(ctx, b, req.Folder); err != nil {
+			folderError(w, err)
+			return
+		}
+		rep, _ := b.Media.Scan(ctx) // an error is shown in the state of the MP3s
+		slog.Info("MP3 folder chosen", "by", identityOf(r).User, "band", b.ID, "folder", req.Folder)
+		writeJSON(w, http.StatusOK, map[string]int{"files": rep.Files, "linked": rep.Linked})
 	}))
 
 	mux.HandleFunc("POST /api/bands", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {

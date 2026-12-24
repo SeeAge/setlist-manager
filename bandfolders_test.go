@@ -36,14 +36,15 @@ type bandServer struct {
 	t     *testing.T
 	h     http.Handler
 	dir   string
+	music musicFolder
 	users *accounts.Store
 }
 
 func newBandServer(t *testing.T) *bandServer {
 	t.Helper()
 	ctx := t.Context()
-	s := &bandServer{t: t, dir: filepath.Join(t.TempDir(), "bands")}
-	first, err := openBand(ctx, filesOf(s.dir, defaultBandID), server.DefaultSettings(), true)
+	s := &bandServer{t: t, dir: filepath.Join(t.TempDir(), "bands"), music: musicFolder{t.TempDir()}}
+	first, err := openBand(ctx, filesOf(s.dir, defaultBandID), s.music, server.DefaultSettings(), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func newBandServer(t *testing.T) *bandServer {
 	}
 	t.Cleanup(func() { s.users.Close() })
 	s.h, err = server.New(server.Config{Bands: []server.Band{first}, Accounts: s.users,
-		BandFiles: &bandFolders{ctx: ctx, dir: s.dir, first: defaultBandID, settings: server.DefaultSettings()},
+		BandFiles: &bandFolders{ctx: ctx, dir: s.dir, first: defaultBandID, music: s.music, settings: server.DefaultSettings()},
 		UI:        fstest.MapFS{"index.html": {Data: []byte("app")}, "sw.js": {Data: []byte("x")}}})
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +145,7 @@ func TestCreateRenameDeleteRestoreBand(t *testing.T) {
 	if there, _ := exists(filepath.Join(s.dir, "die-aerzte")); there {
 		t.Fatal("folder still there")
 	}
-	if got := findBands(s.dir, defaultBandID); len(got) != 0 {
+	if got := findBands(s.dir); len(got) != 1 || got[0].id != defaultBandID {
 		t.Fatalf("deleted band would come back at the next start: %+v", got)
 	}
 	deleted := s.manage().Deleted

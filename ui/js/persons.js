@@ -221,7 +221,7 @@ export function renderPersons(app) {
         try {
             const { data: me } = await api('/api/me');
             if (!alive) return;
-            if (!me.editor) { show(t('The people page needs the database (SV_DB).'), true); return; }
+            if (!me.editor) { show(t('The people page needs the database.'), true); return; }
             await load();
             if (!alive) return;
             editable = me.identity.roles.some(r => r === 'admin' || r === 'repertoire');

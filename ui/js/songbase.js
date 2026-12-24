@@ -1486,7 +1486,7 @@ export function renderSongbase(app, sel) {
     (async () => {
         try {
             [me, settings] = await Promise.all([api('/api/me'), getSettings()]);
-            if (!me.editor) { show(t('The repertoire needs the database (SV_DB).'), true); return; }
+            if (!me.editor) { show(t('The repertoire needs the database.'), true); return; }
             await reload();
         } catch (e) { show(e.message, true); return; }
         if (!alive) return;

@@ -3,6 +3,7 @@
 // Viewing works for everyone signed in, changes need the role repertoire (or admin).
 import { locale, serverError, t, tn, tx } from './i18n.js';
 import { durationInput, h } from './dom.js';
+import { confirmDelete } from './confirm.js';
 import { bandUrl } from './bands.js';
 import { serverFetch } from './session.js';
 import { singerColor, guitarColor } from './core.js';
@@ -1013,7 +1014,6 @@ export function renderSongbase(app, sel) {
         cur.year = cur.year || '';
         cur.bpm = cur.bpm || '';
         const orig = JSON.stringify(toPayload(cur));
-        let pendingDelete = false;
         const state = { kind: 'song', id: song.id };
         const status = h('span', { class: 'ed-save' });
         const note = h('div', { class: 'message error', hidden: true });
@@ -1206,18 +1206,14 @@ export function renderSongbase(app, sel) {
         }
 
         async function remove() {
-            if (!pendingDelete) {
-                pendingDelete = true;
-                fail(t('Really delete “{name}”? Tap Delete again to confirm.', { name: cur.title }));
-                return;
-            }
+            if (!await confirmDelete(t('Delete song?'), t('“{name}” is deleted from the repertoire. You can take this back with “Undo”.', { name: song.title }))) return;
             try {
                 await change(`/api/songs/${cur.id}`, t('“{title}” deleted', { title: song.title }), { method: 'DELETE' });
                 current = null;
                 await reload();
                 show(t('“{name}” deleted.', { name: song.title }), false);
                 close();
-            } catch (e) { pendingDelete = false; fail(e.message); }
+            } catch (e) { fail(e.message); }
         }
 
         const form = h('form', { class: 'sb-form', autocomplete: 'off' },
@@ -1321,7 +1317,6 @@ export function renderSongbase(app, sel) {
         };
         const f = bulkForm;
         const applyBtn = h('button', { class: 'button primary', type: 'submit' });
-        let pendingDelete = false;
         const refresh = () => {
             const change = bulkChange(f);
             applyBtn.disabled = !change;
@@ -1377,12 +1372,7 @@ export function renderSongbase(app, sel) {
         }
 
         async function remove() {
-            if (!pendingDelete) {
-                pendingDelete = true;
-                say(t('Really delete {songs}? Songs used in a setlist are kept. Tap Delete again to confirm.', { songs: songsN }), true);
-                return;
-            }
-            pendingDelete = false;
+            if (!await confirmDelete(t('Delete {songs}?', { songs: songsN }), t('Songs used in a setlist are kept. You can take this back with “Undo”.'))) return;
             try {
                 const r = await change('/api/songs/bulk-delete', x => tn(x.deleted.length, '{n} song deleted', '{n} songs deleted'), { method: 'POST', body: { ids: songs.map(a => a.id) } });
                 await reload();

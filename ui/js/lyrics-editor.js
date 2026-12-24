@@ -13,6 +13,7 @@ import { serverError, t, tx } from './i18n.js';
 import { noteText, voiceText, voiceData } from './data-texts.js';
 import { TOOLS, homeLink, setTitle, toolButton, viewButtons } from './nav.js';
 import { h } from './dom.js';
+import { confirmDelete } from './confirm.js';
 import { bandUrl } from './bands.js';
 import { serverFetch } from './session.js';
 import { formatTranspose } from './core.js';
@@ -28,7 +29,7 @@ const VOICE_RE = /^(1|2|bg|duet|all|audience|cue|multi|p[1-9]\d{0,8})$/;
 /** What differs between lyrics and sheets. mode = color convention or page format. */
 export const LYRICS = {
     tool: 'lyrics', route: '#/lyrics', api: '/api/texts', none: t('No lyrics yet.'),
-    create: t('New lyrics'), remove: t('Delete lyrics'), confirm: t('Really delete these lyrics? Tap Delete again to confirm.'), changed: t('These lyrics have been changed on another device in the meantime.'), assign: t('After saving for the first time you can assign the lyrics to song versions.'),
+    create: t('New lyrics'), remove: t('Delete lyrics'), confirm: t('Delete lyrics?'), changed: t('These lyrics have been changed on another device in the meantime.'), assign: t('After saving for the first time you can assign the lyrics to song versions.'),
     modes: { voices: [t('Voices'), t('Colors by voice')], persons: [t('People'), t('Colors by person (when everyone sings)')] },
     modesLabel: t('Color scheme'), pageWidth: () => 595,
     footer: [t('Edited lyrics appear at once under “Vocals”. On devices that have saved a setlist offline, '),
@@ -36,7 +37,7 @@ export const LYRICS = {
 };
 export const SHEETS = {
     tool: 'sheets', route: '#/sheets', api: '/api/sheets', none: t('No sheet music yet. Upload the DOCX files with “Import DOCX sheet music”.'),
-    create: t('New sheet'), remove: t('Delete sheet'), confirm: t('Really delete this sheet? Tap Delete again to confirm.'), changed: t('This sheet has been changed on another device in the meantime.'), assign: t('After saving for the first time you can assign the sheet to song versions.'),
+    create: t('New sheet'), remove: t('Delete sheet'), confirm: t('Delete sheet?'), changed: t('This sheet has been changed on another device in the meantime.'), assign: t('After saving for the first time you can assign the sheet to song versions.'),
     modes: { landscape: [t('Landscape'), t('Landscape page: smaller text, more at a glance')],
         portrait: [t('Portrait'), t('Portrait page: larger on the tablet, but more scrolling')] },
     modesLabel: t('Page format'), pageWidth: mode => mode === 'portrait' ? 595 : 842,
@@ -888,11 +889,10 @@ export function renderTextEditor(app, kind, idParam) {
         } catch (e) { show(e.message, true); }
     }
 
-    let pendingDelete = false;
     function drawFooter() {
         if (!text || !canWrite) { footer.replaceChildren(); return; }
         footer.replaceChildren(h('button', { type: 'button', class: 'button danger', onclick: async () => {
-            if (!pendingDelete) { pendingDelete = true; show(kind.confirm, true); return; }
+            if (!await confirmDelete(kind.confirm, t('“{name}” is deleted. This cannot be undone.', { name: text.title }))) return;
             try {
                 await api(`${kind.api}/${text.id}`, { method: 'DELETE' });
                 dirty = false;

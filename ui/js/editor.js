@@ -4,6 +4,7 @@
 import { locale, serverError, t, tn, tnx, tx } from './i18n.js';
 import { sectionText, sectionData } from './data-texts.js';
 import { durationInput, h } from './dom.js';
+import { confirmDelete } from './confirm.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
 import { singerColor, guitarColor, formatTranspose } from './core.js';
@@ -63,7 +64,6 @@ export function renderEditorList(app) {
     const list = h('ul', { class: 'setlists' });
     const form = h('form', { class: 'ed-new', hidden: true });
     const settingsBox = h('section', { class: 'ed-settings', hidden: true });
-    let pendingDelete = null;
     const show = (text, isError) => {
         message.textContent = text;
         message.className = 'message' + (isError ? ' error' : '');
@@ -169,12 +169,7 @@ export function renderEditorList(app) {
                     h('a', { class: 'button tool-link t-practice', href: `#/practice/e${s.id}`, title: t('Practice with the MP3s of the setlist') }, TOOLS.practice.name),
                     canEdit(me) && h('button', {
                         class: 'button danger', onclick: async () => {
-                            if (pendingDelete !== s.id) {
-                                pendingDelete = s.id;
-                                show(t('Really delete “{name}” and its gig? Tap Delete again to confirm.', { name: s.name }), true);
-                                return;
-                            }
-                            pendingDelete = null;
+                            if (!await confirmDelete(t('Delete setlist?'), t('“{name}” and its gig are deleted. This cannot be undone.', { name: s.name }))) return;
                             try {
                                 await api(`/api/editor/setlists/${s.id}`, { method: 'DELETE' });
                                 setlists = setlists.filter(x => x.id !== s.id);

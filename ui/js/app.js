@@ -10,6 +10,7 @@ import {
 } from './core.js';
 import * as data from './data.js';
 import { h } from './dom.js';
+import { confirmDelete } from './confirm.js';
 import { bandUrl, initBands } from './bands.js';
 import { renderEditorList, renderEditor } from './editor.js';
 import { listStats } from './editor-core.js';
@@ -186,7 +187,6 @@ async function renderStageList(tool) {
     const list = h('ul', { class: 'setlists' });
     const upload = h('section', { class: 'upload', hidden: true });
     let busy = false;
-    let pendingDelete = null;
 
     const show = (lines, isError) => {
         message.replaceChildren(...[].concat(lines).flatMap((l, i) => i ? [h('br'), l] : [l]));
@@ -267,13 +267,7 @@ async function renderStageList(tool) {
                     // Only uploaded CSV setlists; those from the editor are deleted under "Setlisten".
                     onServer && !metro && !substitute && !isEditorSetlist(s.id) && h('button', {
                         class: 'button danger', onclick: () => action(async () => {
-                            // Second tap confirms (no browser dialog).
-                            if (pendingDelete !== s.id) {
-                                pendingDelete = s.id;
-                                show(t('Really delete “{name}” from the server? Tap Delete again to confirm.', { name: s.name }), true);
-                                return;
-                            }
-                            pendingDelete = null;
+                            if (!await confirmDelete(t('Delete setlist?'), t('“{name}” is deleted from the server and from this device. This cannot be undone.', { name: s.name }))) return;
                             await data.deleteOnServer(s.id);
                             await data.removeOffline(s.id);
                             show(t('“{name}” deleted.', { name: s.name }), false);

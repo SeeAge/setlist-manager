@@ -3,6 +3,7 @@
 // Viewing and listening work for everyone signed in, changes need the role repertoire (or admin).
 import { serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
+import { confirmDelete } from './confirm.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, toolButton, viewButtons } from './nav.js';
@@ -161,23 +162,18 @@ export function renderAudio(app) {
         const ext = path.match(/\.\w+$/)[0];
         const name = h('input', { type: 'text', value: displayPath(path).slice(0, -ext.length), required: true, maxlength: 150 });
         const remove = h('button', { type: 'button', class: 'button small danger', onclick: async () => {
-            if (!confirm.hidden) {
-                if (playing?.rec.path === path) stop(); // Windows does not delete a file that is being read
-                await change(async () => { await api('/api/media/files?path=' + encodeURIComponent(path), { method: 'DELETE' }); return t('File deleted'); });
-                close(); // an error is shown on the page
-                return;
-            }
-            confirm.hidden = false;
-            remove.textContent = t('Delete for good');
+            if (!await confirmDelete(t('Delete file?'), using.length
+                ? t('The file is deleted from the server and taken away from: {songs}. This cannot be undone.', { songs: using.join(', ') })
+                : t('The file is deleted from the server. This cannot be undone.'))) return;
+            if (playing?.rec.path === path) stop(); // Windows does not delete a file that is being read
+            await change(async () => { await api('/api/media/files?path=' + encodeURIComponent(path), { method: 'DELETE' }); return t('File deleted'); });
+            close(); // an error is shown on the page
         } }, t('Delete file …'));
-        const confirm = h('p', { class: 'au-warn', role: 'alert', hidden: true }, using.length
-            ? t('The file is deleted from the server and taken away from: {songs}. This cannot be undone.', { songs: using.join(', ') })
-            : t('The file is deleted from the server. This cannot be undone.'));
         const close = openDialog(t('Uploaded file'), t('Rename'), () => change(async () => {
             await api('/api/media/files', { method: 'PUT', body: { path, name: name.value.normalize('NFC') } });
             return t('File renamed');
         }), field(t('File name'), name), h('p', { class: 'hint' }, using.length ? t('Used by: {songs}', { songs: using.join(', ') }) : t('Not used by any song.')),
-        h('div', { class: 'au-remove' }, confirm, remove));
+        h('div', { class: 'au-remove' }, remove));
     }
 
     // ------------------------------------------------------------ transposing

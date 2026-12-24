@@ -171,6 +171,7 @@ The repertoire as a table and a form for editing, directly on the database.
   a message appears instead of overwriting the change.
 - **New version** copies a song as another version of the same work (e.g. “Angels (Acoustic)”).
 - **Deleting** is only possible while the song is in no setlist; otherwise set it to “no longer in the repertoire”.
+  A popup asks first, as it does for setlists, lyrics, sheet music, uploaded files and users.
 - **Select and deselect:** a click on a row selects the song and opens it, another click on the same
   row deselects it. If several songs are selected, only the clicked one is deselected.
 - **Several songs at once:** Ctrl+click (one by one), Shift+click (range), checkboxes, Ctrl+A (all visible)

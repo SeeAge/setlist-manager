@@ -65,15 +65,18 @@ Under “Upcoming gigs” the overview shows the next three gigs that are not ca
 ## Gigs (`#/gigs`)
 
 The gigs of a year in a table, on the phone as a list. A click opens a gig next to it. Every band has its own gigs.
+The table shows date, status, occasion, venue, on site, soundcheck, start, length with breaks, line-up and setlist.
 
+- **Edit in the table:** as in the repertoire, the cells become inputs: date, status, occasion, venue, times, length and line-up. Enter / Shift+Enter goes to
+  the row below / above, Esc takes back the typing. Rows keep their place until “Done”. “›” opens the form with all fields. Not offered on the phone, a tap opens the form there.
 - **Status:** application, inquiry, confirmed, cancelled. A gig may have no date yet; it then appears at the end of the current and later years.
 - **Times:** on site, soundcheck, start and the length with breaks. “approx.” marks what is not certain.
 - **Line-up:** in a new gig the whole band is there. A click on a name changes between there, missing and not known yet. For somebody who
   is missing, choose the substitute who stands in, or “wanted” as long as nobody is found; the table then points it out. Only substitutes whose roles
   under “People” fit are offered. Further substitutes who replace nobody can be added.
 - **Musicians who only play** are entered under “People” as “Band” with their instrument. They belong to the line-up but are no choice as a singer.
-- **Technology, organizer, notes** and more are free text, with suggestions from earlier gigs. **Fee and admission** are visible to administrators only;
-  the server does not send them to anybody else.
+- **Technology, organizer, notes** and more are free text, with suggestions from earlier gigs. **Fee and admission** are visible to administrators and to users
+  with the right “See fee and admission of the gigs”; the server does not send them to anybody else.
 - **Setlist:** “Create” leads to a new setlist for this gig, empty or from a template. Gig and setlist share date, start, venue, occasion, length and
   line-up: a change on one side is there on the other. For the setlist, “not known yet” counts as not present. A default name of the setlist follows date and venue.
 - **Saving** happens at once after every change, with undo and redo for your own changes on this page.
@@ -431,6 +434,7 @@ Administrators manage them under `#/users` (button “Users” on the overview).
 | **Administrator** | everything, all bands, manage bands and users |
 | **Edit setlists** | gigs and setlists of their own band |
 | **Edit repertoire, lyrics and sheet music** | songs, people, lyrics, sheet music, colors of their own band |
+| **See fee and admission of the gigs** | see both; whoever also edits setlists may change them |
 | no tick | view their own band, Vocals, Metronome, Keyboard, Practice |
 | **Substitute** | the gigs and setlists they are entered in as a substitute (Setlists, print versions, Vocals, Metronome, Keyboard, Practice) and all recordings (Audio), view only |
 

@@ -15,6 +15,7 @@ test('rights in words', () => {
     const name = () => 'Second Band';
     assert.equal(describeRights({ admin: true }, name), 'Administrator · alle Bands');
     assert.equal(describeRights({ band: 'x' }, name), 'Second Band · nur ansehen');
+    assert.equal(describeRights({ band: 'x', seeTerms: true }, name), 'Second Band · nur ansehen · sieht Gage und Eintritt');
     assert.equal(describeRights({ band: 'x', editSetlists: true, editRepertoire: true }, name), 'Second Band · bearbeitet Setlisten, Repertoire, Lyrics und Noten');
     assert.ok(isAdmin({ roles: ['admin'] }));
     assert.ok(!isAdmin(null) && !isAdmin({ roles: ['viewer'] }));

@@ -21,7 +21,7 @@ export function describeRights(user, bandName, substituteName) {
     if (user.admin) return t('Administrator · all bands');
     if (user.personId) return `${bandName(user.band)} · ${t('substitute {name}: own setlists and audio', { name: substituteName(user) })}`;
     const edits = [user.editSetlists && t('Setlists'), user.editRepertoire && t('Repertoire, lyrics and sheet music')].filter(Boolean);
-    return `${bandName(user.band)} · ${edits.length ? t('edits {areas}', { areas: edits.join(', ') }) : t('view only')}`;
+    return `${bandName(user.band)} · ${edits.length ? t('edits {areas}', { areas: edits.join(', ') }) : t('view only')}${user.seeTerms ? ' · ' + t('sees fee and admission') : ''}`;
 }
 
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'; // without characters that look alike (l/1, o/0, i)

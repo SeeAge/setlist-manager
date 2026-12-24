@@ -15,9 +15,9 @@ type gigList struct {
 	Persons []editor.GigPerson `json:"persons"`
 }
 
-// gigFor leaves out what the user may not see: fee and admission are for administrators.
+// gigFor leaves out what the user may not see: fee and admission need the role terms.
 func gigFor(r *http.Request, g editor.GigDetail) editor.GigDetail {
-	if identityOf(r).Can(RoleAdmin) {
+	if identityOf(r).Can(RoleTerms) {
 		return g
 	}
 	return g.WithoutTerms()
@@ -60,7 +60,7 @@ func registerGigs(mux *http.ServeMux, store *editor.Store) {
 		if !readJSON(w, r, &g) {
 			return
 		}
-		saved, err := store.SaveGig(r.Context(), id, &g, identityOf(r).Can(RoleAdmin), identityOf(r).User)
+		saved, err := store.SaveGig(r.Context(), id, &g, identityOf(r).Can(RoleTerms), identityOf(r).User)
 		if err != nil {
 			editorError(w, r, err)
 			return

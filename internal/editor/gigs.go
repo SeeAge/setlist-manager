@@ -75,7 +75,7 @@ type GigDetail struct {
 	Mixer             string       `json:"mixer"`
 	FX                string       `json:"fx"`
 	Notes             string       `json:"notes"`
-	Fee               string       `json:"fee"` // fee and admission: administrators only
+	Fee               string       `json:"fee"` // fee and admission: only for some, see WithoutTerms
 	Admission         string       `json:"admission"`
 	SetlistID         int64        `json:"setlistId"` // 0 = none yet; read-only
 }
@@ -99,7 +99,7 @@ func (g *GigDetail) textFields() []struct {
 	}
 }
 
-// WithoutTerms leaves out what only administrators may see.
+// WithoutTerms leaves out what only administrators and users with the right to it may see.
 func (g GigDetail) WithoutTerms() GigDetail {
 	g.Fee, g.Admission = "", ""
 	return g

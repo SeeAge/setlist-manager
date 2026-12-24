@@ -21,6 +21,7 @@ const (
 	RoleSetlist    = "setlist"
 	RoleViewer     = "viewer"
 	RoleSubstitute = "substitute"
+	RoleTerms      = "terms" // sees fee and admission of the gigs, in addition to another role
 )
 
 const sessionCookie = "sv_session"
@@ -66,6 +67,9 @@ func identityFor(u accounts.User) Identity {
 	}
 	if u.EditRepertoire {
 		id.Roles = append(id.Roles, RoleRepertoire)
+	}
+	if u.SeeTerms {
+		id.Roles = append(id.Roles, RoleTerms)
 	}
 	return id
 }

@@ -21,7 +21,7 @@ func TestWhoSeesWhatOfAGig(t *testing.T) {
 			t.Fatalf("create: %d %s", rec.Code, rec.Body)
 		}
 	}
-	for _, u := range []string{`{"login":"editor","editSetlists":true`, `{"login":"viewer"`, `{"login":"tim","personId":7`} {
+	for _, u := range []string{`{"login":"editor","editSetlists":true`, `{"login":"viewer"`, `{"login":"manager","editSetlists":true,"seeTerms":true`, `{"login":"treasurer","seeTerms":true`, `{"login":"tim","personId":7`} {
 		if rec := send(h, admin, "POST", "/api/users", u+`,"active":true,"band":"first-band","password":"lang genug!"}`); rec.Code != 200 {
 			t.Fatalf("user: %d %s", rec.Code, rec.Body)
 		}
@@ -49,6 +49,21 @@ func TestWhoSeesWhatOfAGig(t *testing.T) {
 	if got := send(h, viewer, "GET", "/api/gigs", "").Body.String(); !strings.Contains(got, "The club") || strings.Contains(got, "1000") {
 		t.Errorf("viewer: %s", got)
 	}
+
+	// With the right to it, everybody sees the fee, and whoever edits gigs changes it.
+	if got := send(h, signIn(t, h, "treasurer", "lang genug!"), "GET", "/api/gigs", "").Body.String(); strings.Count(got, `"fee":"1000"`) != 2 {
+		t.Errorf("with the right: %s", got)
+	}
+	other.Fee = "1200"
+	otherData, _ := json.Marshal(other)
+	otherPath := fmt.Sprintf("/api/gigs/%d", other.ID)
+	if rec := send(h, signIn(t, h, "treasurer", "lang genug!"), "PUT", otherPath, string(otherData)); rec.Code != 403 {
+		t.Errorf("seeing is not editing: %d", rec.Code)
+	}
+	if rec := send(h, signIn(t, h, "manager", "lang genug!"), "PUT", otherPath, string(otherData)); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"fee":"1200"`) {
+		t.Errorf("fee: %d %s", rec.Code, rec.Body)
+	}
+
 	tim := signIn(t, h, "tim", "lang genug!")
 	got := send(h, tim, "GET", "/api/gigs", "").Body.String()
 	for _, hidden := range []string{"Without", "The club", "internal", "house", "1000", "Paula"} {

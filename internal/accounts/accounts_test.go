@@ -140,8 +140,8 @@ func TestSubstituteAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A database from before substitutes could have an account.
-	if _, err := s.db.Exec(`ALTER TABLE user DROP COLUMN person_id`); err != nil {
+	// A database from before substitutes could have an account and fees needed a right.
+	if _, err := s.db.Exec(`ALTER TABLE user DROP COLUMN person_id; ALTER TABLE user DROP COLUMN see_terms`); err != nil {
 		t.Fatal(err)
 	}
 	s.db.Exec(`INSERT INTO user(login, name, password_hash, band, created_at) VALUES ('old', 'Old', 'x', 'first-band', 0)`)
@@ -150,15 +150,15 @@ func TestSubstituteAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if list, err := s.List(ctx); err != nil || len(list) != 1 || list[0].PersonID != 0 {
+	if list, err := s.List(ctx); err != nil || len(list) != 1 || list[0].PersonID != 0 || list[0].SeeTerms {
 		t.Fatalf("after the update: %+v %v", list, err)
 	}
 
-	u := User{Login: "tim", Active: true, Band: "first-band", PersonID: 7, EditSetlists: true, EditRepertoire: true}
+	u := User{Login: "tim", Active: true, Band: "first-band", PersonID: 7, EditSetlists: true, EditRepertoire: true, SeeTerms: true}
 	if err := s.Create(ctx, &u, "lang genug!"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, err := s.Login(ctx, "tim", "lang genug!"); err != nil || got.PersonID != 7 || got.EditSetlists || got.EditRepertoire {
+	if got, _, err := s.Login(ctx, "tim", "lang genug!"); err != nil || got.PersonID != 7 || got.EditSetlists || got.EditRepertoire || got.SeeTerms {
 		t.Fatalf("substitutes only view: %+v %v", got, err)
 	}
 	u.Admin = true

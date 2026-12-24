@@ -875,6 +875,21 @@ input.invalid { border-color: var(--danger); }
 .gig-lineup .tag { display: inline-block; margin-left: .4rem; }
 .gig-lineup .tag:first-child { margin-left: 0; }
 .gig-setlist { width: 1%; white-space: nowrap; }
+.gig-more { display: none; color: var(--muted); }
+.sb-editing .gig-table tr > td { vertical-align: top; padding-block: .3rem; }
+.sb-editing .gig-date .sb-in { width: auto; min-width: 8.2rem; }
+.sb-editing .gig-title .sb-in { font-weight: 600; min-width: 10rem; }
+.sb-editing .gig-venue .sb-in { min-width: 7.5rem; }
+.sb-editing .gig-time .sb-in { min-width: 4rem; }
+.sb-editing .gig-time ::-webkit-calendar-picker-indicator { display: none; } /* the table should fit a 1280 px screen */
+.sb-editing .gig-table th { white-space: normal; vertical-align: bottom; }
+.sb-editing .gig-time .check { font-size: .8rem; color: var(--muted); padding-left: .3rem; }
+.sb-editing .gig-lineup { min-width: 15rem; }
+@media (min-width: 1400px) { .sb-editing .gig-lineup { min-width: 19rem; } }
+.sb-editing .gig-members { margin: .1rem 0 .3rem; gap: .25rem; }
+.sb-editing .gig-member { font-size: .78rem; padding: .15em .6em; }
+.sb-editing .gig-sub { margin: .2rem 0; padding: .15rem .4rem; font-size: .85rem; }
+.sb-editing .gig-sub select { font-size: inherit; padding-block: .1rem; min-height: 0; }
 .gig-state { display: inline-block; border-radius: 999px; padding: .05em .6em; font-size: .8rem; font-weight: 600; white-space: nowrap; background: var(--warn-soft); color: var(--warn); }
 .gig-state.confirmed { background: var(--ok-soft); color: var(--ok); }
 .gig-state.cancelled { background: var(--danger-soft); color: var(--danger); }
@@ -905,10 +920,13 @@ input.invalid { border-color: var(--danger); }
     .gig-table td:nth-child(2) { grid-area: 2 / 1; }
     .gig-table td:nth-child(3) { grid-area: 1 / 2 / 2 / 4; }
     .gig-table td:nth-child(4) { grid-area: 2 / 2; }
-    .gig-table td:nth-child(5) { grid-area: 3 / 1; }
-    .gig-table td:nth-child(6) { display: none; }
-    .gig-table td:nth-child(7) { grid-area: 3 / 2 / 4 / 4; font-size: .85rem; }
-    .gig-table td:nth-child(8) { grid-area: 2 / 3; }
+    .gig-table td:is(:nth-child(5), :nth-child(6), :nth-child(8)) { display: none; }
+    .gig-table td:nth-child(7) { grid-area: 3 / 1; }
+    .gig-table td:nth-child(9) { grid-area: 3 / 2 / 4 / 4; font-size: .85rem; }
+    .gig-table td:nth-child(10) { grid-area: 2 / 3; }
+    .gig-more { display: block; }
+    /* A tap opens the form with all fields. */
+    .gigs:not(.sb-editing) .gig-edit { display: none; }
 }
 
 /* ---------- Print versions ---------- */

@@ -1,5 +1,6 @@
 // Gigs of the year (#/gigs, #/gigs/<id>): table, and next to it the chosen gig with times, line-up, technology and
-// terms. A gig and its setlist share their data, see internal/editor/gigs.go. Every change is saved at once.
+// terms. The table can be edited in place, too. A gig and its setlist share their data, see internal/editor/gigs.go.
+// Every change is saved at once.
 import { locale, serverError, t, tx } from './i18n.js';
 import { durationInput, h } from './dom.js';
 import { confirmDelete } from './confirm.js';
@@ -48,8 +49,10 @@ export function renderGigs(app, startId) {
     const today = isoDate(new Date()), thisYear = Number(today.slice(0, 4));
     let alive = true;
     let gigs = [], persons = new Map();
-    let editable = false, admin = false;
+    let editable = false, terms = false;
     let selected = startId || null;
+    let editing = false; // the cells of the table are inputs
+    let rowIds = null;   // rows while editing: they stay where they are, even with another date
     let year = thisYear;
     const undo = [], redo = []; // own changes on this page: { id, patch, label }, patch = the former values
     let queue = Promise.resolve(); // one request after the other, each based on the result of the last
@@ -67,19 +70,23 @@ export function renderGigs(app, startId) {
     const prevYear = h('button', { type: 'button', class: 'button small', title: t('Previous year'), onclick: () => changeYear(-1) }, '‹');
     const nextYear = h('button', { type: 'button', class: 'button small', title: t('Next year'), onclick: () => changeYear(1) }, '›');
     const yearText = h('b', { class: 'gig-year', 'aria-live': 'polite' });
-    const stateSel = h('select', { 'aria-label': t('Status'), onchange: () => draw() }, h('option', { value: '' }, t('Every status')),
+    const stateSel = h('select', { 'aria-label': t('Status'), onchange: () => { rowIds = null; draw(); } }, h('option', { value: '' }, t('Every status')),
         Object.entries(STATES).map(([k, text]) => h('option', { value: k }, text)));
+    const editBtn = h('button', {
+        type: 'button', class: 'button gig-edit', hidden: true, onclick: () => setEditing(!editing),
+        title: t('Change date, status, times, length and line-up right in the table'),
+    }, t('✎ Edit in the table'));
     const newBtn = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => create() }, t('+ Gig'));
     const tbody = h('tbody');
     const empty = h('p', { class: 'hint' });
     const table = h('table', { class: 'sb-table gig-table' }, h('thead', {}, h('tr', {}, [
-        t('Date'), t('Status'), t('Occasion'), t('Venue'), t('Start'), t('Length##gig'), t('Line-up'), t('Setlist'),
-    ].map((text, i) => h('th', { class: [3, 5].includes(i) ? 'gig-opt' : null }, text)))), tbody);
+        t('Date'), t('Status'), t('Occasion'), t('Venue'), t('On site'), t('Soundcheck'), t('Start'), t('Length with breaks'), t('Line-up'), t('Setlist'),
+    ].map((text, i) => h('th', { class: [3, 4, 5, 7].includes(i) ? 'gig-opt' : null }, text)))), tbody);
     const panel = h('aside', { class: 'sb-panel', hidden: true });
     const body = h('div', { class: 'sb-body' }, h('div', { class: 'sb-main' }, h('div', { class: 'sb-list' }, table, empty)), panel);
     const head = h('div', { class: 'sb-head' }, h('header', { class: 'sb-top' },
         homeLink(), h('h1', {}, TOOLS.gigs.name), h('span', { class: 'gig-years' }, prevYear, yearText, nextYear), stateSel,
-        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), newBtn, viewButtons()));
+        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), editBtn, newBtn, viewButtons()));
     const root = h('div', { class: 'songbase gigs' }, head, message, body);
     app.replaceChildren(root);
     const resize = new ResizeObserver(() => root.style.setProperty('--head-h', head.offsetHeight + 'px'));
@@ -105,6 +112,13 @@ export function renderGigs(app, startId) {
         redoBtn.title = t('Redo (Ctrl+Y)') + (redo.length ? ` – ${redo.at(-1).label}` : '');
     }
 
+    // Leaving a field with a click saves it. Drawing before the button is up again would take the click away.
+    let pressed = false;
+    root.addEventListener('pointerdown', e => { pressed = e.pointerType === 'mouse'; });
+    const onRelease = () => { pressed = false; };
+    document.addEventListener('pointerup', onRelease);
+    const released = () => pressed && new Promise(done => document.addEventListener('pointerup', () => setTimeout(done), { once: true }));
+
     /** Runs a change after the ones before it and shows the new state. job returns the text for the status. */
     function enqueue(job) {
         waiting++;
@@ -118,6 +132,7 @@ export function renderGigs(app, startId) {
                 if (alive) { show(e.message, true); status.textContent = t('Not saved'); }
             }
             waiting--;
+            await released();
             if (alive) { draw(); updateSteps(); }
         });
         return queue;
@@ -160,7 +175,7 @@ export function renderGigs(app, startId) {
             if (!step) return '';
             to.push({ ...step, patch: await put(step.id, step.patch) });
             from.pop();
-            select(step.id);
+            if (editing) reveal(step.id); else select(step.id);
             return back ? t('Undone: {step}', { step: step.label }) : t('Redone: {step}', { step: step.label });
         });
     }
@@ -171,8 +186,9 @@ export function renderGigs(app, startId) {
             gigs.push(gig);
             sort();
             stateSel.value = '';
-            select(gig.id);
+            if (editing) reveal(gig.id); else select(gig.id);
             focusNext = 'date';
+            newId = gig.id;
             return t('Gig added');
         });
     }
@@ -190,7 +206,7 @@ export function renderGigs(app, startId) {
 
     // ------------------------------------------------------------ table
 
-    let focusNext = null;
+    let focusNext = null, newId = 0; // the input to go to after the next drawing, in the row newId when editing the table
 
     /** Opens a gig next to the table. Only the address changes, the page stays. */
     function select(id) {
@@ -206,15 +222,40 @@ export function renderGigs(app, startId) {
         const years = yearsOf(gigs, thisYear);
         // One year ahead can always be planned.
         year = Math.min(years.at(-1) + 1, Math.max(years[0], year + by));
+        rowIds = null;
         select(null);
         draw();
+    }
+
+    function setEditing(on) {
+        editing = on;
+        rowIds = null;
+        root.classList.toggle('sb-editing', on);
+        editBtn.textContent = on ? t('✓ Done') : t('✎ Edit in the table');
+        editBtn.classList.toggle('primary', on);
+        if (on) select(null); // the panel and the table do not edit at the same time
+        draw();
+    }
+
+    /** Makes sure that the row of a gig is there while the table is edited. */
+    function reveal(id) {
+        const { date } = gigs.find(g => g.id === id);
+        if (rowIds?.includes(id)) return;
+        year = date ? Number(date.slice(0, 4)) : Math.max(year, thisYear);
+        stateSel.value = '';
+        rowIds = null;
     }
 
     function lineupCell(gig) {
         const { missing, open: unknown, sought, substitutes } = lineup(gig, persons);
         const parts = [missing.length && t('without {names}', { names: missing.join(', ') }),
             ...substitutes.map(s => `${roleName(s.role)}: ${s.name}`)].filter(Boolean);
-        return h('td', { class: 'gig-lineup' }, parts.join(' · ') || (unknown.length ? '' : t('Everybody')),
+        // On the phone the other times have no column of their own.
+        const more = [
+            [t('On site'), approx(gig, 'arrive', gig.arriveTime)], [t('Soundcheck'), approx(gig, 'soundcheck', gig.soundcheckTime)],
+            [t('Length with breaks'), approx(gig, 'duration', hoursText(gig.targetDurationSec))],
+        ].filter(([, value]) => value).map(([label, value]) => `${label} ${value}`).join(' · ');
+        return h('td', { class: 'gig-lineup' }, more && h('div', { class: 'gig-more' }, more), parts.join(' · ') || (unknown.length ? '' : t('Everybody')),
             sought.length > 0 && h('span', { class: 'tag bad' }, t('substitute wanted for {names}', { names: sought.join(', ') })),
             unknown.length > 0 && (!gig.date || gig.date >= today) && h('span', { class: 'tag warn' }, t('open: {names}', { names: unknown.join(', ') })));
     }
@@ -237,46 +278,157 @@ export function renderGigs(app, startId) {
         h('td', {}, h('span', { class: `gig-state ${gig.state}` }, STATES[gig.state])),
         h('td', { class: 'gig-title' }, titleOf(gig)),
         h('td', { class: 'gig-opt' }, gig.venue),
+        h('td', { class: 'gig-time gig-opt' }, approx(gig, 'arrive', gig.arriveTime)),
+        h('td', { class: 'gig-time gig-opt' }, approx(gig, 'soundcheck', gig.soundcheckTime)),
         h('td', { class: 'gig-time' }, approx(gig, 'start', gig.startTime)),
         h('td', { class: 'gig-time gig-opt' }, approx(gig, 'duration', hoursText(gig.targetDurationSec))),
         lineupCell(gig),
         h('td', { class: 'gig-setlist' }, setlistButton(gig)));
     }
 
+    // ------------------------------------------------------------ inputs of the table and the panel
+
+    /** An input that saves when it is left or with Enter: date and time fields report a change with every key. */
+    function bind(input, key, value, apply) {
+        input.dataset.key = key;
+        input.value = input.dataset.saved = value;
+        let sent = null; // Enter saves, and so does the focus that then moves on
+        const commit = () => {
+            if (drawing) return; // removed from the page, not left
+            if (input.validity.badInput || (input.required && !input.value)) input.value = input.dataset.saved; // half-typed or needed
+            if (input.value === input.dataset.saved || input.value === sent) return;
+            sent = input.value;
+            apply(input.value);
+        };
+        input.addEventListener('input', () => { sent = null; });
+        input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'blur', commit);
+        if (input.tagName === 'INPUT') input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+        return input;
+    }
+
+    const dateInput = gig => bind(h('input', { type: 'date', required: !!gig.setlistId, max: '9999-12-31' }), 'date', gig.date, value => save(gig.id, { date: value }));
+    const textInput = (gig, key) => bind(h('input', {
+        type: 'text', maxlength: 300, autocomplete: 'off', list: SUGGESTED.includes(key) ? `gig-${key}` : null,
+    }), key, gig[key], value => save(gig.id, { [key]: value.trim() }));
+    function choiceInput(gig, key, options, empty) {
+        const el = h('select', {}, empty && h('option', { value: '' }, empty), Object.entries(options).map(([k, v]) => h('option', { value: k }, v)));
+        return bind(el, key, gig[key], value => save(gig.id, { [key]: value }));
+    }
+    const clockInput = (gig, key) => bind(h('input', { type: 'time' }), key, gig[key], value => save(gig.id, { [key]: value }));
+    function lengthInput(gig) {
+        const input = durationInput({});
+        return bind(input, 'targetDurationSec', hoursValue(gig.targetDurationSec), value => {
+            if (value && !parseHours(value)) input.value = input.dataset.saved;
+            else save(gig.id, { targetDurationSec: parseHours(value) });
+        });
+    }
+    const approxBox = (gig, name) => h('label', { class: 'check' }, h('input', {
+        type: 'checkbox', checked: gig.approx.includes(name), 'data-key': `approx-${name}`,
+        onchange: e => { const on = e.target.checked; save(gig.id, g => ({ approx: [...g.approx.filter(x => x !== name), ...(on ? [name] : [])] })); },
+    }), t('approx.'));
+
+    // ------------------------------------------------------------ editing right in the table
+
+    function editRow(gig) {
+        const cell = (label, input, cls = '', ...around) => {
+            input.classList.add('sb-in');
+            input.title = label;
+            input.setAttribute('aria-label', `${label} – ${titleOf(gig)}`);
+            return h('td', { class: 'sb-cell ' + cls }, cls === 'gig-date' ? [around, input].flat() : [input, ...around]);
+        };
+        const tr = h('tr', { class: gig.state === 'cancelled' ? 'inactive' : null, 'data-id': gig.id },
+            cell(t('Date'), dateInput(gig), 'gig-date', h('button', {
+                type: 'button', class: 'icon sb-open', title: t('Open in the form (all fields)'), tabindex: -1,
+                onclick: () => { setEditing(false); open(gig.id); },
+            }, '›')),
+            cell(t('Status'), choiceInput(gig, 'state', STATES)),
+            cell(t('Occasion'), textInput(gig, 'title'), 'gig-title'),
+            cell(t('Venue'), textInput(gig, 'venue'), 'gig-venue'),
+            cell(t('On site'), clockInput(gig, 'arriveTime'), 'gig-time', approxBox(gig, 'arrive')),
+            cell(t('Soundcheck'), clockInput(gig, 'soundcheckTime'), 'gig-time', approxBox(gig, 'soundcheck')),
+            cell(t('Start'), clockInput(gig, 'startTime'), 'gig-time', approxBox(gig, 'start')),
+            cell(t('Length with breaks'), lengthInput(gig), 'gig-time', approxBox(gig, 'duration')),
+            h('td', { class: 'sb-cell gig-lineup' }, memberChips(gig), replacements(gig), extraList(gig)),
+            h('td', { class: 'gig-setlist' }, setlistButton(gig)));
+        tr.gig = gig;
+        return tr;
+    }
+
+    const unsaved = cell => [...cell.querySelectorAll('[data-saved]')].some(el => el.value !== el.dataset.saved);
+
+    /** Brings the rows up to date. A cell with the focus, or with a value that is still being saved, stays as it is. */
+    function refreshRows(shown) {
+        const rows = [...tbody.children];
+        if (rows.length !== shown.length || rows.some((tr, i) => tr.gig?.id !== shown[i].id)) {
+            tbody.replaceChildren(...shown.map(editRow));
+            return;
+        }
+        rows.forEach((tr, i) => {
+            if (tr.gig === shown[i] && !unsaved(tr)) return;
+            const fresh = editRow(shown[i]);
+            const focus = document.activeElement;
+            [...tr.children].forEach((cell, c) => {
+                const next = fresh.children[0]; // moves out of the fresh row, or is dropped
+                const key = cell.contains(focus) && focus.dataset.key;
+                if (unsaved(cell) && (key || waiting)) {
+                    cell.querySelectorAll('[data-saved]').forEach(el => { el.dataset.saved = next.querySelector(`[data-key="${el.dataset.key}"]`).dataset.saved; });
+                    next.remove();
+                } else if (tr.gig === shown[i] && !unsaved(cell)) {
+                    next.remove();
+                } else if (key && 'saved' in focus.dataset) {
+                    // Not replaced: a time field would forget which part of it is being typed.
+                    const value = next.querySelector(`[data-key="${key}"]`).value;
+                    focus.dataset.saved = value;
+                    if (focus.value !== value && !focus.validity.badInput) focus.value = value;
+                    cell.querySelectorAll('[type=checkbox]').forEach(el => { el.checked = next.querySelector(`[data-key="${el.dataset.key}"]`).checked; });
+                    next.remove();
+                } else {
+                    cell.replaceWith(next);
+                    if (key) next.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+                }
+            });
+            tr.className = fresh.className;
+            tr.gig = shown[i];
+        });
+    }
+
+    // Keys as in the table of the repertoire: Enter / ↓ next row, Shift+Enter / ↑ row above, Esc takes back the typing.
+    tbody.addEventListener('keydown', e => {
+        const input = editing && e.target.closest('.sb-in');
+        if (!input) return;
+        if (e.key === 'Escape') {
+            e.preventDefault(); e.stopPropagation();
+            input.value = input.dataset.saved;
+            input.blur();
+            return;
+        }
+        const plain = input.type === 'text' && !input.list && !e.altKey;
+        const by = e.key === 'Enter' ? (e.shiftKey ? -1 : 1) : plain && e.key === 'ArrowDown' ? 1 : plain && e.key === 'ArrowUp' ? -1 : 0;
+        if (!by) return;
+        e.preventDefault();
+        const tr = input.closest('tr');
+        const next = (by > 0 ? tr.nextElementSibling : tr.previousElementSibling)?.querySelector(`[data-key="${input.dataset.key}"]`);
+        if (next) { next.focus(); next.select?.(); } else if (e.key === 'Enter') input.blur();
+    });
+
     // ------------------------------------------------------------ one gig
 
     function form(gig) {
-        const set = patch => save(gig.id, patch);
         const field = (label, input, cls = '') => h('label', { class: 'sb-f ' + cls }, h('span', {}, label), input);
-        const bind = (input, key, get, apply) => {
-            input.dataset.key = key;
-            input.value = input.dataset.saved = get;
-            input.addEventListener('change', () => { if (input.value !== input.dataset.saved) apply(input.value); });
-            return input;
-        };
-        const text = (key, label, cls) => field(label, bind(h('input', {
-            type: 'text', maxlength: 300, autocomplete: 'off', list: SUGGESTED.includes(key) ? `gig-${key}` : null,
-        }), key, gig[key], value => set({ [key]: value.trim() })), cls);
-        const choice = (key, label, options, empty) => {
-            const el = h('select', {}, empty && h('option', { value: '' }, empty), Object.entries(options).map(([k, v]) => h('option', { value: k }, v)));
-            return field(label, bind(el, key, gig[key], value => set({ [key]: value })));
-        };
-        const time = (name, label, input) => h('div', { class: 'sb-f gig-clock' }, h('label', {}, h('span', {}, label), input),
-            h('label', { class: 'check' }, h('input', {
-                type: 'checkbox', checked: gig.approx.includes(name), 'data-key': `approx-${name}`,
-                onchange: e => { const on = e.target.checked; set(g => ({ approx: [...g.approx.filter(x => x !== name), ...(on ? [name] : [])] })); },
-            }), t('approx.')));
-        const clock = (name, key, label) => time(name, label, bind(h('input', { type: 'time' }), key, gig[key], value => set({ [key]: value })));
+        const text = (key, label, cls) => field(label, textInput(gig, key), cls);
+        const choice = (key, label, options, empty) => field(label, choiceInput(gig, key, options, empty));
+        const time = (name, label, input) => h('div', { class: 'sb-f gig-clock' }, h('label', {}, h('span', {}, label), input), approxBox(gig, name));
+        const clock = (name, key, label) => time(name, label, clockInput(gig, key));
 
         return h('fieldset', { disabled: !editable },
             h('section', {}, h('div', { class: 'sb-fields' },
-                field(t('Date'), bind(h('input', { type: 'date', required: !!gig.setlistId }), 'date', gig.date, value => set({ date: value }))),
+                field(t('Date'), dateInput(gig)),
                 choice('state', t('Status'), STATES),
                 text('title', t('Occasion'), 'wide'),
                 text('venue', t('Venue')), !substituteView() && text('kind', t('Kind of event')),
                 text('address', t('Address'), 'wide'),
                 clock('arrive', 'arriveTime', t('On site')), clock('soundcheck', 'soundcheckTime', t('Soundcheck')), clock('start', 'startTime', t('Start')),
-                time('duration', t('Length with breaks'), bind(durationInput({}), 'targetDurationSec', hoursValue(gig.targetDurationSec), value => set({ targetDurationSec: parseHours(value) }))))),
+                time('duration', t('Length with breaks'), lengthInput(gig)))),
             h('section', {}, h('h3', {}, t('Line-up')), lineupForm(gig).flat()),
             !substituteView() && [
                 h('section', {}, h('div', { class: 'sb-fields' },
@@ -285,15 +437,16 @@ export function renderGigs(app, startId) {
                     text('organizer', t('Organizer'), 'wide'))),
                 h('section', {}, h('h3', {}, t('Technology')), h('div', { class: 'sb-fields' },
                     text('pa', t('PA')), text('equipment', t('We bring along')), text('fx', t('Effects')), text('backline', t('Backline')), text('mixer', t('Sound engineer')))),
-                admin && h('section', {}, h('h3', {}, t('Terms'), ' ', h('span', { class: 'hint' }, t('only administrators see this'))),
+                terms && h('section', {}, h('h3', {}, t('Terms'), ' ', h('span', { class: 'hint' }, t('not everybody sees this'))),
                     h('div', { class: 'sb-fields' }, text('fee', t('Fee')), text('admission', t('Admission')))),
-                h('section', {}, field(t('Notes'), bind(h('textarea', { rows: 3, maxlength: 5000 }), 'notes', gig.notes, value => set({ notes: value })), 'wide')),
+                h('section', {}, field(t('Notes'), bind(h('textarea', { rows: 3, maxlength: 5000 }), 'notes', gig.notes, value => save(gig.id, { notes: value })), 'wide')),
             ]);
     }
 
-    function lineupForm(gig) {
-        const member = a => persons.get(a.personId);
-        const known = gig.lineup.filter(member);
+    const member = a => persons.get(a.personId);
+
+    /** The members to click, singers and musicians in rows of their own. */
+    function memberChips(gig) {
         const chip = a => {
             const p = member(a);
             return h('button', {
@@ -302,7 +455,14 @@ export function renderGigs(app, startId) {
                 onclick: () => save(gig.id, g => setAttendance(g, p.id, nextAttendance(g.lineup.find(x => x.personId === p.id)?.state))),
             }, `${SIGNS[a.state]} ${p.name}`);
         };
-        const replacement = a => {
+        const known = gig.lineup.filter(member);
+        return [known.filter(a => !member(a).instrumentalist), known.filter(a => member(a).instrumentalist)]
+            .filter(g => g.length).map(g => h('div', { class: 'gig-members' }, g.map(chip)));
+    }
+
+    /** Who stands in for the missing members. */
+    function replacements(gig) {
+        return gig.lineup.filter(a => member(a) && (a.state === 'absent' || a.state === 'sought')).map(a => {
             const p = member(a);
             const choices = replacementsFor(gig, p, persons);
             const el = h('select', { 'data-key': `replace-${p.id}`, onchange: () => save(gig.id, g => setReplacement(g, p, el.value)) },
@@ -310,7 +470,18 @@ export function renderGigs(app, startId) {
                 choices.map(c => h('option', { value: c.id }, c.name)));
             el.value = substituteOf(gig, p.id)?.personId ?? (a.state === 'sought' ? 'sought' : '');
             return h('label', { class: 'gig-sub' }, h('span', {}, tx('Substitute for {name}', { name: h('b', {}, p.name) })), el);
-        };
+        });
+    }
+
+    /** Substitutes who stand in for nobody. */
+    const extraList = gig => extraSubstitutes(gig).map(s => h('div', { class: 'gig-sub' },
+        h('span', {}, t('Substitute')), h('b', {}, `${persons.get(s.personId)?.name ?? '?'} (${roleName(s.role)})`),
+        editable && h('button', {
+            type: 'button', class: 'icon', title: t('Remove substitute'),
+            onclick: () => save(gig.id, g => ({ substitutes: g.substitutes.filter(x => x.personId !== s.personId) })),
+        }, '×')));
+
+    function lineupForm(gig) {
         const extra = extraChoices(gig, persons);
         const add = h('select', { 'data-key': 'add-substitute', 'aria-label': t('Another substitute') },
             h('option', { value: '' }, t('+ Another substitute …')),
@@ -319,19 +490,11 @@ export function renderGigs(app, startId) {
             const c = extra[Number(add.value)];
             if (add.value !== '' && c) save(gig.id, g => ({ substitutes: [...g.substitutes.filter(s => s.personId !== c.personId), { ...c, replacesPersonId: null }] }));
         });
-        const singers = known.filter(a => !member(a).instrumentalist), players = known.filter(a => member(a).instrumentalist);
         return [
             editable && h('p', { class: 'hint' }, t('Click a name: there, missing, not known yet.')),
-            [singers, players].filter(g => g.length).map(g => h('div', { class: 'gig-members' }, g.map(chip))),
-            known.filter(a => a.state === 'absent' || a.state === 'sought').map(replacement),
-            extraSubstitutes(gig).map(s => h('div', { class: 'gig-sub' },
-                h('span', {}, t('Substitute')), h('b', {}, `${persons.get(s.personId)?.name ?? '?'} (${roleName(s.role)})`),
-                editable && h('button', {
-                    type: 'button', class: 'icon', title: t('Remove substitute'),
-                    onclick: () => save(gig.id, g => ({ substitutes: g.substitutes.filter(x => x.personId !== s.personId) })),
-                }, '×'))),
+            memberChips(gig), replacements(gig), extraList(gig),
             editable && extra.length > 0 && add,
-            editable && !players.length && h('p', { class: 'hint' }, tx('Musicians who only play appear here once they are entered under {link} as “Band” with their instrument.', {
+            editable && !gig.lineup.some(a => member(a)?.instrumentalist) && h('p', { class: 'hint' }, tx('Musicians who only play appear here once they are entered under {link} as “Band” with their instrument.', {
                 link: h('a', { class: 't-people', href: TOOLS.people.href }, TOOLS.people.name),
             })),
         ];
@@ -369,15 +532,33 @@ export function renderGigs(app, startId) {
     const lists = h('div', { hidden: true });
     root.append(lists);
 
+    let drawing = false;
     function draw() {
+        drawing = true;
+        try { drawAll(); } finally { drawing = false; }
+    }
+
+    function drawAll() {
         const years = yearsOf(gigs, thisYear);
         yearText.textContent = year;
         prevYear.disabled = year <= years[0];
         nextYear.disabled = year > years.at(-1);
-        const shown = gigsOfYear(gigs, year, thisYear, stateSel.value);
-        const focused = tbody.contains(document.activeElement) && document.activeElement.closest('tr')?.dataset.id;
-        tbody.replaceChildren(...shown.map(row));
-        if (focused) tbody.querySelector(`tr[data-id="${focused}"]`)?.focus({ preventScroll: true });
+        let shown = gigsOfYear(gigs, year, thisYear, stateSel.value);
+        if (editing) {
+            rowIds ??= shown.map(g => g.id);
+            shown = rowIds.map(id => gigs.find(g => g.id === id)).filter(Boolean);
+            refreshRows(shown);
+            if (focusNext) {
+                // A new gig: straight to its date.
+                const input = tbody.querySelector(`tr[data-id="${newId}"] [data-key="${focusNext}"]`);
+                input?.focus();
+                focusNext = null;
+            }
+        } else {
+            const focused = tbody.contains(document.activeElement) && document.activeElement.closest('tr')?.dataset.id;
+            tbody.replaceChildren(...shown.map(row));
+            if (focused) tbody.querySelector(`tr[data-id="${focused}"]`)?.focus({ preventScroll: true });
+        }
         table.hidden = !shown.length;
         empty.textContent = shown.length ? '' : t('No gigs in {year}.', { year });
         lists.replaceChildren(...SUGGESTED.map(key => h('datalist', { id: `gig-${key}` }, suggestions(gigs, key).map(value => h('option', { value })))));
@@ -404,9 +585,10 @@ export function renderGigs(app, startId) {
         try {
             const [me] = await Promise.all([api('/api/me'), load()]);
             if (!alive) return;
-            admin = me.identity.roles.includes('admin');
-            editable = admin || me.identity.roles.includes('setlist');
-            newBtn.hidden = !editable;
+            const can = role => me.identity.roles.some(r => r === 'admin' || r === role);
+            terms = can('terms');
+            editable = can('setlist');
+            newBtn.hidden = editBtn.hidden = !editable;
             if (selected && !current()) { show(t('This gig no longer exists.'), true); selected = null; }
             select(selected);
             draw();
@@ -417,5 +599,5 @@ export function renderGigs(app, startId) {
             }
         } catch (e) { if (alive) show(e.message, true); }
     })();
-    return () => { alive = false; resize.disconnect(); document.removeEventListener('keydown', onKey); };
+    return () => { alive = false; resize.disconnect(); document.removeEventListener('keydown', onKey); document.removeEventListener('pointerup', onRelease); };
 }

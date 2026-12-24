@@ -286,8 +286,8 @@ The files come from two places, one of them is enough:
 - **Transposing** (repertoire/admin): “+” in the column Transposed → “Make it from the original …”, or “⋯” at any recording that is not transposed yet.
   The pitch of the singers in the repertoire (“-1HT”) is suggested. The server makes a new MP3 (256 kbit/s) with the same speed and adds it to the song;
   that takes a few minutes, one recording after the other. The recording it is made from stays as it is. Jobs that wait are lost if the server is restarted.
-  This needs the programs [Rubber Band](https://breakfastquay.com/rubberband/) (`rubberband`) and [LAME](https://lame.sourceforge.io/) (`lame`). They are in the Docker image; without them the app does
-  not offer transposing. M4A and AAC files cannot be transposed.
+  This needs the programs [Rubber Band](https://breakfastquay.com/rubberband/) (`rubberband`) and [LAME](https://lame.sourceforge.io/) (`lame`). They are in the Docker image; without them the app
+  says so and does not offer transposing. M4A and AAC files cannot be transposed.
 - **Default (★):** the recording “Practice” plays unless another one is chosen there. The MP3 a song had before there were several recordings is its default.
 - The repertoire shows only the original of a song.
 - Stored in the table `recording`; the default is `arrangement.audio_file_id`.

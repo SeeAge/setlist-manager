@@ -1063,6 +1063,8 @@ const texts = {
     'Transpose …': 'Transponieren …',
     'Transpose {song}': '{song} transponieren',
     'Make it from the original …': 'Aus dem Original erzeugen …',
+    'Assign a file in the column Original first, then the app can make the transposed recording from it.': 'Ordne zuerst in der Spalte „Original“ eine Datei zu, dann kann die App daraus die transponierte Aufnahme erzeugen.',
+    'Transposing is not possible here: the programs for it (Rubber Band and LAME) are not installed on this server. They are in the Docker image.': 'Transponieren geht hier nicht: Auf diesem Server fehlen die Programme dafür (Rubber Band und LAME). Im Docker-Image sind sie enthalten.',
     'Higher or lower': 'Höher oder tiefer',
     '{by} semitones': { one: '{by} Halbton', other: '{by} Halbtöne' },
     'In the repertoire: {pitches}': 'Im Repertoire steht: {pitches}',

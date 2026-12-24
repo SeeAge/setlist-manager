@@ -210,6 +210,7 @@ export function renderAudio(app) {
         if (alive && jobs.some(inWork)) timer = setTimeout(followJobs, wait);
     }
 
+    const noTools = () => t('Transposing is not possible here: the programs for it (Rubber Band and LAME) are not installed on this server. They are in the Docker image.');
     const semitones = n => `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
     function transposeDialog(song, rec) {
         const wanted = song.shifts || [];
@@ -331,6 +332,7 @@ export function renderAudio(app) {
             h('p', {}, h('button', {
                 type: 'button', class: 'button small danger', onclick: async () => { if (await send(song.title, path, { method: 'DELETE' })) close(); },
             }, t('Remove from song')), ' ', h('span', { class: 'hint' }, t('The file itself stays.'))),
+            !canTranspose && rec.kind === 'original' && h('p', { class: 'hint' }, noTools()),
             canTranspose && rec.linked && rec.kind !== 'transposed' && h('p', {}, h('button', {
                 type: 'button', class: 'button small', onclick: () => { close(); transposeDialog(song, rec); } }, t('Transpose …'))),
             isOwnFile(rec.path) && canUpload && rec.linked
@@ -363,7 +365,8 @@ export function renderAudio(app) {
             if (hits.length > MAX_FILES) list.append(h('p', { class: 'hint' }, t('More files: please search.')));
         }
         if (song) { choose.append(field(fresh ? t('or choose one that is there') : t('File'), filter), list); drawFiles(); }
-        const original = song && kind === 'transposed' && canTranspose && song.recordings.find(r => r.kind === 'original' && r.linked);
+        const transposed = song && kind === 'transposed';
+        const original = transposed && song.recordings.find(r => r.kind === 'original' && r.linked);
         const close = openDialog(song ? song.title : fileName(file.path), t('Assign'), () => {
             const target = song || songs.find(s => s.id === Number(songSelect.value));
             if (fresh && fresh.files.length) {
@@ -376,7 +379,9 @@ export function renderAudio(app) {
             if (!chosen) { show(''); filter.focus(); return false; }
             return assign(target.title, [{ arrangementId: target.id, path: chosen.path, kind: kinds.value, label: label.value }]);
         },
-        original && h('p', {}, h('button', { type: 'button', class: 'button', onclick: () => { close(); transposeDialog(song, original); } }, t('Make it from the original …'))),
+        transposed && !(original && canTranspose) && h('p', { class: 'hint' }, canTranspose
+            ? t('Assign a file in the column Original first, then the app can make the transposed recording from it.') : noTools()),
+        original && canTranspose && h('p', {}, h('button', { type: 'button', class: 'button', onclick: () => { close(); transposeDialog(song, original); } }, t('Make it from the original …'))),
         song ? [fresh && field(t('Upload a new file'), fresh), choose] : [h('p', { class: 'hint au-path' }, displayPath(file.path)), field(t('Song'), songSelect)],
         field(t('Type'), kinds), field(t('Name (optional)'), label));
     }

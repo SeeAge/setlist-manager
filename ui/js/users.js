@@ -1,6 +1,7 @@
 // Own account (#/account) and, for admins, the user administration (#/users).
 import { locale, serverError, t } from './i18n.js';
 import { h } from './dom.js';
+import { confirmDelete } from './confirm.js';
 import { homeLink, setTitle, viewButtons } from './nav.js';
 import { clearDevice } from './data.js';
 import { fetchSession, knownSession, logout, serverFetch } from './session.js';
@@ -113,7 +114,6 @@ export function renderUsers(app) {
     const add = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => openForm(null) }, t('+ User'));
     const note = h('p', { class: 'hint' });
     let state = null;
-    let pendingDelete = 0;
 
     const substituteName = u => state.substitutes[u.band]?.find(p => p.id === u.personId)?.name || t('unknown##person');
     const bandName = id => state.bands.find(b => b.id === id)?.name || t('unknown band ({id})', { id });
@@ -145,13 +145,7 @@ export function renderUsers(app) {
     }
 
     async function remove(u) {
-        // Second tap confirms (no browser dialog).
-        if (pendingDelete !== u.id) {
-            pendingDelete = u.id;
-            say(t('Really delete “{name}”? Tap Delete again to confirm.', { name: u.name }), true);
-            return;
-        }
-        pendingDelete = 0;
+        if (!await confirmDelete(t('Delete user?'), t('“{name}” can no longer sign in. This cannot be undone.', { name: u.name }))) return;
         try {
             await api(`/api/users/${u.id}`, { method: 'DELETE' });
             formSlot.replaceChildren();
@@ -161,7 +155,6 @@ export function renderUsers(app) {
     }
 
     function openForm(u) {
-        pendingDelete = 0;
         say('');
         const self = !!u && u.id === state.self;
         const name = h('input', { type: 'text', autocomplete: 'off', maxlength: 60, required: true, value: u?.name || '' });

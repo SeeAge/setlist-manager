@@ -19,6 +19,7 @@ import { formatTranspose } from './core.js';
 import { applyFormat, applyVoiceColors, voiceColors } from './lyrics-view.js';
 
 const SAVE_DELAY_MS = 1500;
+const LEFT_RETRY_MS = 3000; // after leaving the page
 const DEFAULT_SIZE = 20;
 const SIZES = [12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 44];
 // Voice keys as in internal/richtext (ValidVoice).
@@ -761,27 +762,34 @@ export function renderTextEditor(app, kind, idParam) {
         if (!conflict) saveTimer = setTimeout(save, SAVE_DELAY_MS);
     }
 
+    /** What is in the editor now, as the server expects it. */
+    const content = () => ({ title: title.value, html: writeDoc(readDoc(doc, ptPx())), mode, ...(sheets ? { key: songKey } : {}) });
+    let last = null; // content when the page was left
+
     async function save(force = false) {
         clearTimeout(saveTimer);
         if (!dirty || saving || (conflict && !force) || !canWrite) return;
         if (!title.value.trim()) { setStatus(t('Title missing')); title.focus(); return; }
         saving = true;
         dirty = false;
+        let failed = false, rejected = false;
         setStatus(t('Saving …##now'));
-        const body = { title: title.value, html: writeDoc(readDoc(doc, ptPx())), mode, revision: text?.revision ?? 0, ...(sheets ? { key: songKey } : {}) };
+        const body = { ...(last || content()), revision: text?.revision ?? 0 };
         try {
             if (text) {
                 text = await api(`${kind.api}/${text.id}`, { method: 'PUT', body });
                 if (sheets && body.key === songKey && alive) drawTransposes();
             } else {
                 text = await api(kind.api, { method: 'POST', body });
-                history.replaceState(null, '', `${kind.route}/${text.id}`);
+                if (alive) history.replaceState(null, '', `${kind.route}/${text.id}`);
                 drawSongs();
                 drawFooter();
             }
             if (alive) { setStatus(t('Saved')); show(null); }
         } catch (e) {
             dirty = true;
+            failed = true;
+            rejected = !alive && e.status >= 400 && e.status < 500; // trying again would not help
             if (e.status === 409) {
                 conflict = true;
                 setStatus(t('Conflict'));
@@ -797,7 +805,9 @@ export function renderTextEditor(app, kind, idParam) {
             }
         }
         saving = false;
-        if (dirty && !conflict && alive) saveTimer = setTimeout(save, SAVE_DELAY_MS);
+        // Also after the page was left: what was typed during the save, or a save that failed, is still to be sent.
+        if (dirty && !conflict && !rejected) saveTimer = setTimeout(save, alive ? SAVE_DELAY_MS : failed ? LEFT_RETRY_MS : 0);
+        else if (!alive) window.removeEventListener('beforeunload', beforeUnload);
     }
     const btnPlain = (label, fn) => h('button', { type: 'button', class: 'button', onclick: fn }, label);
 
@@ -923,14 +933,18 @@ export function renderTextEditor(app, kind, idParam) {
         }
     })();
 
-    const beforeUnload = e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+    const beforeUnload = e => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', beforeUnload);
     return () => {
         alive = false;
         // Leaving the page saves what is pending.
-        if (dirty && !conflict) save();
+        if (dirty && !conflict) {
+            last = content(); // the elements are about to leave the page
+            save();
+        }
         document.removeEventListener('selectionchange', onSelection);
-        window.removeEventListener('beforeunload', beforeUnload);
+        // While something is still being sent, closing the browser asks first.
+        if (!saving) window.removeEventListener('beforeunload', beforeUnload);
     };
 }
 

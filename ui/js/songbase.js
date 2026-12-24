@@ -529,8 +529,8 @@ export function renderSongbase(app, sel) {
     const editCell = (a, col, cls, kind, choices) =>
         h('td', { class: ['sb-cell', cls].filter(Boolean).join(' ') }, cellInput(a, col, '', kind || 'text', choices));
 
-    // Saves of one song run one after the other (each reads the song fresh, so its revision matches).
-    const saving = new Map();
+    // Saves of one work run one after the other (each reads the song fresh, so its revision matches).
+    const saving = new Map(); // by work: its arrangements share fields
     function saveCell(id, col, input) {
         const a = rep.arrangements.find(x => x.id === id);
         if (!a) return;
@@ -545,7 +545,7 @@ export function renderSongbase(app, sel) {
         if (err) { input.classList.add('invalid'); show(err, true); message.dataset.cell = '1'; return; }
         input.classList.remove('invalid', 'saved');
         input.classList.add('saving');
-        const job = track((saving.get(id) || Promise.resolve()).then(async () => {
+        const job = track((saving.get(a.songId) || Promise.resolve()).then(async () => {
             const song = await api(`/api/songs/${id}`);
             const e = applyCell(song, col, value);
             if (e) throw new Error(e);
@@ -564,7 +564,7 @@ export function renderSongbase(app, sel) {
             show(t('“{title}”, {field}: {error}', { title: a.title, field: CELL_LABEL[col], error: e.message }), true);
             message.dataset.cell = '1';
         }));
-        saving.set(id, job);
+        saving.set(a.songId, job);
     }
 
     // Takes a saved song into the list: its row and, for fields of the work (artist, genre, …), the other
@@ -1043,7 +1043,16 @@ export function renderSongbase(app, sel) {
 
         // Always follows from title and variant.
         const titleOut = h('output', { class: 'sb-derived' });
+        // A new entry with the artist and title of an existing work becomes another version of it.
+        const joinNote = h('p', { class: 'hint', role: 'status', hidden: true });
+        const updateJoin = () => {
+            const same = !cur.id && !cur.songId && cur.songTitle.trim()
+                && rep.arrangements.find(a => a.songTitle === cur.songTitle.trim() && a.artist === cur.artist.trim());
+            joinNote.hidden = !same;
+            joinNote.textContent = same ? t('“{title}” is already in the repertoire. This becomes another version of it; fields left empty here keep the values it has.', { title: same.songTitle }) : '';
+        };
         const updateTitle = () => {
+            updateJoin();
             const title = stageTitle(cur.songTitle, cur.variant);
             titleOut.textContent = title || '–';
             // Older entries may differ; say so before saving replaces the title.
@@ -1216,13 +1225,14 @@ export function renderSongbase(app, sel) {
                 h('section', {},
                     h('h3', {}, t('Work'), cur.siblings.length ? h('span', { class: 'hint' }, t(' · applies to all {n} versions', { n: cur.siblings.length + 1 })) : ''),
                     h('div', { class: 'sb-fields' },
-                        text(t('Artist'), 'artist', { wide: true }),
+                        text(t('Artist'), 'artist', { wide: true, after: updateJoin }),
                         text(t('Title (without variant)'), 'songTitle', { wide: true, required: true, after: updateTitle }),
                         h('label', { class: 'sb-f' }, t('Type'), kindSelect),
                         text(t('Genre'), 'genre', { list: 'sb-genres' }),
                         text(t('Year'), 'year', { inputmode: 'numeric', class: 'short' }),
                         text(t('BPM'), 'bpm', { inputmode: 'decimal', class: 'short' }),
                         text(t('Original title (GEMA, if different)'), 'originalTitle', { wide: true })),
+                    joinNote,
                     h('div', { class: 'sb-checks' }, check(t('Relevant for GEMA'), 'gemaRelevant'), check(t('Own composition'), 'isOwnWork'))),
                 h('section', {},
                     h('h3', {}, t('Version')),

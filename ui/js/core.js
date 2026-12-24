@@ -37,6 +37,22 @@ export function songGaps(entries, missingLyrics) {
     };
 }
 
+// Fields of a row that every copy on a device has, and those that came later (copies from before lack them).
+const ROW_FIELDS = ['songName', 'singer', 'tune', 'guitar', 'duration', 'reserve', 'lyricsFileName', 'isHeader', 'isBreak'];
+const LATER_FIELDS = {
+    columnFields: ['nr', 'durationSec', 'bass', 'startNote', 'startBy', 'solos', 'genre', 'year', 'comment', 'artist', 'key', 'bpm'],
+    sheetsSaved: ['sheetId', 'sheetKey', 'transpose'],
+};
+/** Would the live views show something else with the setlist from the server than with the copy on the device? */
+export function stageDiffers(copy, server) {
+    if (!copy || !server) return false;
+    if (copy.name !== server.name || copy.entries.length !== server.entries.length) return true;
+    const fields = [...ROW_FIELDS, ...Object.keys(LATER_FIELDS).flatMap(k => copy[k] ? LATER_FIELDS[k] : [])];
+    // The server leaves out empty values. For the transposition 0 is a value of its own.
+    const value = (e, f) => f === 'transpose' ? e[f] ?? null : e[f] || '';
+    return copy.entries.some((e, i) => fields.some(f => value(e, f) !== value(server.entries[i], f)));
+}
+
 /** "A, B, C und 4 weiteren": names a few titles only. */
 export function shortList(titles, max = 5) {
     if (titles.length <= max + 1) return titles.join(', ');

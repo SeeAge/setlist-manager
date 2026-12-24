@@ -280,3 +280,96 @@ func TestParkExcludedLast(t *testing.T) {
 		t.Fatalf("order = %v", got)
 	}
 }
+
+// "+ Song" with artist and title of an existing work adds an arrangement and must not clear the shared fields.
+func TestNewArrangementKeepsWork(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	d, err := s.GetSong(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Genre, d.Year, d.BPM, d.OriginalTitle, d.SongNotes, d.GemaRelevant, d.IsOwnWork = "Rock", 1989, 91, "Original", "Note", false, true
+	if _, err := s.SaveSong(ctx, d, "test"); err != nil {
+		t.Fatal(err)
+	}
+	add := func(variant string, bpm float64) {
+		t.Helper()
+		if _, err := s.SaveSong(ctx, &SongDetail{Artist: d.Artist, SongTitle: d.SongTitle, Variant: variant, Kind: "song",
+			BPM: bpm, Active: true, GemaRelevant: true}, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("Eins", 0)
+	got, _ := s.GetSong(ctx, 3)
+	if got.Genre != "Rock" || got.Year != 1989 || got.BPM != 91 || got.OriginalTitle != "Original" || got.SongNotes != "Note" || got.GemaRelevant || !got.IsOwnWork {
+		t.Fatalf("work changed: %+v", got)
+	}
+	add("Zwei", 95) // what was entered wins
+	if got, _ = s.GetSong(ctx, 3); got.BPM != 95 || got.Genre != "Rock" {
+		t.Fatalf("entered tempo not taken: %+v", got)
+	}
+}
+
+// A form opened earlier must not overwrite the work changed through another arrangement, also within the same second.
+func TestSongConflictThroughSibling(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	first, err := s.GetSong(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.SaveSong(ctx, &SongDetail{SongID: first.SongID, Artist: first.Artist, SongTitle: first.SongTitle, Variant: "Eins",
+		Kind: first.Kind, Genre: first.Genre, BPM: first.BPM, Active: true, GemaRelevant: true}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, _ := s.GetSong(ctx, 3)
+	sibling, _ := s.GetSong(ctx, id)
+	sibling.BPM = 99
+	if _, err := s.SaveSong(ctx, sibling, "test"); err != nil {
+		t.Fatal(err)
+	}
+	stale.Comment = "x"
+	if _, err := s.SaveSong(ctx, stale, "test"); !errors.Is(err, ErrSongConflict) {
+		t.Fatalf("want conflict through the sibling, got %v", err)
+	}
+	// Same arrangement, saved twice within one second.
+	same, _ := s.GetSong(ctx, 3)
+	other, _ := s.GetSong(ctx, 3)
+	same.Comment = "one"
+	if _, err := s.SaveSong(ctx, same, "test"); err != nil {
+		t.Fatal(err)
+	}
+	other.Comment = "two"
+	if _, err := s.SaveSong(ctx, other, "test"); !errors.Is(err, ErrSongConflict) {
+		t.Fatalf("want conflict within the same second, got %v", err)
+	}
+	// Loading again is enough to save.
+	other, _ = s.GetSong(ctx, 3)
+	if other.BPM != 99 || other.Comment != "one" {
+		t.Fatalf("unexpected %+v", other)
+	}
+	if _, err := s.SaveSong(ctx, other, "test"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRepertoireGemaFields(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	d, _ := s.GetSong(ctx, 3)
+	d.OriginalTitle, d.GemaRelevant = "Original", false
+	if _, err := s.SaveSong(ctx, d, "test"); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := LoadRepertoire(ctx, s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range rep.Arrangements {
+		if a.ID == 3 && (a.OriginalTitle != "Original" || a.GemaRelevant) || a.ID == 4 && !a.GemaRelevant {
+			t.Errorf("%s: original title %q, relevant %v", a.Title, a.OriginalTitle, a.GemaRelevant)
+		}
+	}
+}

@@ -38,7 +38,7 @@ const C = {
     startBy: col(t('Starts'), x => x.a.startBy, '', t('Starts (who counts in)')),
     light: col(t('Stage lights'), x => x.a.stageLight, 'p-wider'),
     artist: col(t('Artist'), x => x.a.artist),
-    songTitle: col(t('Title'), x => x.a.songTitle || x.a.title, 'p-title'),
+    songTitle: col(t('Title'), x => x.a.originalTitle || x.a.songTitle || x.a.title, 'p-title'),
 };
 
 // Columns to choose from, in the order of the list. GEMA is fixed: Interpret and Titel are what counts there.
@@ -59,7 +59,8 @@ export const PROFILES = {
     lights: { name: t('Lights'), size: 10, columns: ['nr', 'title', 'reserve', 'light'] },
     large: { name: t('Large'), size: 20, columns: ['title', 'guitar'] },
     drums: { name: t('Drums'), size: 20, columns: ['title', 'bpm'] },
-    // GEMA list of works: every work played once (sets and encore, without reserve, fillers and breaks).
+    // GEMA list of works: every work played once (sets and encore, without reserve, fillers and breaks) that is
+    // marked as relevant for GEMA, with its original title if there is one.
     gema: { name: t('GEMA'), size: 10, gema: true, columns: ['nr', 'artist', 'songTitle'] },
 };
 // Printable width of A4 with 10 mm margins, in CSS pixels.
@@ -140,7 +141,7 @@ function draw(app, rep, sl, settings, key, profile, sizes, storedColumns, canSav
                 if (sec.kind !== 'set' && sec.kind !== 'encore') return;
                 sec.entries.forEach((e, ei) => {
                     const a = rep.arrangements.get(e.arrangementId);
-                    if (!isSong(a) || analysis.sections[si].entries[ei].reserve || seen.has(a.songId)) return;
+                    if (!isSong(a) || !a.gemaRelevant || analysis.sections[si].entries[ei].reserve || seen.has(a.songId)) return;
                     seen.add(a.songId);
                     const x = { a, nr: ++nr };
                     body.push(h('tr', {}, columns.map(c => h('td', { class: c.cls }, String(c.value(x) ?? '')))));

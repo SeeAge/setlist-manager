@@ -248,6 +248,7 @@ async function renderStageList(tool) {
                         isEditorSetlist(s.id) ? t('changed {date}', { date: uploaded }) : t('uploaded {date}', { date: uploaded })].join(' · '),
                         !isEditorSetlist(s.id) && h('span', { class: 'badge badge-csv', title: t('Uploaded from the old setlist spreadsheet, not made in the editor') }, t('CSV import')),
                         offline && h('span', { class: 'badge' }, t('available offline'))),
+                    onServer && data.copyOutdated(s, copies.get(s.id)) && h('span', { class: 'setlist-gaps' }, t('Changed since it was saved on this device, please tap “Update offline copy”')),
                     gapLine(tool, onServer ? s : null, copies.get(s.id))),
                 h('div', { class: 'setlist-actions' },
                     h('a', { class: 'button primary', href: `#/${tool}/${s.id}` }, TOOLS[tool].name),
@@ -325,8 +326,11 @@ function loadZoom(key) {
     return v > 0 ? stepZoom(v, 0) : 1;
 }
 
-/** Setlist and song view. tool 'vocals' shows the lyrics of a song, 'metronome' its metronome, 'keyboard' its sheet. */
-async function renderStage(id, tool) {
+/**
+ * Setlist and song view. tool 'vocals' shows the lyrics of a song, 'metronome' its metronome, 'keyboard' its sheet.
+ * at = row to start with, if the setlist has it.
+ */
+async function renderStage(id, tool, at = null) {
     const metro = tool === 'metronome' ? createMetronome({ onChange: () => drawTempos() }) : null;
     const keys = tool === 'keyboard';
     // Song rows that open something, and where the footswitch stops.
@@ -349,6 +353,8 @@ async function renderStage(id, tool) {
     const back = /^#\/editor\/\d+/.test(prev) ? [prev, TOOLS.setlists.name] : [TOOLS[tool].href, TOOLS[tool].name];
     applyVoiceColors(settings);
     const nav = new StageNavigator(setlist.entries, metro ? isMetronomeStop : keys ? isSheetStop : undefined);
+    const startAt = at ? setlist.entries.findIndex(e => e.songName === at.songName && e.singer === at.singer) : -1;
+    if (startAt >= 0 && nav.isStop(setlist.entries[startAt])) nav.position = startAt;
     let lyricsOpenedAt = Date.now();
     let lyricsRequest = 0;
     // "← Setliste" (lyrics) and the link out of the stage share the same spot: a double tap must not leave the stage.
@@ -432,7 +438,25 @@ async function renderStage(id, tool) {
     }
     const listScroll = h('div', { class: 'stage-scroll setlist-list' }, headings, rows);
     drawColumns();
-    data.addColumnFields(setlist).then(added => { if (added) drawColumns(); });
+    // The copy on the device counts, so nothing changes by itself during a gig. If the server has another state by now,
+    // the footer says so and takes it over on request.
+    const updateButton = h('button', { class: 'button gap-button', hidden: true, title: t('The setlist has been changed since it was saved on this device'), onclick: async () => {
+        updateButton.disabled = true;
+        updateButton.textContent = t('Updating …');
+        try { await data.saveOffline(id); }
+        catch (e) {
+            updateButton.disabled = false;
+            updateButton.textContent = t('Not updated: {error}', { error: e.message });
+            return;
+        }
+        if (left) return;
+        cleanup();
+        renderStage(id, tool, nav.current);
+    } }, t('Setlist changed – update'));
+    data.addColumnFields(setlist).then(async added => {
+        if (added) drawColumns();
+        updateButton.hidden = !(await data.setlistOutdated(id));
+    });
 
     // Column list next to the setlist, for those who may edit setlists. It applies to this view of the whole band.
     const listBody = h('div', { class: 'list-body' }, listScroll);
@@ -481,6 +505,7 @@ async function renderStage(id, tool) {
             fullscreenToggle('primary'),
             columnsButton,
             gapButton,
+            updateButton,
             h('span', { class: 'stage-status' }, setlist.name)));
 
     // --- Lyrics view (Lyrics page of the MAUI app)
@@ -718,6 +743,7 @@ async function renderStage(id, tool) {
     update();
 
     cleanup = () => {
+        left = true;
         metro?.close();
         clearInterval(timer);
         document.removeEventListener('keydown', onKey);

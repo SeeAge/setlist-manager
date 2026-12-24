@@ -1,10 +1,14 @@
 package editor
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -82,7 +86,7 @@ type SongDetail struct {
 	Sheets      []SheetRef `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/sheets)
 	Siblings    []SongRef  `json:"siblings"`    // read-only: other arrangements of the work
 	UsedIn      int        `json:"usedIn"`      // read-only: number of setlists with this arrangement
-	UpdatedAt   string     `json:"updatedAt"`   // must match when saving (concurrent edits)
+	UpdatedAt   string     `json:"updatedAt"`   // state as loaded (songRevision), must match when saving (concurrent edits)
 }
 
 // GetSong loads one arrangement for the Songbase editor.
@@ -90,13 +94,19 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 	d := &SongDetail{ID: id, Casts: []Cast{}, Readiness: map[string]string{}, TransitionsTo: []int64{}, Siblings: []SongRef{}}
 	var audioPath, audioRef, audioStatus string
 	var audioID int64
-	err := s.db.QueryRowContext(ctx, `
+	// Before the values: if somebody saves in between, the form is refused later instead of overwriting that.
+	revision, err := songRevision(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	d.UpdatedAt = revision
+	err = s.db.QueryRowContext(ctx, `
 		SELECT a.song_id, COALESCE(s.artist, ''), s.title, s.kind, COALESCE(s.genre, ''), COALESCE(s.year, 0),
 		       COALESCE(s.bpm, 0), COALESCE(s.original_title, ''), s.gema_relevant, s.is_own_work, COALESCE(s.notes, ''),
 		       a.stage_title, COALESCE(a.variant_label, ''), COALESCE(a.duration_sec, 0), COALESCE(a.solos_info, ''),
 		       COALESCE(a.stage_light, ''), COALESCE(a.start_by, ''), COALESCE(a.comment, ''), a.is_acoustic_ok, a.is_active,
 		       COALESCE(l.legacy_ref, ''), COALESCE(m.source_path, ''), COALESCE(m.legacy_ref, ''), COALESCE(m.status, ''), COALESCE(m.id, 0),
-		       a.updated_at, COALESCE(a.lyrics_id, 0), COALESCE((SELECT title FROM lyrics WHERE id = a.lyrics_id), ''),
+		       COALESCE(a.lyrics_id, 0), COALESCE((SELECT title FROM lyrics WHERE id = a.lyrics_id), ''),
 		       (SELECT count(DISTINCT sec.setlist_id) FROM setlist_entry e JOIN setlist_section sec ON sec.id = e.section_id
 		         WHERE e.arrangement_id = a.id)
 		FROM arrangement a JOIN song s ON s.id = a.song_id
@@ -105,7 +115,7 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 		WHERE a.id = ?`, id).Scan(
 		&d.SongID, &d.Artist, &d.SongTitle, &d.Kind, &d.Genre, &d.Year, &d.BPM, &d.OriginalTitle, &d.GemaRelevant, &d.IsOwnWork,
 		&d.SongNotes, &d.Title, &d.Variant, &d.DurationSec, &d.Solos, &d.StageLight, &d.StartBy, &d.Comment, &d.AcousticOK,
-		&d.Active, &d.Lyrics, &audioPath, &audioRef, &audioStatus, &audioID, &d.UpdatedAt, &d.LyricsID, &d.LyricsTitle, &d.UsedIn)
+		&d.Active, &d.Lyrics, &audioPath, &audioRef, &audioStatus, &audioID, &d.LyricsID, &d.LyricsTitle, &d.UsedIn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrSongNotFound
 	}
@@ -201,6 +211,68 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 	return d, err
 }
 
+// songRevision identifies the state of an arrangement and its work, as far as the song form edits them. It covers the
+// values themselves: changes to the work through another arrangement count, and so do two within the same second.
+func songRevision(ctx context.Context, q queryer, id int64) (string, error) {
+	h := sha256.New()
+	// Lyrics, sheets and recordings are edited elsewhere, and the MP3 scan replaces audio_file_id by itself.
+	for _, query := range []string{
+		`SELECT s.id, s.kind, s.artist, s.title, s.year, s.genre, s.bpm, s.original_title, s.is_own_work, s.gema_relevant, s.notes
+			FROM song s JOIN arrangement a ON a.song_id = s.id WHERE a.id = ?`,
+		`SELECT updated_at, stage_title, variant_label, duration_sec, solos_info, stage_light, start_by, comment, is_acoustic_ok, is_active
+			FROM arrangement WHERE id = ?`,
+		`SELECT id, priority, singer_mode, pitch_shift, guitar_tuning, song_key, bass_tuning, start_note, is_duet
+			FROM arrangement_cast WHERE arrangement_id = ? ORDER BY id`,
+		`SELECT s.cast_id, s.person_id, s.position FROM arrangement_cast_singer s JOIN arrangement_cast c ON c.id = s.cast_id
+			WHERE c.arrangement_id = ? ORDER BY s.cast_id, s.position`,
+		`SELECT person_id, readiness FROM arrangement_readiness WHERE arrangement_id = ? ORDER BY person_id`,
+		`SELECT to_arrangement_id FROM transition WHERE from_arrangement_id = ? ORDER BY to_arrangement_id`,
+	} {
+		fmt.Fprintln(h, "table")
+		if err := eachRow(ctx, q, query, []any{id}, func(rows *sql.Rows) error {
+			cols, err := rows.Columns()
+			if err != nil {
+				return err
+			}
+			row, ptrs := make([]any, len(cols)), make([]any, len(cols))
+			for i := range row {
+				ptrs[i] = &row[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				return err
+			}
+			fmt.Fprintf(h, "%#v\n", row)
+			return nil
+		}); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16]), nil
+}
+
+// keepWork fills what the form of a new song leaves open with the values of the existing work it joins, so that adding
+// an arrangement does not clear genre, year or tempo of the others. Values that were entered win.
+func keepWork(ctx context.Context, tx *sql.Tx, songID int64, d *SongDetail) error {
+	var old SongDetail
+	if err := tx.QueryRowContext(ctx, `SELECT kind, COALESCE(genre, ''), COALESCE(year, 0), COALESCE(bpm, 0),
+		COALESCE(original_title, ''), is_own_work, gema_relevant, COALESCE(notes, '') FROM song WHERE id = ?`, songID).
+		Scan(&old.Kind, &old.Genre, &old.Year, &old.BPM, &old.OriginalTitle, &old.IsOwnWork, &old.GemaRelevant, &old.SongNotes); err != nil {
+		return err
+	}
+	d.Genre = cmp.Or(d.Genre, old.Genre)
+	d.Year = cmp.Or(d.Year, old.Year)
+	d.BPM = cmp.Or(d.BPM, old.BPM)
+	d.OriginalTitle = cmp.Or(d.OriginalTitle, old.OriginalTitle)
+	d.SongNotes = cmp.Or(d.SongNotes, old.SongNotes)
+	// These always have a value; what an empty form starts with (songbase-core.js, emptySong) counts as left open.
+	if d.Kind == "song" {
+		d.Kind = old.Kind
+	}
+	d.IsOwnWork = d.IsOwnWork || old.IsOwnWork
+	d.GemaRelevant = d.GemaRelevant && old.GemaRelevant
+	return nil
+}
+
 // SaveSong creates (d.ID == 0) or updates an arrangement and its work. It returns the arrangement id.
 func (s *Store) SaveSong(ctx context.Context, d *SongDetail, user string) (int64, error) {
 	if err := normalizeSong(d); err != nil {
@@ -217,17 +289,22 @@ func (s *Store) SaveSong(ctx context.Context, d *SongDetail, user string) (int64
 	action := "create"
 	if d.ID != 0 {
 		action = "update"
-		var updatedAt string
-		err := tx.QueryRowContext(ctx, `SELECT updated_at, audio_file_id, lyrics_file_id FROM arrangement WHERE id = ?`, d.ID).
-			Scan(&updatedAt, &oldAudioID, &oldLyricsID)
+		err := tx.QueryRowContext(ctx, `SELECT audio_file_id, lyrics_file_id FROM arrangement WHERE id = ?`, d.ID).
+			Scan(&oldAudioID, &oldLyricsID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, ErrSongNotFound
 		}
 		if err != nil {
 			return 0, err
 		}
-		if d.UpdatedAt != "" && d.UpdatedAt != updatedAt {
-			return 0, ErrSongConflict
+		if d.UpdatedAt != "" {
+			revision, err := songRevision(ctx, tx, d.ID)
+			if err != nil {
+				return 0, err
+			}
+			if d.UpdatedAt != revision {
+				return 0, ErrSongConflict
+			}
 		}
 	}
 
@@ -237,6 +314,11 @@ func (s *Store) SaveSong(ctx context.Context, d *SongDetail, user string) (int64
 		err := tx.QueryRowContext(ctx, `SELECT id FROM song WHERE COALESCE(artist, '') = ? AND title = ?`, d.Artist, d.SongTitle).Scan(&songID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return 0, err
+		}
+		if songID != 0 && d.ID == 0 {
+			if err := keepWork(ctx, tx, songID, d); err != nil {
+				return 0, err
+			}
 		}
 	}
 	var scope undoScope

@@ -74,6 +74,7 @@ The table shows date, status, occasion, venue, on site, soundcheck, start, lengt
 - **Line-up:** in a new gig the whole band is there. A click on a name changes between there, missing and not known yet. For somebody who
   is missing, choose the substitute who stands in, or “wanted” as long as nobody is found; the table then points it out. Only substitutes whose roles
   under “People” fit are offered. Further substitutes who replace nobody can be added.
+  Somebody who sings and plays an instrument is replaced at the instrument only; the songs they sing are simply left out of the setlist.
 - **Musicians who only play** are entered under “People” as “Band” with their instrument. They belong to the line-up but are no choice as a singer.
 - **Technology, organizer, notes** and more are free text, with suggestions from earlier gigs. **Fee and admission** are visible to administrators and to users
   with the right “See fee and admission of the gigs”; the server does not send them to anybody else.

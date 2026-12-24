@@ -5,7 +5,7 @@ import { helpersFor } from './editor-core.js';
 export const STATES = { application: t('Application'), inquiry: t('Inquiry'), confirmed: t('Confirmed'), cancelled: t('Cancelled') };
 export const AUDIENCES = { public: t('public'), private: t('private') };
 
-const INSTRUMENTS = ['guitar', 'bass', 'keys', 'drums', 'other'];
+const INSTRUMENTS = ['guitar', 'bass', 'keys', 'drums'];
 const isVocal = role => role.startsWith('vocal');
 
 /** Years with gigs plus the current one, in order. */
@@ -25,8 +25,11 @@ export function hoursText(sec) {
     return `${Math.floor(Math.round(sec / 60) / 60)}${min ? ':' + String(min).padStart(2, '0') : ''} h`;
 }
 
-/** What a member does in the band when a substitute is needed: the instruments, or vocals. */
-export const memberRole = person => person?.instrumentalist ? INSTRUMENTS.find(r => person.roles.includes(r)) || 'other' : 'vocal';
+/**
+ * What a substitute has to do for a member: play their instrument, or sing. For somebody who does both only the
+ * instrument counts, because the songs they sing can be left out.
+ */
+export const memberRole = person => INSTRUMENTS.find(r => person?.roles.includes(r)) || (person?.instrumentalist ? 'other' : 'vocal');
 
 /** The substitute who stands in for a member, or undefined. */
 export const substituteOf = (gig, personId) => gig.substitutes.find(s => s.replacesPersonId === personId);
@@ -64,8 +67,8 @@ export function replacementsFor(gig, member, persons) {
     const current = substituteOf(gig, member.id)?.personId ?? null;
     const busy = new Set(gig.substitutes.map(s => s.personId));
     const helpers = [...persons.values()].filter(p => !p.isMember && (p.id === current || (p.active && !busy.has(p.id))));
-    if (!member.instrumentalist) return helpersFor({ role: 'vocal', replacesPersonId: member.id }, helpers, current, persons);
-    return helpers.filter(p => p.id === current || p.roles.some(r => member.roles.includes(r)));
+    if (memberRole(member) === 'vocal') return helpersFor({ role: 'vocal', replacesPersonId: member.id }, helpers, current, persons);
+    return helpers.filter(p => p.id === current || p.roles.some(r => !isVocal(r) && member.roles.includes(r)));
 }
 
 /** Who can come in addition: { personId, role } for every substitute and what they do. */

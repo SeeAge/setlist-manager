@@ -29,11 +29,10 @@ const (
 
 // bandFolders implements server.BandFiles for the bands folder.
 type bandFolders struct {
-	ctx      context.Context // of the process; the MP3 scan of a band outlives the request that opened it
-	dir      string
-	first    string // ID of the first band
-	music    musicFolder
-	settings server.StageSettings
+	ctx   context.Context // of the process; the MP3 scan of a band outlives the request that opened it
+	dir   string
+	first string // ID of the first band
+	music musicFolder
 }
 
 func (b *bandFolders) Create(ctx context.Context, name string, inUse []string) (server.Band, error) {
@@ -82,7 +81,7 @@ func (b *bandFolders) Create(ctx context.Context, name string, inUse []string) (
 }
 
 func (b *bandFolders) Open(_ context.Context, id string) (server.Band, error) {
-	return openBand(b.ctx, filesOf(b.dir, id), b.music, b.settings, false)
+	return openBand(b.ctx, filesOf(b.dir, id), b.music, false)
 }
 
 func (b *bandFolders) Delete(ctx context.Context, id string) error {

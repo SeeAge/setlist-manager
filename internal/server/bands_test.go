@@ -40,7 +40,7 @@ func testBand(t *testing.T, id, name string) Band {
 	store, _ := setlist.NewStore(t.TempDir())
 	texts := lyrics.NewStore(d)
 	return Band{ID: id, Name: name, Store: store, Editor: editor.NewStore(d), Texts: texts,
-		Lyrics: NewLyrics(t.TempDir(), texts), Media: lib, Settings: DefaultSettings()}
+		Lyrics: NewLyrics(t.TempDir(), texts), Media: lib}
 }
 
 func bandHandler(t *testing.T, bands ...Band) http.Handler {

@@ -43,7 +43,7 @@ func TestRecordings(t *testing.T) {
 	lib := media.New(d, root, "")
 	lib.Scan(ctx)
 	store, _ := setlist.NewStore(t.TempDir())
-	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil), Settings: DefaultSettings(), Media: lib}},
+	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil), Media: lib}},
 		UI:       fstest.MapFS{"index.html": {Data: []byte("x")}, "sw.js": {Data: []byte("x")}},
 		Accounts: testAccounts(t), RequireLogin: true})
 	if err != nil {

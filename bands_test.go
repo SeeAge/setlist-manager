@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/SeeAge/setlist-manager/internal/db"
-	"github.com/SeeAge/setlist-manager/internal/server"
 )
 
 func TestFindAndOpenBands(t *testing.T) {
@@ -34,7 +33,7 @@ func TestFindAndOpenBands(t *testing.T) {
 		t.Fatalf("bands: %+v", bands)
 	}
 	for i, want := range []string{"Acoustic Duo", "First Band", "Second Band"} {
-		b, err := openBand(ctx, bands[i], musicFolder{}, server.DefaultSettings(), false)
+		b, err := openBand(ctx, bands[i], musicFolder{}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,7 +46,7 @@ func TestFindAndOpenBands(t *testing.T) {
 	broken := filepath.Join(dir, "kaputt", "setlist.sqlite")
 	os.MkdirAll(filepath.Dir(broken), 0o755)
 	os.WriteFile(broken, []byte("this is not a database, just some text that is long enough"), 0o644)
-	if _, err := openBand(ctx, bandFiles{id: "kaputt", db: broken, setlists: t.TempDir()}, musicFolder{}, server.DefaultSettings(), false); err == nil {
+	if _, err := openBand(ctx, bandFiles{id: "kaputt", db: broken, setlists: t.TempDir()}, musicFolder{}, false); err == nil {
 		t.Error("a damaged database must give an error")
 	}
 }

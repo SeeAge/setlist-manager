@@ -3,7 +3,6 @@
 // Configuration via environment variables:
 //
 //	SV_ADDR           listen address (default ":8080"); without a password only this computer gets in
-//	SV_SETTINGS       JSON file with singer/guitar colors (optional)
 //	SV_AUTH_USER      admin account (default "band"), created on the first start
 //	SV_AUTH_PASSWORD  its password; without it there is no login: everybody on this computer is admin.
 //	                  Changing user or password here later resets the account (see accounts.EnsureEnvUser)
@@ -61,10 +60,6 @@ func run(demo bool) error {
 		}
 		slog.Warn("no password set (SV_AUTH_PASSWORD): no login, only available on this computer")
 	}
-	settings, err := server.LoadSettings(os.Getenv("SV_SETTINGS"))
-	if err != nil {
-		return err
-	}
 	ctx := context.Background()
 	bandsDir := env("SV_BANDS_DIR", filepath.Join("data", "bands"))
 	dataDir := filepath.Dir(bandsDir)
@@ -82,7 +77,7 @@ func run(demo bool) error {
 		if f.former.value == "" {
 			f.former = formerFirst(dataDir)
 		}
-		b, err := openBand(ctx, f, music, settings, demo)
+		b, err := openBand(ctx, f, music, demo)
 		bands = append(bands, b)
 		return err
 	}, users, dataDir, bandsDir)
@@ -94,7 +89,7 @@ func run(demo bool) error {
 			continue
 		}
 		// A damaged database of one band must not take the others down.
-		b, err := openBand(ctx, f, music, settings, false)
+		b, err := openBand(ctx, f, music, false)
 		if err != nil {
 			slog.Error("band skipped", "band", f.id, "err", err)
 			continue
@@ -109,7 +104,7 @@ func run(demo bool) error {
 	}
 	handler, err := server.New(server.Config{
 		Bands:        bands,
-		BandFiles:    &bandFolders{ctx: ctx, dir: bandsDir, first: firstID, music: music, settings: settings},
+		BandFiles:    &bandFolders{ctx: ctx, dir: bandsDir, first: firstID, music: music},
 		UI:           ui.Files,
 		Accounts:     users,
 		RequireLogin: password != "",
@@ -145,6 +140,9 @@ func checkFormerSettings(bandsDir string) error {
 		if want != got {
 			return fmt.Errorf("SV_DB is no longer used: remove it and set SV_BANDS_DIR=%s", want)
 		}
+	}
+	if os.Getenv("SV_SETTINGS") != "" {
+		slog.Warn("setting no longer used, please remove it (singer colors are in the app under People)", "setting", "SV_SETTINGS")
 	}
 	for _, key := range []string{"SV_DB", "SV_DATA_DIR", "SV_LYRICS_DIR"} {
 		if os.Getenv(key) != "" {

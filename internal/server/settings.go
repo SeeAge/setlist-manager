@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
-	"os"
 
 	"github.com/SeeAge/setlist-manager/internal/lyrics"
 )
@@ -29,10 +27,9 @@ type StageSettings struct {
 	Columns map[string][]string `json:"columns,omitempty"`
 }
 
-// stageSettings adds the columns of the live views and the colors from the database to the file settings. Persons with a color
-// replace the singer rules of the file, so a color is changed in one place (#/people).
+// stageSettings returns the guitar colors with the columns of the live views and the colors of voices and persons from the database.
 func stageSettings(ctx context.Context, cfg Band) (StageSettings, error) {
-	s := cfg.Settings
+	s := StageSettings{Singers: []ColorRule{}, Guitars: guitarColors}
 	if cfg.Editor != nil {
 		columns, err := cfg.Editor.StageColumns(ctx)
 		if err != nil {
@@ -48,42 +45,17 @@ func stageSettings(ctx context.Context, cfg Band) (StageSettings, error) {
 		return s, err
 	}
 	s.Voices, s.Persons, s.PrintMulti = c.Voices, c.Persons, c.PrintMulti
-	var singers []ColorRule
 	for _, p := range c.Persons {
 		if p.Color != "" {
-			singers = append(singers, ColorRule{Match: p.Name, Color: p.Color})
+			s.Singers = append(s.Singers, ColorRule{Match: p.Name, Color: p.Color})
 		}
 	}
-	if len(singers) > 0 {
-		s.Singers = singers
-	}
 	return s, nil
 }
 
-// DefaultSettings are the guitar colors; SV_SETTINGS can replace them.
-func DefaultSettings() StageSettings {
-	return StageSettings{
-		Singers: []ColorRule{}, // colors belong to the persons, see stageSettings
-		Guitars: []ColorRule{
-			{"E", "#00FFFF"}, {"Es", "#FFA500"}, {"DD", "#1E90FF"}, {"DDs", "#FFFF00"},
-			// D and A as in the conditional formatting of the setlist sheet.
-			{"D", "#42E300"}, {"A", "#FF5200"},
-		},
-	}
-}
-
-// LoadSettings reads settings from a JSON file; a missing file gives the defaults.
-func LoadSettings(path string) (StageSettings, error) {
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) || path == "" {
-		return DefaultSettings(), nil
-	}
-	if err != nil {
-		return StageSettings{}, err
-	}
-	s := DefaultSettings()
-	if err := json.Unmarshal(data, &s); err != nil {
-		return StageSettings{}, err
-	}
-	return s, nil
+// guitarColors has the background for each guitar tuning.
+var guitarColors = []ColorRule{
+	{"E", "#00FFFF"}, {"Es", "#FFA500"}, {"DD", "#1E90FF"}, {"DDs", "#FFFF00"},
+	// D and A as in the conditional formatting of the setlist sheet.
+	{"D", "#42E300"}, {"A", "#FF5200"},
 }

@@ -34,7 +34,7 @@ func newTestServer(t *testing.T) (http.Handler, string) {
 		"index.html": {Data: []byte("<html>app</html>")},
 		"sw.js":      {Data: []byte("const VERSION = '__APP_VERSION__';")},
 	}
-	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Lyrics: NewLyrics(lyricsDir, nil), Settings: DefaultSettings()}}, UI: ui})
+	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Lyrics: NewLyrics(lyricsDir, nil)}}, UI: ui})
 	if err != nil {
 		t.Fatal(err)
 	}

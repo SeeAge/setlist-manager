@@ -28,7 +28,7 @@ func newEditorServer(t *testing.T) *httptest.Server {
 	}
 	store, _ := setlist.NewStore(t.TempDir())
 	texts := lyrics.NewStore(d)
-	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Texts: texts, Sheets: sheets.NewStore(d), Lyrics: NewLyrics(t.TempDir(), texts), Settings: DefaultSettings()}},
+	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Texts: texts, Sheets: sheets.NewStore(d), Lyrics: NewLyrics(t.TempDir(), texts)}},
 		UI:       fstest.MapFS{"index.html": {Data: []byte("x")}, "sw.js": {Data: []byte("x")}},
 		Accounts: testAccounts(t), RequireLogin: true})
 	if err != nil {

@@ -30,7 +30,7 @@ func TestMediaPlayerAPI(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "Black Velvet - Alannah Myles.mp3"), []byte("0123456789"), 0o644)
 	lib := media.New(d, root, "")
 	store, _ := setlist.NewStore(t.TempDir())
-	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil), Settings: DefaultSettings(),
+	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil),
 		Media: lib}},
 		UI:       fstest.MapFS{"index.html": {Data: []byte("x")}, "sw.js": {Data: []byte("x")}},
 		Accounts: testAccounts(t), RequireLogin: true})

@@ -396,21 +396,3 @@ func (p *parser) walk(n *xhtml.Node, f Format) {
 		p.walk(c, f)
 	}
 }
-
-// PlainText returns the text without formatting (for search and previews).
-func PlainText(paras []Para) string {
-	var b strings.Builder
-	for i, p := range paras {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		for _, r := range p.Runs {
-			if r.Break {
-				b.WriteByte('\n')
-			} else {
-				b.WriteString(r.Text)
-			}
-		}
-	}
-	return b.String()
-}

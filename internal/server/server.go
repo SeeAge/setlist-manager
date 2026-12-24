@@ -31,7 +31,6 @@ type Band struct {
 	ID, Name string
 	Store    *setlist.Store
 	Lyrics   *Lyrics
-	Settings StageSettings
 	// Editor stores gigs and setlists in SQLite; nil disables the editor.
 	Editor *editor.Store
 	// Texts stores the lyrics in SQLite; nil disables the lyrics editor.

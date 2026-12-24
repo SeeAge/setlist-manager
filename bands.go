@@ -97,7 +97,7 @@ func formerFirst(dataDir string) formerSetting {
 
 // openBand opens the database of a band and starts linking its MP3s. Both end
 // with Band.Close.
-func openBand(ctx context.Context, f bandFiles, music musicFolder, settings server.StageSettings, demo bool) (server.Band, error) {
+func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (server.Band, error) {
 	log := slog.With("band", f.id)
 	store, err := setlist.NewStore(f.setlists)
 	if err != nil {
@@ -183,7 +183,6 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, settings serv
 		Texts:     texts,
 		Sheets:    notes,
 		Lyrics:    server.NewLyrics(f.lyrics, texts),
-		Settings:  settings,
 		Transpose: transposer,
 		Media:     library,
 		Close: func() error {

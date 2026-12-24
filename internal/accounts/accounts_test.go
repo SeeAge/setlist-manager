@@ -74,14 +74,14 @@ func TestEnvViewerKeepsRights(t *testing.T) {
 	list, _ := s.List(ctx)
 	u := list[1]
 	u.EditSetlists = true
-	if err := s.Update(ctx, &u, "", ""); err != nil {
+	if err := s.Update(ctx, &u, "", "", true); err != nil {
 		t.Fatal(err)
 	}
 	ensure("neu", true)
 	if list, _ := s.List(ctx); !list[1].EditSetlists {
 		t.Error("rights set in the app must stay")
 	}
-	if err := s.Delete(ctx, u.ID); err != nil {
+	if err := s.Delete(ctx, u.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	ensure("neu", false) // deleted in the app stays deleted
@@ -92,11 +92,11 @@ func TestLastAdminStays(t *testing.T) {
 	ensureAdmin(t, s, "a", "pw", true)
 	list, _ := s.List(ctx)
 	u := list[0]
-	if err := s.Delete(ctx, u.ID); !errors.Is(err, ErrLastAdmin) {
+	if err := s.Delete(ctx, u.ID, true); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("delete: %v", err)
 	}
 	u.Active = false
-	if err := s.Update(ctx, &u, "", ""); !errors.Is(err, ErrLastAdmin) {
+	if err := s.Update(ctx, &u, "", "", true); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("deactivate: %v", err)
 	}
 	if !canLogin(t, s, "a", "pw") {
@@ -162,7 +162,7 @@ func TestSubstituteAccount(t *testing.T) {
 		t.Fatalf("substitutes only view: %+v %v", got, err)
 	}
 	u.Admin = true
-	if err := s.Update(ctx, &u, "", ""); err != nil || u.PersonID != 0 {
+	if err := s.Update(ctx, &u, "", "", true); err != nil || u.PersonID != 0 {
 		t.Fatalf("admins are no substitutes: %+v %v", u, err)
 	}
 }

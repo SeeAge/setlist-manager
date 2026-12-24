@@ -268,7 +268,8 @@ func (s *Store) Create(ctx context.Context, u *User, password string) error {
 
 // Update saves u; an empty password keeps the current one. A new password or deactivating the
 // account signs the user out on all devices, except for the session keepToken ("" = none).
-func (s *Store) Update(ctx context.Context, u *User, password, keepToken string) error {
+// needAdmin: refuse with ErrLastAdmin if no active admin would be left.
+func (s *Store) Update(ctx context.Context, u *User, password, keepToken string, needAdmin bool) error {
 	if err := clean(u); err != nil {
 		return err
 	}
@@ -300,12 +301,15 @@ func (s *Store) Update(ctx context.Context, u *User, password, keepToken string)
 				return err
 			}
 		}
+		if !needAdmin {
+			return nil
+		}
 		return requireAdminLeft(ctx, tx)
 	})
 }
 
-// Delete removes a user and signs them out everywhere.
-func (s *Store) Delete(ctx context.Context, id int64) error {
+// Delete removes a user and signs them out everywhere. needAdmin as in Update.
+func (s *Store) Delete(ctx context.Context, id int64, needAdmin bool) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM user WHERE id = ?`, id)
 		if err != nil {
@@ -313,6 +317,9 @@ func (s *Store) Delete(ctx context.Context, id int64) error {
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
+		}
+		if !needAdmin {
+			return nil
 		}
 		return requireAdminLeft(ctx, tx)
 	})

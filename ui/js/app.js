@@ -92,18 +92,18 @@ function renderHome() {
     const substitute = substituteView();
     const status = h('span', { class: 'status' });
     const upcoming = h('ul', { class: 'setlists' }, h('li', { class: 'hint' }, t('Loading …')));
-    const tile = key => {
+    const tile = (key, text = TOOLS[key].text) => {
         const tool = TOOLS[key];
         return h('a', { class: `tile t-${key}`, href: tool.href },
             h('span', { class: 'tile-icon', 'aria-hidden': 'true' }, tool.icon),
             h('span', { class: 'tile-name' }, tool.name),
-            h('span', { class: 'tile-text' }, tool.text));
+            h('span', { class: 'tile-text' }, text));
     };
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), status, accountLinks(), languageSelect(), viewButtons()),
         bandSwitch(),
         h('h2', {}, t('Gig##overview')),
-        h('nav', { class: 'tiles' }, !substitute && tile('setlists'), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),
+        h('nav', { class: 'tiles' }, tile('setlists', substitute ? t('View and print the setlists you are entered in as a substitute.') : undefined), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),
         !substitute && h('h2', {}, t('Maintain the repertoire')),
         !substitute && h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('sheets'), tile('people')),
         h('h2', {}, t('Upcoming gigs')),
@@ -135,11 +135,11 @@ function renderHome() {
         const next = setlists.filter(s => s.date && s.date >= from).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
         upcoming.replaceChildren(...next.map(s => h('li', {},
             h('div', { class: 'setlist-info' },
-                h('a', { class: 'setlist-name', href: substitute ? `#/vocals/e${s.id}` : `#/editor/${s.id}` }, s.name),
+                h('a', { class: 'setlist-name', href: `#/editor/${s.id}` }, s.name),
                 h('span', { class: 'setlist-meta' }, [new Date(s.date + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }), s.venue, listStats(s)].filter(Boolean).join(' · '))),
             h('div', { class: 'setlist-actions' },
-                !substitute && toolButton('setlists', `#/editor/${s.id}`, t('Edit')),
-                !substitute && toolButton('setlists', `#/print/${s.id}/normal`, t('Print')),
+                toolButton('setlists', `#/editor/${s.id}`, substitute ? t('View') : t('Edit')),
+                toolButton('setlists', `#/print/${s.id}/normal`, t('Print')),
                 toolButton('practice', `#/practice/e${s.id}`, TOOLS.practice.name),
                 toolButton('metronome', `#/metronome/e${s.id}`, TOOLS.metronome.name),
                 toolButton('keyboard', `#/keyboard/e${s.id}`, TOOLS.keyboard.name),
@@ -285,7 +285,7 @@ async function renderStageList(tool) {
 
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS[tool].name),
-            !substitute && h('a', { class: 'button tool-link t-setlists', href: TOOLS.setlists.href, title: t('Edit setlists') }, `${TOOLS.setlists.icon} ${TOOLS.setlists.name}`),
+            h('a', { class: 'button tool-link t-setlists', href: TOOLS.setlists.href, title: substitute ? null : t('Edit setlists') }, `${TOOLS.setlists.icon} ${TOOLS.setlists.name}`),
             keys && !substitute && h('a', { class: 'button tool-link t-sheets', href: TOOLS.sheets.href, title: t('Edit and import sheet music') }, `${TOOLS.sheets.icon} ${TOOLS.sheets.name}`),
             status, viewButtons()),
         message,

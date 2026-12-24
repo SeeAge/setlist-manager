@@ -23,8 +23,8 @@ test('rights in words', () => {
 test('substitutes only get their pages', () => {
     assert.equal(describeRights({ band: 'x', personId: 7 }, () => 'Second Band', () => 'Tim'), 'Second Band · Aushilfe Tim: eigene Setlisten und Audio');
     assert.ok(isSubstitute({ roles: ['substitute'] }) && !isSubstitute({ roles: ['viewer'] }) && !isSubstitute(null));
-    for (const hash of ['', '#/', '#/vocals/e1', '#/metronome', '#/keyboard/e1', '#/practice/e1', '#/audio', '#/account']) assert.ok(openToSubstitutes(hash), hash);
-    for (const hash of ['#/editor', '#/editor/1', '#/print/1/normal', '#/songs', '#/lyrics/1', '#/sheets', '#/people', '#/users', '#/bands']) assert.ok(!openToSubstitutes(hash), hash);
+    for (const hash of ['', '#/', '#/vocals/e1', '#/metronome', '#/keyboard/e1', '#/practice/e1', '#/editor', '#/editor/1', '#/print/1/normal', '#/audio', '#/account']) assert.ok(openToSubstitutes(hash), hash);
+    for (const hash of ['#/songs', '#/lyrics/1', '#/sheets', '#/people', '#/users', '#/bands']) assert.ok(!openToSubstitutes(hash), hash);
 });
 
 test('suggested passwords', () => {

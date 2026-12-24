@@ -73,6 +73,7 @@ const texts = {
     'Really delete “{name}” from the server? Tap Delete again to confirm.': '„{name}“ wirklich vom Server löschen? Zum Bestätigen nochmal auf Löschen tippen.',
     '“{name}” deleted.': '„{name}“ gelöscht.',
     'Delete': 'Löschen',
+    'View and print the setlists you are entered in as a substitute.': 'Die Setlisten ansehen und drucken, in denen du als Aushilfe eingetragen bist.',
     'No upcoming gigs with you as a substitute.': 'Keine geplanten Auftritte mit dir als Aushilfe.',
     'No setlists with you as a substitute yet.': 'Noch keine Setlisten mit dir als Aushilfe.',
     'No setlists yet.': 'Noch keine Setlisten.',

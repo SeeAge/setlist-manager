@@ -47,7 +47,7 @@ export function renderPracticeList(app) {
 
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.practice.name),
-            !substituteView() && h('a', { class: 'button tool-link t-setlists', href: TOOLS.setlists.href, title: t('Edit setlists') }, `${TOOLS.setlists.icon} ${TOOLS.setlists.name}`),
+            h('a', { class: 'button tool-link t-setlists', href: TOOLS.setlists.href, title: substituteView() ? null : t('Edit setlists') }, `${TOOLS.setlists.icon} ${TOOLS.setlists.name}`),
             status, viewButtons()),
         mediaBox,
         message,

@@ -71,7 +71,7 @@ go run . -demo
 ```
 
 Then open <http://localhost:8080>. `-demo` fills an empty database with a small sample repertoire. Without a
-password there is no login, so this is only meant for your own computer.
+password there is no login, and the app is only available on your own computer. To open it from other devices, set `SV_AUTH_PASSWORD`.
 
 ## Install
 

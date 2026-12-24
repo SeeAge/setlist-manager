@@ -102,6 +102,16 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
+// guardKey is what wrong passwords are counted by: the address of the client. With IPv6 a single connection
+// has a whole /64 network of addresses to choose from, so that counts as one.
+func guardKey(r *http.Request) string {
+	ip := clientIP(r)
+	if v6 := net.ParseIP(ip); v6 != nil && v6.To4() == nil {
+		return v6.Mask(net.CIDRMask(64, 128)).String() + "/64"
+	}
+	return ip
+}
+
 func tooManyAttempts(w http.ResponseWriter, left time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(left.Seconds())+1))
 	httpError(w, http.StatusTooManyRequests, msg.New("too many wrong passwords, please try again in {n} minutes", "n", int(left.Minutes())+1))

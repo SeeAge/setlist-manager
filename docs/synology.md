@@ -191,3 +191,24 @@ Download a new ZIP from GitHub, replace the contents of `/docker/setlist-manager
 
 Back up `/docker/setlist-manager/data` with **Hyper Backup**; the MP3s uploaded in the app are in there too. For a copy that is guaranteed to be consistent,
 stop the container briefly (or back up at night when nobody is editing).
+
+## 10. Optional: running without root
+
+The program in the container runs as root by default. It does not need that; another user limits the damage if there
+is ever a security hole in it. That user must be able to write to the data folder and to read the MP3 folders.
+
+1. By SSH as root (`sudo -i`), find the numbers of your DSM user: `id <your DSM user>` shows e.g. `uid=1026(…) gid=100(users)`.
+2. Check that this user can read the MP3s, with the path from `SV_HOST_MEDIA` (and `SV_HOST_MUSIC`): `ls -ln <path>`.
+   The files need an `r` for others (`-rw-r--r--`) and the folders `r` and `x` (`drwxr-xr-x`). If only their group may read them, use the
+   number of that group (4th column) as `SV_GID`. Do not change the permissions inside the Nextcloud.
+3. Back up the data folder (step 9), then stop the container and give the data to the user:
+
+   ```sh
+   docker stop setlist-manager
+   chown -R 1026:100 /volume1/docker/setlist-manager/data
+   ```
+
+4. Enter `SV_UID=1026` and `SV_GID=100` in `.env` and run `update.sh -f`.
+5. Test: change and save something, play an MP3, and look at the container log for `permission denied`.
+
+To go back, remove the two lines from `.env` and run `update.sh -f`; root can also use the changed files.

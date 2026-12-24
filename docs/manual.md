@@ -406,7 +406,7 @@ Administrators manage them under `#/benutzer` (button “Users” on the overvie
 - For a substitute, create a user and choose the person under “Substitute (from “People”)”. As soon as this person is entered as a substitute
   in a setlist, the user sees it, with the lyrics and sheet music of its songs; when removed, it is gone again. All other setlists,
   the repertoire and people are refused by the server, too. A copy already saved offline stays on the device.
-- The first administrator comes from `SV_AUTH_USER`/`SV_AUTH_PASSWORD`. Without `SV_AUTH_PASSWORD` there is no login (local use on a PC).
+- The first administrator comes from `SV_AUTH_USER`/`SV_AUTH_PASSWORD`. Without `SV_AUTH_PASSWORD` there is no login; the app is then only available on that PC itself, not from the network.
 - The last active administrator can neither be blocked nor deleted.
 - Vocals, Metronome, Keyboard and Practice show setlists saved on the device without a login and are never covered by the
   login window. In the other tools it appears on top of the page; afterwards you continue where you were, without losing input.
@@ -423,7 +423,7 @@ Lyrics are looked up as `<LyricsFileName>.docx` in the lyrics folder.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SV_ADDR` | `:8080` | port |
+| `SV_ADDR` | `:8080` | address and port. Without `SV_AUTH_PASSWORD` only the port counts: the app is then only available on the computer itself |
 | `SV_LYRICS_DIR` | `/data/lyrics` | lyrics DOCX files for the import (may be read-only) |
 | `SV_SETTINGS` | – | JSON with colors of singers and guitar tunings, see `settings.example.json` |
 | `SV_MEDIA_DIR` | `/data/media` | MP3 folder of the first band (read-only) |
@@ -431,9 +431,10 @@ Lyrics are looked up as `<LyricsFileName>.docx` in the lyrics folder.
 | `SV_DB` | `setlist.sqlite` in the data folder | former place of the database of the first band, moved from there into the band folder. If set, its folder is the data folder |
 | `SV_DATA_DIR` | `setlists` in the data folder | former place of the uploaded setlists of the first band, moved as well |
 | `SV_MEDIA_DIR_<ID>` | `<band folder>/media` | MP3 folder of another band, e.g. `SV_MEDIA_DIR_SECOND_BAND` |
-| `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything |
+| `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything, but only on the computer itself (`http://localhost:8080`), not from the network |
 | `SV_VIEWER_USER` / `SV_VIEWER_PASSWORD` | `buehne` / empty | optional view-only account for the first band, e.g. for stage devices; also created on the first start |
 | `SV_USERS_DB` | `users.sqlite` in the data folder | database with users, rights and logins |
+| `SV_UID` / `SV_GID` | `0` / `0` | only for `docker-compose.yml`: user and group the container runs as, see [Synology, step 10](synology.md#10-optional-running-without-root) |
 | `SV_REQUIRE_AUTH` | – | `1` = do not start without `SV_AUTH_PASSWORD` (set in `docker-compose.yml`) |
 
 The defaults are those of the Docker image; without Docker the paths start with `data/` in the current folder.

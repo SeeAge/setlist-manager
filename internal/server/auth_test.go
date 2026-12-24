@@ -254,3 +254,21 @@ func TestChangeOwnPassword(t *testing.T) {
 		t.Errorf("old password: %d", rec.Code)
 	}
 }
+
+func TestLoginThrottleIPv6(t *testing.T) {
+	key := func(ip string) string {
+		req := httptest.NewRequest("POST", "/api/login", nil)
+		req.RemoteAddr = "127.0.0.1:1234" // the reverse proxy
+		req.Header.Set("X-Forwarded-For", ip)
+		return guardKey(req)
+	}
+	if a, b := key("2001:db8:0:1::1"), key("2001:db8:0:1:ffff::2"); a != b {
+		t.Errorf("addresses of one connection are counted apart: %s, %s", a, b)
+	}
+	if a, b := key("2001:db8:0:1::1"), key("2001:db8:0:2::1"); a == b {
+		t.Errorf("different connections are counted together: %s", a)
+	}
+	if a, b := key("203.0.113.9"), key("203.0.113.10"); a != "203.0.113.9" || a == b {
+		t.Errorf("IPv4: %s, %s", a, b)
+	}
+}

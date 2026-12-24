@@ -3,6 +3,8 @@ package docx
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
+	"strings"
 	"testing"
 )
 
@@ -80,6 +82,22 @@ func TestVoiceOf(t *testing.T) {
 		v, c := voiceOf(color)
 		if got := v + c; got != want {
 			t.Errorf("voiceOf(%s) = %q, want %q", color, got, want)
+		}
+	}
+}
+
+func TestConvertRejectsExtremeXML(t *testing.T) {
+	const start, end = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>`, `</w:body></w:document>`
+	for name, content := range map[string]string{
+		"nested": strings.Repeat("<a>", 100_000) + strings.Repeat("</a>", 100_000),
+		"many":   strings.Repeat("<a/>", maxElements),
+	} {
+		b := makeDocx(t, map[string]string{"word/document.xml": start + content + end})
+		if _, err := ConvertSheet(b); !errors.Is(err, errTooComplex) {
+			t.Errorf("%s: sheet: %v", name, err)
+		}
+		if _, err := ConvertBytes(b); !errors.Is(err, errTooComplex) {
+			t.Errorf("%s: lyrics: %v", name, err)
 		}
 	}
 }

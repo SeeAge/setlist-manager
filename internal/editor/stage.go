@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 
@@ -56,6 +57,10 @@ func CastLabel(c *Cast, names map[int64]string) string {
 		parts = append(parts, names[p])
 	}
 	return strings.Join(parts, "&")
+}
+
+func mediaURL(id int64, version string) string {
+	return fmt.Sprintf("/api/media/%d?v=%s", id, url.QueryEscape(version))
 }
 
 // StageSetlist converts an edited setlist into the format of the stage view (the former CSV):
@@ -143,7 +148,13 @@ func StageSetlist(sl *Setlist, rep *Repertoire) []setlist.Entry {
 				x.Nr = nr
 			}
 			if a.AudioID > 0 {
-				x.Audio = &setlist.Audio{URL: fmt.Sprintf("/api/media/%d?v=%s", a.AudioID, url.QueryEscape(a.AudioVer)), Size: a.AudioSize}
+				x.Audio = &setlist.Audio{URL: mediaURL(a.AudioID, a.AudioVer), Size: a.AudioSize}
+			}
+			for _, r := range a.Recordings {
+				if r.Linked {
+					x.Recordings = append(x.Recordings, setlist.Audio{URL: mediaURL(r.MediaID, r.Version), Size: r.Size,
+						Kind: r.Kind, Label: r.Label, Name: strings.TrimSuffix(path.Base(r.Path), path.Ext(r.Path))})
+				}
 			}
 			if c != nil {
 				// "Tune" of the stage view = pitch (e.g. "-1HT"), "Guitar" = guitar tuning (E, Es, DDs),

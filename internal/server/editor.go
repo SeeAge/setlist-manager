@@ -37,6 +37,7 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 	}
 	store := cfg.Editor
 	registerSongs(mux, store, cfg.Media)
+	registerRecordings(mux, store, cfg.Media)
 
 	mux.HandleFunc("GET /api/repertoire", func(w http.ResponseWriter, r *http.Request) {
 		rep, err := editor.LoadRepertoire(r.Context(), store.DB())
@@ -311,6 +312,9 @@ func stageSetlist(ctx context.Context, store *editor.Store, id int64, base strin
 	for i := range entries {
 		if a := entries[i].Audio; a != nil {
 			a.URL = base + a.URL
+		}
+		for j := range entries[i].Recordings {
+			entries[i].Recordings[j].URL = base + entries[i].Recordings[j].URL
 		}
 	}
 	return setlist.Setlist{

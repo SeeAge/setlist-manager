@@ -7,13 +7,13 @@ import { sectionText, breakText, singerText } from './data-texts.js';
 import * as data from './data.js';
 import { h } from './dom.js';
 import { bandKey } from './bands.js';
-import { buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, DEFAULT_VOLUME } from './player-core.js';
+import { recordingId, recordingName, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, DEFAULT_VOLUME } from './player-core.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
 import { isFiller, isEditorSetlist } from './core.js';
 import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
 
 const POSITION_KEY = () => bandKey('sv-player-position');
-const VOLUME_KEY = 'sv-player-volume';
+export const VOLUME_KEY = 'sv-player-volume';
 
 // Icons as SVG (centered exactly in the round buttons, unlike text glyphs that vary per font).
 const ICONS = {
@@ -24,14 +24,14 @@ const ICONS = {
     volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     muted: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
-function icon(name) {
+export function icon(name) {
     const span = document.createElement('span');
     span.className = 'icon';
     span.setAttribute('aria-hidden', 'true');
     span.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor">${ICONS[name]}</svg>`; // constant markup
     return span;
 }
-const setIcon = (btn, name) => btn.replaceChildren(icon(name));
+export const setIcon = (btn, name) => btn.replaceChildren(icon(name));
 
 // ---------------------------------------------------------------- List
 
@@ -62,7 +62,7 @@ export function renderPracticeList(app) {
         const missing = r.missing || [];
         const details = missing.length ? h('details', {},
             h('summary', {}, tn(missing.length, '{n} song without a matching MP3', '{n} songs without a matching MP3')),
-            h('p', { class: 'hint' }, t('In the repertoire, enter the file name from the Nextcloud in the song\'s “MP3” field (suggestions while typing).')),
+            h('p', { class: 'hint' }, t('Assign the files to the songs under “Audio”.')),
             h('ul', {}, missing.map(n => h('li', {}, n)))) : null;
         const scan = m.canScan && h('button', {
             class: 'button small', onclick: async () => {
@@ -185,6 +185,8 @@ export function renderPlayer(app, id) {
         }
         applyVoiceColors(settings);
         build();
+        // Recordings added since the setlist was saved here. Not while listening: they show up the next time.
+        if (await data.refreshRecordings(setlist) && alive && audio.paused) { savePosition(); rebuild(); }
     })();
 
     // --- UI parts, filled in build()
@@ -217,19 +219,27 @@ export function renderPlayer(app, id) {
         showVolume();
     });
     showVolume();
+    const recordings = h('div', { class: 'np-recordings', role: 'group', 'aria-label': t('Recording'), hidden: true });
     const repeatBtn = h('button', { class: 'button small', 'aria-pressed': 'false', title: t('Play the current song again and again') }, t('↻ Repeat song'));
     const textBtn = h('button', { class: 'button small', 'aria-pressed': 'false' }, t('¶ Lyrics'));
     const lyricsBox = h('div', { class: 'player-lyrics lyrics-body', hidden: true });
     const offlineInfo = h('span', { class: 'hint' });
     const offlineBtn = h('button', { class: 'button small' }, t('Save offline'));
     const removeBtn = h('button', { class: 'button small', hidden: true }, t('Remove from device'));
+    const allBox = h('input', { type: 'checkbox', checked: data.offlineAll(), onchange: () => { data.setOfflineAll(allBox.checked); refreshOffline(); } });
+    const allLabel = h('label', { class: 'check', hidden: true }, allBox, t('all recordings'));
     const progress = h('progress', { max: 1, value: 0, hidden: true });
     const message = h('div', { class: 'message', hidden: true });
     let rows = new Map(); // track index -> row element
 
+    function rebuild() {
+        rows = new Map();
+        build();
+    }
+
     function build() {
         setTitle(setlist.name, TOOLS.ueben.name);
-        tracks = buildTracks(setlist.entries);
+        tracks = buildTracks(setlist.entries, data.recordingChoices());
         const byRow = new Map(tracks.map((t, i) => [t.row, i]));
         const list = h('ol', { class: 'player-list' });
         let n = 0;
@@ -262,15 +272,15 @@ export function renderPlayer(app, id) {
                 h('h1', {}, setlist.name), viewButtons()),
             message,
             noAudio && h('p', { class: 'message error' }, t('This setlist has no songs with an MP3. '),
-                t('If it is saved offline, “Update offline copy” helps; otherwise check the MP3 names in the repertoire.')),
+                t('If it is saved offline, “Update offline copy” helps; otherwise assign the MP3s under “Audio”.')),
             h('section', { class: 'now-playing' },
-                title, sub,
+                title, sub, recordings,
                 h('div', { class: 'np-seekrow' }, timeNow, seek, timeAll),
                 h('div', { class: 'np-controls' }, prevBtn, playBtn, nextBtn),
                 h('div', { class: 'np-volumerow' }, muteBtn, volume),
                 h('div', { class: 'np-options' }, repeatBtn, textBtn)),
             lyricsBox,
-            h('section', { class: 'player-offline' }, offlineInfo, progress, offlineBtn, removeBtn),
+            h('section', { class: 'player-offline' }, offlineInfo, progress, allLabel, offlineBtn, removeBtn),
             list));
 
         // Last position in this setlist: selected again, but not played automatically.
@@ -325,7 +335,31 @@ export function renderPlayer(app, id) {
         rows.forEach((li, i) => li.classList.toggle('current', i === current));
         rows.get(current)?.scrollIntoView({ block: 'nearest' });
         playBtn.disabled = prevBtn.disabled = nextBtn.disabled = !track;
+        showRecordings();
         updateMediaSession();
+    }
+
+    /** Buttons to choose between the recordings of the current song; the choice holds for the song on this device. */
+    function showRecordings() {
+        const track = tracks[current];
+        const list = track?.recordings || [];
+        recordings.hidden = list.length < 2;
+        recordings.replaceChildren(...(list.length < 2 ? [] : list).map(r => {
+            const on = recordingId(r) === recordingId(track.audio);
+            return h('button', {
+                type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), title: r.name,
+                onclick: () => { if (!on) switchTo(r); },
+            }, recordingName(r, list));
+        }));
+    }
+    function switchTo(rec) {
+        const playing = !audio.paused;
+        data.chooseRecording(tracks[current].title, recordingId(rec));
+        // The song may be in the setlist more than once.
+        tracks = buildTracks(setlist.entries, data.recordingChoices());
+        showMessage('', false);
+        load(current, playing, audio.currentTime); // usually the same song in another key: go on at the same place
+        refreshOffline();
     }
 
     function showMessage(text, isError) {
@@ -447,6 +481,7 @@ export function renderPlayer(app, id) {
         const s = await data.audioOfflineState(setlist);
         const local = (await data.listSetlists()).offline.some(x => x.id === id);
         if (!alive || offlineBusy) return;
+        allLabel.hidden = !setlist.entries.some(e => e.recordings?.length > 1);
         if (!s.total) { offlineInfo.textContent = ''; offlineBtn.hidden = true; removeBtn.hidden = !local; return; }
         offlineInfo.textContent = s.saved === s.total
             ? t('All {n} MP3s on this device ({size}).', { n: s.total, size: formatBytes(s.bytes) })
@@ -470,10 +505,9 @@ export function renderPlayer(app, id) {
             });
             showMessage(r.failed.length ? t('Not downloaded: {names}', { names: r.failed.join(', ') }) : t('“{name}” saved on this device with {n} MP3s.', { name: setlist.name, n: r.saved }), r.failed.length > 0);
             // The saved copy is the newest one: use it from now on (same order, maybe new MP3s).
-            if (alive && r.setlist.entries.length && JSON.stringify(buildTracks(r.setlist.entries)) !== JSON.stringify(tracks) && audio.paused) {
+            if (alive && r.setlist.entries.length && JSON.stringify(buildTracks(r.setlist.entries, data.recordingChoices())) !== JSON.stringify(tracks) && audio.paused) {
                 setlist = r.setlist;
-                rows = new Map();
-                build();
+                rebuild();
             }
         } catch (e) {
             showMessage(t('Saving offline failed: {error}', { error: e instanceof data.OfflineError ? t('no connection to the server') : e.message }), true);

@@ -23,6 +23,8 @@ export const TOOLS = {
         text: t('Listen to the MP3s of a setlist in order, on the phone also with the screen locked and offline.') },
     repertoire: { name: t('Repertoire'), href: '#/songs', icon: '♫',
         text: t('All songs with versions, singers, keys and files.') },
+    audio: { name: t('Audio'), href: '#/audio', icon: '≋',
+        text: t('Recordings of every song: original, transposed, rehearsal, karaoke and second voice, with a player.') },
     lyrics: { name: t('Lyrics'), href: '#/texte', icon: '¶',
         text: t('Edit lyrics and format them in color, DOCX import.') },
     noten: { name: t('Sheet music'), href: '#/noten', icon: '♩',
@@ -56,6 +58,7 @@ export function toolForHash(hash) {
     if (/^#\/keyboard\b/.test(hash)) return 'keyboard';
     if (/^#\/ueben\b/.test(hash)) return 'ueben';
     if (/^#\/songs\b/.test(hash)) return 'repertoire';
+    if (/^#\/audio\b/.test(hash)) return 'audio';
     if (/^#\/personen\b/.test(hash)) return 'personen';
     if (/^#\/texte\b/.test(hash)) return 'lyrics';
     if (/^#\/noten\b/.test(hash)) return 'noten';

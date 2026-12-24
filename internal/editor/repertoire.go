@@ -116,6 +116,7 @@ type Arrangement struct {
 	AudioID     int64             `json:"audioId,omitempty"`      // linked file (/api/media/<id>), 0 = none
 	AudioSize   int64             `json:"audioSize,omitempty"`    // bytes, for "Offline speichern"
 	AudioVer    string            `json:"audioVersion,omitempty"` // changes when the file changes
+	Recordings  []Recording       `json:"recordings,omitempty"`   // all recordings, the default one (Audio) among them
 	Active      bool              `json:"active"`
 	AcousticOK  bool              `json:"acousticOk"` // can be played on the acoustic set
 	Casts       []Cast            `json:"casts"`
@@ -166,6 +167,11 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		return nil, err
 	}
 
+	recordings, err := loadRecordings(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+
 	index := map[int64]int{}
 	rows, err = db.QueryContext(ctx, `
 		SELECT a.id, a.song_id, a.stage_title, COALESCE(s.artist, ''), s.title, s.kind,
@@ -197,6 +203,7 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		a.Lyrics = strings.TrimSuffix(a.Lyrics, ".docx")
 		a.Casts = []Cast{}
 		a.Sheets = append([]SheetRef{}, sheets[a.ID]...)
+		a.Recordings = recordings[a.ID]
 		a.Readiness = map[string]string{}
 		index[a.ID] = len(rep.Arrangements)
 		rep.Arrangements = append(rep.Arrangements, a)

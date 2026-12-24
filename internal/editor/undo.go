@@ -62,6 +62,7 @@ var undoTables = []undoTable{
 		`cast_id IN (SELECT id FROM arrangement_cast WHERE arrangement_id ` + inArrangements + `)`},
 	{"arrangement_readiness", []string{"arrangement_id", "person_id", "readiness", "note"}, 2, `arrangement_id ` + inArrangements},
 	{"arrangement_sheet", []string{"arrangement_id", "sheet_id"}, 2, `arrangement_id ` + inArrangements},
+	{"recording", []string{"arrangement_id", "media_file_id", "kind", "label"}, 2, `arrangement_id ` + inArrangements},
 	{"transition", []string{"from_arrangement_id", "to_arrangement_id", "note"}, 2,
 		`from_arrangement_id ` + inArrangements + ` OR to_arrangement_id ` + inArrangements},
 	{"medley_part", []string{"medley_song_id", "position", "part_song_id", "artist", "title"}, 2, `medley_song_id ` + inSongs},
@@ -76,7 +77,7 @@ const (
 	tArrangement
 	tCast
 	tFirstChild // tables from here to tPins are plain child rows
-	tPins       = 10
+	tPins       = 11
 )
 
 type rowKey struct {
@@ -503,6 +504,10 @@ func insertRow(ctx context.Context, tx *sql.Tx, t undoTable, row []any) error {
 		query += `VALUES (` + strings.Replace(marks, strings.Repeat("?,", 13), strings.Repeat("?,", 12)+`(SELECT id FROM lyrics WHERE id = ?),`, 1) + `)`
 	case "arrangement_sheet":
 		query += `SELECT ` + marks + ` WHERE EXISTS (SELECT 1 FROM sheet WHERE id = ?)`
+		row = append(row, row[1])
+	case "recording":
+		// The MP3 scan may have merged the entry of the file into another one since.
+		query += `SELECT ` + marks + ` WHERE EXISTS (SELECT 1 FROM media_file WHERE id = ?)`
 		row = append(row, row[1])
 	case "transition":
 		query += `SELECT ` + marks + ` WHERE (SELECT count(*) FROM arrangement WHERE id IN (?, ?)) = 2`

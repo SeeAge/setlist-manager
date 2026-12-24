@@ -52,6 +52,7 @@ Print versions for band, stage, mixer, lights and drums, plus a list of titles f
 ### And also
 
 - **Practice:** listen to the MP3s of a setlist in the right order, also offline and with the phone locked
+- **Audio:** several recordings per song, such as original, transposed, rehearsal, karaoke and second voice
 - **Several bands:** each with its own database
 - **Users and rights:** administrators, editors and view-only users
 - **English and German**, switchable per device; more languages are easy to add (`ui/js/i18n.js`)

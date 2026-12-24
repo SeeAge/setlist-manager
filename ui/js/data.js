@@ -5,6 +5,7 @@ import { serverError, t } from './i18n.js';
 import { bandKey, bandUrl } from './bands.js';
 import { isSetlistKey } from './bands-core.js';
 import { isEditorSetlist, songGaps } from './core.js';
+import { chosenAudio } from './player-core.js';
 import { serverFetch } from './session.js';
 
 const DATA_CACHE = 'setlist-data-v1';
@@ -250,8 +251,50 @@ export async function removeOffline(id) {
 
 const AUDIO_CACHE = 'setlist-audio-v1';
 
-/** Distinct audio files of a setlist in setlist order. */
-export const audioFiles = setlist => [...new Map(setlist.entries.filter(e => e.audio?.url).map(e => [e.audio.url, e.audio])).values()];
+const CHOICES_KEY = () => bandKey('sv-recordings');
+/** Recording chosen per song on this device: song name -> recordingId; songs without a choice play the default one. */
+export function recordingChoices() {
+    try { return JSON.parse(localStorage.getItem(CHOICES_KEY())) || {}; } catch { return {}; }
+}
+export function chooseRecording(songName, id) {
+    localStorage.setItem(CHOICES_KEY(), JSON.stringify({ ...recordingChoices(), [songName]: id }));
+}
+
+const ALL_KEY = 'sv-offline-all-recordings';
+/** "Save offline" takes all recordings of the songs instead of only the ones to play. Per device. */
+export const offlineAll = () => localStorage.getItem(ALL_KEY) === '1';
+export const setOfflineAll = on => localStorage.setItem(ALL_KEY, on ? '1' : '');
+
+const distinct = files => [...new Map(files.filter(f => f?.url).map(f => [f.url, f])).values()];
+const allAudio = setlist => distinct(setlist.entries.flatMap(e => [e.audio, ...(e.recordings || [])]));
+/** Distinct audio files of a setlist to save on this device, in setlist order. */
+export function audioFiles(setlist) {
+    if (offlineAll()) return allAudio(setlist);
+    const choices = recordingChoices();
+    return distinct(setlist.entries.map(e => chosenAudio(e, choices)));
+}
+
+/**
+ * Takes over recordings added on the server since the setlist was saved on this device. The default one of the copy
+ * stays, because its file is on the device. Returns true when something is new.
+ */
+export async function refreshRecordings(setlist) {
+    if (!(await localGet('setlist:' + setlist.id))) return false;
+    try {
+        const fresh = await api(`/api/setlists/${encodeURIComponent(setlist.id)}`);
+        if (!fresh) return false;
+        const before = JSON.stringify(setlist.entries);
+        matchRows(setlist, fresh.entries).forEach((f, i) => {
+            if (!f) return;
+            const e = setlist.entries[i];
+            e.recordings = f.recordings;
+            e.audio ||= f.audio;
+        });
+        if (JSON.stringify(setlist.entries) === before) return false;
+        await localSet('setlist:' + setlist.id, setlist);
+        return true;
+    } catch { return false; }
+}
 
 /** Which of the setlist's MP3s are on this device: { total, saved, bytes, savedBytes }. */
 export async function audioOfflineState(setlist) {
@@ -283,7 +326,7 @@ export async function saveAudioOffline(id, onProgress = () => { }) {
                 await cache.put(f.url, res);
             } catch (e) {
                 if (e?.name === 'QuotaExceededError') throw new Error(t('No storage space left on this device.'));
-                failed.push(setlist.entries.find(e => e.audio?.url === f.url)?.songName || f.url);
+                failed.push(setlist.entries.find(e => e.audio?.url === f.url || e.recordings?.some(r => r.url === f.url))?.songName || f.url);
             }
         }
         onProgress(++done, files.length);
@@ -292,12 +335,15 @@ export async function saveAudioOffline(id, onProgress = () => { }) {
     return { setlist, saved: files.length - failed.length, failed };
 }
 
-/** Deletes MP3s that no setlist saved on this device needs, of any band (also old versions of changed files). */
+/**
+ * Deletes MP3s that no setlist saved on this device needs, of any band (also old versions of changed files).
+ * Every recording of its songs counts as needed, so changing the choice loses nothing.
+ */
 export async function pruneAudio() {
     const keep = new Set();
     for (const key of (await storedKeys()).filter(isSetlistKey)) {
         const s = await storedGet(key);
-        for (const f of s ? audioFiles(s) : []) keep.add(new URL(f.url, location.origin).href);
+        for (const f of s ? allAudio(s) : []) keep.add(new URL(f.url, location.origin).href);
     }
     const cache = await caches.open(AUDIO_CACHE);
     for (const req of await cache.keys()) {

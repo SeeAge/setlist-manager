@@ -8,7 +8,7 @@ import { serverFetch } from './session.js';
 import { singerColor, guitarColor } from './core.js';
 import { getSettings } from './data.js';
 import { isMultiVoice, normalize as normalizeText } from './editor-core.js';
-import { TOOLS, homeLink, setTitle, setlistLink, viewButtons } from './nav.js';
+import { TOOLS, homeLink, setTitle, setlistLink, toolButton, viewButtons } from './nav.js';
 import {
     KINDS, CAST_MODES, READINESS, ROLES, parseLength, formatLength, stageTitle, castText, countHint, filterSongs, sortSongs,
     emptySong, newCast, asNewVariant, toggleSinger, toPayload, clickSelection, readinessCounts, valueCounts, bulkChange,
@@ -1250,12 +1250,12 @@ export function renderSongbase(app, sel) {
                                     s.key ? t('Edit “{title}” ({key})', { title: s.title, key: s.key }) : t('Edit “{title}”', { title: s.title }))))
                                 : h('span', { class: 'hint' }, tx('none assigned yet – create or import it under {link}', { link: h('a', { href: '#/noten', class: 't-noten' }, TOOLS.noten.name) }))),
                         text(t('Lyrics DOCX (old file name without .docx, for the import)'), 'lyrics', { wide: true, placeholder: t('Title, artist') }),
-                        h('label', { class: 'sb-f wide' },
-                            h('span', {}, t('MP3 (name or path in the Nextcloud) '),
-                                cur.audio && h('span', { class: 'tag' + (song.audioLinked ? ' ok' : ' warn') }, song.audioLinked ? t('found') : t('not linked yet'))),
-                            (() => { const i = h('input', { type: 'text', value: cur.audio, list: 'sb-mp3-files', placeholder: t('Type to choose from the MP3 folder') }); i.addEventListener('input', () => { cur.audio = i.value; changed(); }); return i; })(),
-                            song.audioId > 0 && cur.audio === song.audio && h('audio', { class: 'sb-audio', controls: true, preload: 'none', src: bandUrl(`/api/media/${song.audioId}`) }),
-                            mp3List())),
+                        h('div', { class: 'sb-f wide' }, t('Original (MP3)'),
+                            song.original
+                                ? h('span', {}, song.original.path, ' ', h('span', { class: 'tag' + (song.original.linked ? ' ok' : ' warn') }, song.original.linked ? t('found') : t('not linked yet')))
+                                : h('span', { class: 'hint' }, t('no original assigned yet')),
+                            song.original?.linked && h('audio', { class: 'sb-audio', controls: true, preload: 'none', src: bandUrl(`/api/media/${song.original.mediaId}`) }),
+                            h('span', {}, toolButton('audio', TOOLS.audio.href, t('All recordings under “Audio”'))))),
                     )),
             genreList, titles);
 
@@ -1500,17 +1500,4 @@ export function renderSongbase(app, sel) {
             window.removeEventListener('beforeunload', onBeforeUnload);
         },
     };
-}
-
-// File names in the MP3 folder (Nextcloud) for the MP3 field, loaded once per page load.
-let mp3Files = null;
-function mp3List() {
-    const list = h('datalist', { id: 'sb-mp3-files' });
-    const fill = files => list.replaceChildren(...files.map(f => h('option', { value: f })));
-    if (mp3Files) fill(mp3Files);
-    else serverFetch(bandUrl('/api/media/files'), { cache: 'no-store' })
-        .then(r => r.ok ? r.json() : [])
-        .then(files => { mp3Files = files; fill(files); })
-        .catch(() => { });
-    return list;
 }

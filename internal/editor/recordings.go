@@ -1,0 +1,263 @@
+package editor
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/SeeAge/setlist-manager/internal/recording"
+)
+
+// Recording is one audio file of an arrangement: the original, a transposed one, a rehearsal, karaoke ...
+type Recording struct {
+	MediaID int64  `json:"mediaId"` // file (/api/media/<id>)
+	Kind    string `json:"kind"`    // see package recording
+	Label   string `json:"label,omitempty"`
+	Path    string `json:"path"`              // below the MP3 folder
+	Default bool   `json:"default,omitempty"` // played in Practice unless the user chose another one
+	Linked  bool   `json:"linked"`            // the file is there
+	Size    int64  `json:"size,omitempty"`
+	Version string `json:"version,omitempty"` // changes when the file changes
+}
+
+const maxRecordingLabel = 60
+
+// loadRecordings returns the recordings by arrangement.
+func loadRecordings(ctx context.Context, q queryer) (map[int64][]Recording, error) {
+	out := map[int64][]Recording{}
+	err := eachRow(ctx, q, `
+		SELECT r.arrangement_id, r.media_file_id, r.kind, COALESCE(r.label, ''), COALESCE(m.source_path, m.legacy_ref, ''),
+		       COALESCE(a.audio_file_id = r.media_file_id, 0), m.status = 'linked', COALESCE(m.size_bytes, 0), COALESCE(m.etag, '')
+		FROM recording r JOIN arrangement a ON a.id = r.arrangement_id JOIN media_file m ON m.id = r.media_file_id
+		ORDER BY r.arrangement_id, CASE r.kind WHEN 'original' THEN 0 WHEN 'transposed' THEN 1 WHEN 'live' THEN 2 WHEN 'karaoke' THEN 3 ELSE 4 END,
+		         COALESCE(m.source_path, m.legacy_ref) COLLATE NOCASE, r.media_file_id`, nil, func(rows *sql.Rows) error {
+		var id int64
+		var r Recording
+		if err := rows.Scan(&id, &r.MediaID, &r.Kind, &r.Label, &r.Path, &r.Default, &r.Linked, &r.Size, &r.Version); err != nil {
+			return err
+		}
+		out[id] = append(out[id], r)
+		return nil
+	})
+	return out, err
+}
+
+// RecordingSong is a row of the audio page.
+type RecordingSong struct {
+	ID         int64       `json:"id"`
+	Title      string      `json:"title"`
+	Artist     string      `json:"artist"`
+	Active     bool        `json:"active"`
+	Recordings []Recording `json:"recordings"`
+}
+
+// ListRecordings returns all songs and medleys with their recordings.
+func (s *Store) ListRecordings(ctx context.Context) ([]RecordingSong, error) {
+	recs, err := loadRecordings(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	list := []RecordingSong{}
+	err = eachRow(ctx, s.db, `SELECT a.id, a.stage_title, COALESCE(s.artist, ''), a.is_active FROM arrangement a JOIN song s ON s.id = a.song_id
+		WHERE s.kind IN ('song', 'medley') ORDER BY a.stage_title COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
+		var x RecordingSong
+		if err := rows.Scan(&x.ID, &x.Title, &x.Artist, &x.Active); err != nil {
+			return err
+		}
+		x.Recordings = append([]Recording{}, recs[x.ID]...)
+		list = append(list, x)
+		return nil
+	})
+	return list, err
+}
+
+// UnassignedFile is a file of the MP3 folder that no song uses, with the songs it seems to belong to.
+type UnassignedFile struct {
+	Path  string  `json:"path"`
+	Kind  string  `json:"kind"`
+	Label string  `json:"label,omitempty"`
+	Songs []int64 `json:"songs"`
+}
+
+// UnassignedFiles returns those of files (paths below the MP3 folder) that no song uses.
+func (s *Store) UnassignedFiles(ctx context.Context, files []string) ([]UnassignedFile, error) {
+	songs, err := s.ListRecordings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	var known []recording.Song
+	for _, x := range songs {
+		k := recording.Song{ID: x.ID, Title: x.Title, Artist: x.Artist}
+		for _, r := range x.Recordings {
+			k.Files = append(k.Files, r.Path)
+			if r.Linked {
+				used[r.Path] = true
+			}
+		}
+		if x.Active {
+			known = append(known, k)
+		}
+	}
+	m := recording.NewMatcher(known)
+	out := []UnassignedFile{}
+	for _, f := range files {
+		if used[f] {
+			continue
+		}
+		u := UnassignedFile{Path: f, Songs: append([]int64{}, m.Match(f)...)}
+		u.Kind, u.Label = recording.Guess(f)
+		out = append(out, u)
+	}
+	return out, nil
+}
+
+// NewRecording assigns a file to an arrangement.
+type NewRecording struct {
+	ArrangementID int64  `json:"arrangementId"`
+	Path          string `json:"path"`
+	Kind          string `json:"kind"`
+	Label         string `json:"label"`
+}
+
+func checkRecording(kind string, label *string) error {
+	*label = strings.TrimSpace(*label)
+	if !recording.Valid(kind) {
+		return invalid("unknown type “{kind}”", "kind", kind)
+	}
+	if utf8.RuneCountInString(*label) > maxRecordingLabel {
+		return invalid("the name may have at most {max} characters", "max", maxRecordingLabel)
+	}
+	return nil
+}
+
+// AddRecordings assigns files to songs, all or none. A song without recordings gets its first one as the default,
+// the original before the others.
+func (s *Store) AddRecordings(ctx context.Context, list []NewRecording, user string) error {
+	var scope undoScope
+	for i := range list {
+		if err := checkRecording(list[i].Kind, &list[i].Label); err != nil {
+			return err
+		}
+		scope.arrangements = append(scope.arrangements, list[i].ArrangementID)
+	}
+	list = slices.Clone(list)
+	slices.SortStableFunc(list, func(a, b NewRecording) int {
+		return slices.Index(recording.Kinds, a.Kind) - slices.Index(recording.Kinds, b.Kind)
+	})
+	return s.changeRecordings(ctx, scope, user, func(tx *sql.Tx) error {
+		for _, r := range list {
+			media, err := mediaFor(ctx, tx, "audio", r.Path, sql.NullInt64{})
+			if err != nil {
+				return err
+			}
+			if media == nil {
+				return invalid("no file chosen")
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO recording(arrangement_id, media_file_id, kind, label) VALUES (?,?,?,?)
+				ON CONFLICT DO UPDATE SET kind = excluded.kind, label = excluded.label`, r.ArrangementID, media, r.Kind, nullIfEmpty(r.Label)); err != nil {
+				return foreignKey(err, "the song no longer exists")
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ?, updated_at = ? WHERE id = ? AND audio_file_id IS NULL`,
+				media, now(), r.ArrangementID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// UpdateRecording changes kind and label and, with r.Default, makes the recording the one Practice plays.
+func (s *Store) UpdateRecording(ctx context.Context, arrangementID int64, r Recording, user string) error {
+	if err := checkRecording(r.Kind, &r.Label); err != nil {
+		return err
+	}
+	return s.changeRecordings(ctx, undoScope{arrangements: []int64{arrangementID}}, user, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE recording SET kind = ?, label = ? WHERE arrangement_id = ? AND media_file_id = ?`,
+			r.Kind, nullIfEmpty(r.Label), arrangementID, r.MediaID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrSongNotFound
+		}
+		if !r.Default {
+			return nil
+		}
+		// A new revision only if something changed, so that open forms of the repertoire notice it.
+		_, err = tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ?1, updated_at = ?2 WHERE id = ?3 AND audio_file_id IS NOT ?1`,
+			r.MediaID, now(), arrangementID)
+		return err
+	})
+}
+
+// RemoveRecording takes a file away from a song; the file itself stays. If it was the default, the next one takes over.
+func (s *Store) RemoveRecording(ctx context.Context, arrangementID, mediaID int64, user string) error {
+	return s.changeRecordings(ctx, undoScope{arrangements: []int64{arrangementID}}, user, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM recording WHERE arrangement_id = ? AND media_file_id = ?`, arrangementID, mediaID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrSongNotFound
+		}
+		recs, err := loadRecordings(ctx, tx)
+		if err != nil {
+			return err
+		}
+		var next any
+		if left := recs[arrangementID]; len(left) > 0 {
+			next = left[0].MediaID
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ?, updated_at = ? WHERE id = ? AND audio_file_id = ?`,
+			next, now(), arrangementID, mediaID)
+		return err
+	})
+}
+
+func (s *Store) changeRecordings(ctx context.Context, scope undoScope, user string, change func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rec, err := s.record(ctx, tx, user, scope)
+	if err != nil {
+		return err
+	}
+	if err := change(tx); err != nil {
+		return err
+	}
+	logged := map[int64]bool{}
+	for _, id := range scope.arrangements {
+		if logged[id] {
+			continue
+		}
+		logged[id] = true
+		if err := logEntity(ctx, tx, "arrangement", id, "update", user, map[string]any{"recordings": true}); err != nil {
+			return err
+		}
+	}
+	return rec.commit(ctx)
+}
+
+// addDefaultRecording makes sure the MP3 of an arrangement is among its recordings.
+func addDefaultRecording(ctx context.Context, tx *sql.Tx, arrangementID int64) error {
+	var media int64
+	var path string
+	err := tx.QueryRowContext(ctx, `SELECT m.id, COALESCE(m.source_path, m.legacy_ref, '') FROM arrangement a JOIN media_file m ON m.id = a.audio_file_id
+		WHERE a.id = ?`, arrangementID).Scan(&media, &path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	kind, label := recording.Guess(path)
+	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO recording(arrangement_id, media_file_id, kind, label) VALUES (?,?,?,?)`,
+		arrangementID, media, kind, nullIfEmpty(label))
+	return err
+}

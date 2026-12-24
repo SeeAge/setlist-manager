@@ -15,6 +15,7 @@ import {
     COLUMN_VALUES, filterColumns, activeColumnFilters, columnValues, menuToHidden,
     startNotes, singerChoices, cellValue, applyCell, lengthToTime, ROW_FIELDS, WORK_FIELDS,
 } from './songbase-core.js';
+import { displayPath } from './player-core.js';
 
 const TUNINGS = ['E', 'Es', 'D', 'DD', 'DDs', 'A'];
 
@@ -1252,7 +1253,7 @@ export function renderSongbase(app, sel) {
                         text(t('Lyrics DOCX (old file name without .docx, for the import)'), 'lyrics', { wide: true, placeholder: t('Title, artist') }),
                         h('div', { class: 'sb-f wide' }, t('Original (MP3)'),
                             song.original
-                                ? h('span', {}, song.original.path, ' ', h('span', { class: 'tag' + (song.original.linked ? ' ok' : ' warn') }, song.original.linked ? t('found') : t('not linked yet')))
+                                ? h('span', {}, displayPath(song.original.path), ' ', h('span', { class: 'tag' + (song.original.linked ? ' ok' : ' warn') }, song.original.linked ? t('found') : t('not linked yet')))
                                 : h('span', { class: 'hint' }, t('no original assigned yet')),
                             song.original?.linked && h('audio', { class: 'sb-audio', controls: true, preload: 'none', src: bandUrl(`/api/media/${song.original.mediaId}`) }),
                             h('span', {}, toolButton('audio', TOOLS.audio.href, t('All recordings under “Audio”'))))),

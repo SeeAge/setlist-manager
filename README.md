@@ -52,7 +52,7 @@ Print versions for band, stage, mixer, lights and drums, plus a list of titles f
 ### And also
 
 - **Practice:** listen to the MP3s of a setlist in the right order, also offline and with the phone locked
-- **Audio:** several recordings per song, such as original, transposed, rehearsal, karaoke and second voice
+- **Audio:** several recordings per song, such as original, transposed, rehearsal, karaoke and second voice; upload the MP3s in the app or use an existing folder
 - **Several bands:** each with its own database
 - **Users and rights:** administrators, editors and view-only users
 - **English and German**, switchable per device; more languages are easy to add (`ui/js/i18n.js`)
@@ -86,7 +86,7 @@ docker run -d --name setlist-manager -p 8080:8080 \
 
 - Browsers only allow saving offline over **HTTPS**. Outside your own computer, put a reverse proxy with a
   certificate in front of it.
-- MP3s for practicing: mount the folder with `-v /path/to/mp3s:/data/media:ro`.
+- MP3s for practicing: upload them in the app, or mount an existing folder with `-v /path/to/mp3s:/data/media:ro`.
 - All data is in the folder `data`. Back up this folder.
 - For Synology NAS there are [step-by-step instructions](docs/synology.md). Paths, port and
   passwords for `docker-compose.yml` go into a `.env` file (template: `.env.example`).

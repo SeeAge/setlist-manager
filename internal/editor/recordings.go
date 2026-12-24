@@ -16,7 +16,7 @@ type Recording struct {
 	MediaID int64  `json:"mediaId"` // file (/api/media/<id>)
 	Kind    string `json:"kind"`    // see package recording
 	Label   string `json:"label,omitempty"`
-	Path    string `json:"path"`              // below the MP3 folder
+	Path    string `json:"path"`              // below the MP3 folder, "app:/…" = uploaded (package media)
 	Default bool   `json:"default,omitempty"` // played in Practice unless the user chose another one
 	Linked  bool   `json:"linked"`            // the file is there
 	Size    int64  `json:"size,omitempty"`
@@ -197,25 +197,97 @@ func (s *Store) UpdateRecording(ctx context.Context, arrangementID int64, r Reco
 // RemoveRecording takes a file away from a song; the file itself stays. If it was the default, the next one takes over.
 func (s *Store) RemoveRecording(ctx context.Context, arrangementID, mediaID int64, user string) error {
 	return s.changeRecordings(ctx, undoScope{arrangements: []int64{arrangementID}}, user, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM recording WHERE arrangement_id = ? AND media_file_id = ?`, arrangementID, mediaID)
-		if err != nil {
+		return removeRecording(ctx, tx, arrangementID, mediaID)
+	})
+}
+
+func removeRecording(ctx context.Context, tx *sql.Tx, arrangementID, mediaID int64) error {
+	res, err := tx.ExecContext(ctx, `DELETE FROM recording WHERE arrangement_id = ? AND media_file_id = ?`, arrangementID, mediaID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrSongNotFound
+	}
+	recs, err := loadRecordings(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var next any
+	if left := recs[arrangementID]; len(left) > 0 {
+		next = left[0].MediaID
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ?, updated_at = ? WHERE id = ? AND audio_file_id = ?`,
+		next, now(), arrangementID, mediaID)
+	return err
+}
+
+// FileRenamed keeps the songs of an uploaded file after it got another name. Renaming is no step for undo.
+func (s *Store) FileRenamed(ctx context.Context, from, to, user string) error {
+	return s.fileChanged(ctx, from, user, func(tx *sql.Tx, id int64) error {
+		// An entry that still has the new name belongs to a file that is gone; the next scan merges it into this one.
+		if _, err := tx.ExecContext(ctx, `UPDATE media_file SET source_path = NULL, legacy_ref = ?1 WHERE id <> ?2 AND kind = 'audio' AND source_path = ?1`,
+			to, id); err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrSongNotFound
-		}
-		recs, err := loadRecordings(ctx, tx)
-		if err != nil {
-			return err
-		}
-		var next any
-		if left := recs[arrangementID]; len(left) > 0 {
-			next = left[0].MediaID
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ?, updated_at = ? WHERE id = ? AND audio_file_id = ?`,
-			next, now(), arrangementID, mediaID)
+		_, err := tx.ExecContext(ctx, `UPDATE media_file SET source_path = ?, legacy_ref = ? WHERE id = ?`, to, to, id)
 		return err
 	})
+}
+
+// FileDeleted takes an uploaded file that is gone away from all songs.
+// Its entry stays, so that steps from before can still be undone.
+func (s *Store) FileDeleted(ctx context.Context, path, user string) error {
+	return s.fileChanged(ctx, path, user, func(tx *sql.Tx, id int64) error {
+		var songs []int64
+		if err := eachRow(ctx, tx, `SELECT arrangement_id FROM recording WHERE media_file_id = ?`, []any{id}, func(rows *sql.Rows) error {
+			var a int64
+			err := rows.Scan(&a)
+			songs = append(songs, a)
+			return err
+		}); err != nil {
+			return err
+		}
+		for _, a := range songs {
+			if err := removeRecording(ctx, tx, a, id); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE media_file SET status = 'missing' WHERE id = ?`, id)
+		return err
+	})
+}
+
+// fileChanged runs change with the entry of the file; without an entry no song uses it and nothing is to do.
+func (s *Store) fileChanged(ctx context.Context, path, user string, change func(tx *sql.Tx, id int64) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var ids []int64
+	if err := eachRow(ctx, tx, `SELECT id FROM media_file WHERE kind = 'audio' AND source_path = ?1 OR kind = 'audio' AND source_path IS NULL AND legacy_ref = ?1`,
+		[]any{path}, func(rows *sql.Rows) error {
+			var id int64
+			err := rows.Scan(&id)
+			ids = append(ids, id)
+			return err
+		}); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		// Open forms of the repertoire hold the old name; the new revision makes them reload.
+		if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET updated_at = ? WHERE audio_file_id = ?`, now(), id); err != nil {
+			return err
+		}
+		if err := change(tx, id); err != nil {
+			return err
+		}
+		if err := logEntity(ctx, tx, "media_file", id, "update", user, map[string]any{"file": path}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) changeRecordings(ctx context.Context, scope undoScope, user string, change func(tx *sql.Tx) error) error {

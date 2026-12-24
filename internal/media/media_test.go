@@ -66,7 +66,7 @@ func status(t *testing.T, d *sql.DB, id int64) (st, src string) {
 
 func TestScanLinksByPathAndName(t *testing.T) {
 	d, root := setup(t)
-	lib := New(d, root)
+	lib := New(d, root, "")
 	rep, err := lib.Scan(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestScanLinksByPathAndName(t *testing.T) {
 
 func TestOpenStaysInRoot(t *testing.T) {
 	d, root := setup(t)
-	lib := New(d, root)
+	lib := New(d, root, "")
 	if _, err := lib.Scan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestDuplicateEntriesMerge(t *testing.T) {
 	// The song form created a second entry for the same file.
 	d.Exec(`INSERT INTO media_file(id, kind, legacy_ref) VALUES (104, 'audio', 'Angels - Robbie Williams.mp3')`)
 	d.Exec(`UPDATE arrangement SET audio_file_id = 104 WHERE id = 3`)
-	if _, err := New(d, root).Scan(context.Background()); err != nil {
+	if _, err := New(d, root, "").Scan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	var id int64
@@ -145,7 +145,7 @@ func TestDuplicateEntriesMerge(t *testing.T) {
 
 func TestMissingRoot(t *testing.T) {
 	d, _ := setup(t)
-	rep, err := New(d, filepath.Join(t.TempDir(), "nope")).Scan(context.Background())
+	rep, err := New(d, filepath.Join(t.TempDir(), "nope"), "").Scan(context.Background())
 	if err == nil || rep.RootOK {
 		t.Fatal("missing root must fail")
 	}

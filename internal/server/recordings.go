@@ -10,7 +10,7 @@ import (
 )
 
 // registerRecordings adds the audio page: view for everyone signed in, changes for repertoire (and admin).
-// It only links files; the files themselves are not touched.
+// It only links files; for the files themselves see registerUploads.
 func registerRecordings(mux *http.ServeMux, store *editor.Store, lib *media.Library) {
 	mux.HandleFunc("GET /api/recordings", func(w http.ResponseWriter, r *http.Request) {
 		list, err := store.ListRecordings(r.Context())
@@ -21,7 +21,7 @@ func registerRecordings(mux *http.ServeMux, store *editor.Store, lib *media.Libr
 		writeJSON(w, http.StatusOK, list)
 	})
 
-	// The files of the MP3 folder that no song uses.
+	// The files that no song uses.
 	mux.HandleFunc("GET /api/recordings/unassigned", func(w http.ResponseWriter, r *http.Request) {
 		var files []string
 		if lib != nil {
@@ -57,7 +57,7 @@ func registerRecordings(mux *http.ServeMux, store *editor.Store, lib *media.Libr
 		}
 		for _, x := range list {
 			if !known[x.Path] {
-				httpError(w, http.StatusBadRequest, msg.New("the file “{path}” is not in the MP3 folder", "path", x.Path))
+				httpError(w, http.StatusBadRequest, msg.New("the file “{path}” is not in the MP3 folder", "path", media.DisplayPath(x.Path)))
 				return
 			}
 		}

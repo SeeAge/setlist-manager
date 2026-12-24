@@ -1,15 +1,19 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"mime"
 	"net/http"
 
+	"github.com/SeeAge/setlist-manager/internal/editor"
 	"github.com/SeeAge/setlist-manager/internal/media"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
-// registerMedia serves the MP3s from the Nextcloud folder (read-only) and the link status.
+const maxAudioFile = 200 << 20 // bytes, enough for a long WAV
+
+// registerMedia serves the MP3s and the link status, and changes the files uploaded in the app.
 func registerMedia(mux *http.ServeMux, cfg Band) {
 	lib := cfg.Media
 	mux.HandleFunc("GET /api/media", func(w http.ResponseWriter, r *http.Request) {
@@ -18,7 +22,7 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "report": lib.LastReport(),
-			"canScan": identityOf(r).Can(RoleRepertoire)})
+			"canScan": identityOf(r).Can(RoleRepertoire), "canUpload": cfg.Editor != nil && lib.CanUpload() && identityOf(r).Can(RoleRepertoire)})
 	})
 	if lib == nil {
 		return
@@ -47,6 +51,10 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 		writeJSON(w, http.StatusOK, files)
 	})
 
+	if cfg.Editor != nil {
+		registerUploads(mux, lib, cfg.Editor)
+	}
+
 	mux.HandleFunc("GET /api/media/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
@@ -72,4 +80,75 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 		}
 		http.ServeContent(w, r, a.Name, a.ModTime, a.File) // Range requests: seeking in the player
 	})
+}
+
+// registerUploads: upload, rename and delete files in the app's own folder. The MP3 folder is never changed.
+func registerUploads(mux *http.ServeMux, lib *media.Library, store *editor.Store) {
+	// The body is the file itself, so it goes straight to the disk however large it is.
+	mux.HandleFunc("POST /api/media/files", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
+		file, err := lib.Upload(r.URL.Query().Get("name"), http.MaxBytesReader(w, r.Body, maxAudioFile))
+		if err != nil {
+			mediaError(w, err)
+			return
+		}
+		lib.Scan(r.Context()) // songs that only have the name of the file get it right away
+		writeJSON(w, http.StatusCreated, map[string]string{"path": file})
+	}))
+
+	mux.HandleFunc("PUT /api/media/files", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Path string `json:"path"`
+			Name string `json:"name"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		file, err := lib.Rename(in.Path, in.Name)
+		if err != nil {
+			mediaError(w, err)
+			return
+		}
+		// From here on the request must not be cut off half way.
+		ctx := context.WithoutCancel(r.Context())
+		if file != in.Path {
+			if err := store.FileRenamed(ctx, in.Path, file, identityOf(r).User); err != nil {
+				if _, back := lib.Rename(file, media.DisplayPath(in.Path)); back != nil {
+					err = errors.Join(err, back)
+				}
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
+		lib.Scan(ctx)
+		writeJSON(w, http.StatusOK, map[string]string{"path": file})
+	}))
+
+	mux.HandleFunc("DELETE /api/media/files", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
+		file := r.URL.Query().Get("path")
+		if err := lib.Delete(file); err != nil {
+			mediaError(w, err)
+			return
+		}
+		if err := store.FileDeleted(context.WithoutCancel(r.Context()), file, identityOf(r).User); err != nil {
+			httpError(w, http.StatusInternalServerError, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+}
+
+func mediaError(w http.ResponseWriter, err error) {
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		httpError(w, http.StatusRequestEntityTooLarge, msg.New("the file is too large (max. {max} MB)", "max", maxAudioFile>>20))
+	case errors.Is(err, media.ErrNotFound):
+		httpError(w, http.StatusNotFound, err)
+	case errors.Is(err, media.ErrExists):
+		httpError(w, http.StatusConflict, err)
+	case errors.Is(err, media.ErrInvalid), errors.Is(err, media.ErrNotOwn):
+		httpError(w, http.StatusBadRequest, err)
+	default:
+		httpError(w, http.StatusInternalServerError, err)
+	}
 }

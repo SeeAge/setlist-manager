@@ -1,8 +1,8 @@
 // Package media links the band's MP3s to the repertoire and serves them.
 //
-// The MP3s stay in the Nextcloud; the app only links them. The Nextcloud folder
-// (e.g. ".../files/Musik/Repertoire") is mounted read-only as the media root.
-// Nothing is copied: media_file.source_path holds the path relative to the root.
+// There are two places, both optional: the MP3 folder of the band (e.g. in a Nextcloud, mounted read-only),
+// whose files are only linked, and the app's own folder for files uploaded in the app (own.go).
+// media_file.source_path holds the path relative to the MP3 folder, for uploaded files with ownPrefix.
 package media
 
 import (
@@ -33,10 +33,13 @@ var AudioExt = map[string]string{
 // ErrNotFound: no linked audio file with this id, or the file is gone.
 var ErrNotFound = msg.New("audio file not found")
 
-// Library is the media root and the media_file table.
+// Library is the MP3 folder, the folder of the uploaded files and the media_file table.
 type Library struct {
 	db   *sql.DB
-	root string
+	root string // MP3 folder, only read
+	own  string // uploaded files
+
+	files sync.Mutex // one change in own at a time
 
 	mu   sync.Mutex // one scan at a time
 	last Report
@@ -55,10 +58,14 @@ type Report struct {
 	Error      string    `json:"error,omitempty"`
 }
 
-// New returns a library for root (may be "" = no MP3s configured).
-func New(db *sql.DB, root string) *Library {
-	return &Library{db: db, root: root}
+// New returns a library for the MP3 folder root (may be "" = none) and the folder own for uploaded files
+// (made with the first upload; "" = no uploads).
+func New(db *sql.DB, root, own string) *Library {
+	return &Library{db: db, root: root, own: own}
 }
+
+// CanUpload reports whether there is a place for uploaded files.
+func (l *Library) CanUpload() bool { return l.own != "" }
 
 // Root is the configured media folder.
 func (l *Library) Root() string { return l.root }
@@ -80,22 +87,41 @@ type file struct {
 	mod  time.Time
 }
 
-// list walks the root and returns all audio files, shallow paths first, then by name.
-func (l *Library) list() ([]file, error) {
+// list returns the files of the MP3 folder and the uploaded ones. rootErr: the MP3 folder is not readable,
+// then only the uploaded files are listed.
+func (l *Library) list() (files []file, rootErr, err error) {
 	if l.root == "" {
-		return nil, msg.New("no MP3 folder set (SV_MEDIA_DIR)")
+		rootErr = msg.New("no MP3 folder set (SV_MEDIA_DIR)")
+	} else {
+		files, rootErr = walk(l.root)
 	}
+	if l.own == "" {
+		return files, rootErr, nil
+	}
+	own, err := walk(l.own)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, rootErr, err
+	}
+	for _, f := range own {
+		f.rel = ownPrefix + f.rel
+		files = append(files, f)
+	}
+	return files, rootErr, nil
+}
+
+// walk returns all audio files below root, shallow paths first, then by name.
+func walk(root string) ([]file, error) {
 	var files []file
-	err := filepath.WalkDir(l.root, func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if p == l.root {
+			if p == root {
 				return err
 			}
 			return nil // unreadable subfolder: skip
 		}
 		if d.IsDir() {
 			// Nextcloud and OS metadata folders.
-			if n := d.Name(); p != l.root && (strings.HasPrefix(n, ".") || n == "@eaDir" || n == "#recycle") {
+			if n := d.Name(); p != root && (strings.HasPrefix(n, ".") || n == "@eaDir" || n == "#recycle") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -107,7 +133,7 @@ func (l *Library) list() ([]file, error) {
 		if err != nil {
 			return nil
 		}
-		rel, err := filepath.Rel(l.root, p)
+		rel, err := filepath.Rel(root, p)
 		if err != nil {
 			return nil
 		}
@@ -124,9 +150,12 @@ func (l *Library) list() ([]file, error) {
 	return files, err
 }
 
-// Files lists the audio files under the root (relative paths), e.g. for choosing one in the song form.
+// Files lists the audio files (relative paths, uploaded ones with ownPrefix) for choosing one.
 func (l *Library) Files() ([]string, error) {
-	files, err := l.list()
+	files, rootErr, err := l.list()
+	if err == nil && l.own == "" {
+		err = rootErr // otherwise uploaded files can be used without the MP3 folder
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +198,8 @@ func newIndex(files []file) index {
 
 // find matches a stored path or the old Songbase name ("Angels - Robbie Williams -1HT",
 // "XMAS Songs/Hallelujah - Pentatonix -1HT"): first as a path relative to the root,
-// then by file name anywhere below it (the folder nearest to the root wins).
+// then by file name anywhere below it (the folder nearest to the root wins, uploaded files come last).
+// An uploaded file is only found by its own path: deleted, no other one takes its place.
 func (ix index) find(names ...string) *file {
 	for _, n := range names {
 		if k := key(n); k != "" {
@@ -179,7 +209,7 @@ func (ix index) find(names ...string) *file {
 		}
 	}
 	for _, n := range names {
-		if k := key(n); k != "" {
+		if k := key(n); k != "" && !IsOwn(n) {
 			if f := ix.byName[path.Base(k)]; f != nil {
 				return f
 			}
@@ -207,11 +237,14 @@ func (l *Library) Scan(ctx context.Context) (Report, error) {
 
 func (l *Library) scan(ctx context.Context) (Report, error) {
 	rep := Report{Root: l.root, Missing: []string{}, ScannedAt: time.Now()}
-	files, err := l.list()
+	files, rootErr, err := l.list()
 	if err != nil {
 		return rep, err
 	}
-	rep.RootOK = true
+	if rootErr != nil && l.own == "" {
+		return rep, rootErr
+	}
+	rootNeeded := false // songs use files of the MP3 folder
 	rep.Files = len(files)
 	ix := newIndex(files)
 
@@ -249,6 +282,10 @@ func (l *Library) scan(ctx context.Context) (Report, error) {
 	defer tx.Rollback()
 	for _, r := range all {
 		f := ix.find(r.src, r.ref)
+		if rootErr != nil && f == nil && r.src != "" && !IsOwn(r.src) {
+			rootNeeded = rootNeeded || r.used
+			continue // the folder is away, not the file: keep the link
+		}
 		if f == nil {
 			if r.status == "linked" {
 				rep.Lost++
@@ -261,7 +298,7 @@ func (l *Library) scan(ctx context.Context) (Report, error) {
 				if name == "" {
 					name = r.src
 				}
-				rep.Missing = append(rep.Missing, name)
+				rep.Missing = append(rep.Missing, DisplayPath(name))
 			}
 			continue
 		}
@@ -275,9 +312,9 @@ func (l *Library) scan(ctx context.Context) (Report, error) {
 		}
 		mt := AudioExt[strings.ToLower(path.Ext(f.rel))]
 		// Another entry may already hold this path (UNIQUE storage, source_path): merge into that one.
-		_, err := tx.ExecContext(ctx, `UPDATE media_file SET status = 'linked', storage = 'nextcloud', source_path = ?,
+		_, err := tx.ExecContext(ctx, `UPDATE media_file SET status = 'linked', storage = ?, source_path = ?,
 				mime_type = ?, size_bytes = ?, etag = ?, linked_at = datetime('now') WHERE id = ?`,
-			f.rel, mt, f.size, ver, r.id)
+			storage(f.rel), f.rel, mt, f.size, ver, r.id)
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			err = l.mergeDuplicate(ctx, tx, r.id, f.rel)
 		}
@@ -286,14 +323,30 @@ func (l *Library) scan(ctx context.Context) (Report, error) {
 		}
 	}
 	sort.Strings(rep.Missing)
-	return rep, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return rep, err
+	}
+	// Without a Nextcloud there need not be an MP3 folder.
+	if rootErr != nil && (rootNeeded || l.root != "" && !errors.Is(rootErr, fs.ErrNotExist)) {
+		return rep, rootErr
+	}
+	rep.RootOK = true
+	return rep, nil
+}
+
+// storage is the value of media_file.storage for a file: 'nextcloud' stands for the MP3 folder.
+func storage(rel string) string {
+	if IsOwn(rel) {
+		return "local"
+	}
+	return "nextcloud"
 }
 
 // mergeDuplicate points all songs of entry id to the entry that already holds rel, so one file has one entry.
 func (l *Library) mergeDuplicate(ctx context.Context, tx *sql.Tx, id int64, rel string) error {
 	var keep int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM media_file WHERE storage = 'nextcloud' AND source_path = ? AND id <> ?`,
-		rel, id).Scan(&keep); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM media_file WHERE storage = ? AND source_path = ? AND id <> ?`,
+		storage(rel), rel, id).Scan(&keep); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ? WHERE audio_file_id = ?`, keep, id); err != nil {
@@ -319,11 +372,8 @@ type Audio struct {
 	Version string
 }
 
-// Open opens the linked audio file id. The path never leaves the root (os.Root).
+// Open opens the linked audio file id. The path never leaves its folder (os.Root).
 func (l *Library) Open(ctx context.Context, id int64) (*Audio, error) {
-	if l.root == "" {
-		return nil, ErrNotFound
-	}
 	var rel, mt string
 	err := l.db.QueryRowContext(ctx, `SELECT COALESCE(source_path, ''), COALESCE(mime_type, '') FROM media_file
 		WHERE id = ? AND kind = 'audio' AND status = 'linked'`, id).Scan(&rel, &mt)
@@ -333,7 +383,14 @@ func (l *Library) Open(ctx context.Context, id int64) (*Audio, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(l.root)
+	dir := l.root
+	if IsOwn(rel) {
+		dir, rel = l.own, DisplayPath(rel)
+	}
+	if dir == "" {
+		return nil, ErrNotFound
+	}
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}

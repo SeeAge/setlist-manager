@@ -13,7 +13,7 @@
 //	SV_USERS_DB       SQLite database with users and sessions (default "users.sqlite" in the data folder)
 //	SV_MEDIA_DIR      folder with the MP3s, e.g. the Nextcloud folder mounted read-only (default "data/media")
 //	SV_BANDS_DIR      the bands, one folder each: <id>/setlist.sqlite (repertoire, gigs, setlists), optional
-//	                  <id>/lyrics, <id>/media, <id>/setlists (default "data/bands"; its parent is the data folder).
+//	                  <id>/lyrics, <id>/media, <id>/setlists, <id>/audio (uploaded MP3s) (default "data/bands"; its parent is the data folder).
 //	                  The folder of the first band is first-band in new installations; SV_LYRICS_DIR and SV_MEDIA_DIR belong to it.
 //	SV_DB             former place of the first band's database (default "setlist.sqlite" in the data folder).
 //	                  A database found there is moved into the band folder; if set, its folder is the data folder.
@@ -82,6 +82,7 @@ func run(demo bool) error {
 	first, err := openBand(ctx, bandFiles{
 		id: firstID, name: nameFromID(firstID), db: dbFile,
 		setlists: setlists,
+		audio:    filepath.Join(bandsDir, firstID, "audio"),
 		lyrics:   env("SV_LYRICS_DIR", "data/lyrics"),
 		media:    env("SV_MEDIA_DIR", "data/media"),
 	}, settings, demo)

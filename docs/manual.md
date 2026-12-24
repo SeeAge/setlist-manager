@@ -35,7 +35,7 @@ Under “Upcoming gigs” the overview shows the next three planned setlists, wi
 
 - The **tools** (overview, setlists, repertoire, lyrics, people, lyrics colors) come in light and dark.
   The button at the top right switches: **System** (same as the device) → **Light** → **Dark**. The choice applies per device.
-- **Language**: English or German, chosen at the top of the overview. The choice applies per device; without a choice the
+- **Language**: English (EN) or German (DE), chosen at the top of the overview. The choice applies per device; without a choice the
   language of the browser is used. Both work offline too. The data of the band (titles, keys, genres, names you typed)
   stays as entered; default names such as “Encore” are shown in the chosen language.
 - **Full screen**: the button next to it hides the bars of the browser and the tablet; in the live views it is at the bottom.

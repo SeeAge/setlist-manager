@@ -16,6 +16,8 @@ PCs, tablets and phones. The live views also work **without internet**.
 
 ### Planning setlists
 
+The gigs of the year are kept in one table with times, venue, line-up and technology. A setlist takes all of that from its gig.
+
 Type songs (with autocompletion) or drag them in. The editor keeps track of length, breaks and
 clock times, picks the singers depending on who is present, and points out duplicate songs, missing singers,
 guitar changes and songs a substitute cannot play.

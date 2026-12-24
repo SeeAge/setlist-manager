@@ -197,7 +197,7 @@ export function renderPersons(app) {
             /^#\/lyrics\/(\d+|colors)/.test(prev) ? toolButton('lyrics', prev, '← Lyrics') : repertoireLink(),
             h('h1', {}, TOOLS.people.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message,
-        h('p', { class: 'hint' }, t('Singers of the band and substitutes. Instrumentalists of the band are not listed. '),
+        h('p', { class: 'hint' }, t('The band and its substitutes. Somebody who only plays needs their instrument as a role and is then part of the line-up of the gigs, but no choice as a singer. '),
             t('If someone has left, switch “active” off so the history is kept.')),
         h('p', { class: 'hint' }, t('The screen color applies to setlists, repertoire, lyrics and the stage, the print color to the titles in the print versions. '),
             tx('White paper needs darker colors. Colors for voices such as second voice or duet are under {link}.', {

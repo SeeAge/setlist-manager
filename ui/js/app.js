@@ -18,6 +18,8 @@ import { renderPrint } from './print.js';
 import { renderSongbase } from './songbase.js';
 import { LYRICS, SHEETS, renderTextList, renderTextEditor, renderColorSettings } from './lyrics-editor.js';
 import { renderPersons } from './persons.js';
+import { renderGigs } from './gigs.js';
+import { STATES as GIG_STATES } from './gigs-core.js';
 import { renderAudio } from './audio.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
 import { renderPracticeList, renderPlayer } from './player.js';
@@ -72,6 +74,7 @@ function route() {
     else if (s) { songbase = renderSongbase(app, s[1]); cleanup = songbase.cleanup; }
     else if (e?.[1]) cleanup = renderEditor(app, Number(e[1]));
     else if (e) cleanup = renderEditorList(app);
+    else if (/^#\/gigs\b/.test(location.hash)) cleanup = renderGigs(app, Number(location.hash.match(/^#\/gigs\/(\d+)/)?.[1]));
     else if (/^#\/people\b/.test(location.hash)) cleanup = renderPersons(app);
     else if (/^#\/audio\b/.test(location.hash)) cleanup = renderAudio(app);
     else if (/^#\/bands\b/.test(location.hash)) renderBands(app);
@@ -104,7 +107,7 @@ function renderHome() {
         h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), status, accountLinks(), languageSelect(), viewButtons()),
         bandSwitch(),
         h('h2', {}, t('Gig##overview')),
-        h('nav', { class: 'tiles' }, tile('setlists', substitute ? t('View and print the setlists you are entered in as a substitute.') : undefined), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),
+        h('nav', { class: 'tiles' }, tile('gigs', substitute ? t('The gigs you are entered in as a substitute, with times, venue and line-up.') : undefined), tile('setlists', substitute ? t('View and print the setlists you are entered in as a substitute.') : undefined), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),
         !substitute && h('h2', {}, t('Maintain the repertoire')),
         !substitute && h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('sheets'), tile('people')),
         h('h2', {}, t('Upcoming gigs')),
@@ -113,11 +116,12 @@ function renderHome() {
             { link: h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener' }, t('AGPL 3.0, source code on GitHub')) }))));
 
     (async () => {
-        let setlists = null;
+        let setlists = null, gigs = [];
         try {
-            const res = await serverFetch(bandUrl('/api/editor/setlists'), { cache: 'no-store' });
+            const [res, gigRes] = await Promise.all(['/api/editor/setlists', '/api/gigs'].map(path => serverFetch(bandUrl(path), { cache: 'no-store' })));
             if (res.ok) setlists = await res.json();
             else if (res.status === 401) return; // on the way to the saved setlists
+            if (gigRes.ok) gigs = (await gigRes.json()).gigs;
             status.textContent = t('Server connected');
             status.className = 'status online';
         } catch {
@@ -133,20 +137,26 @@ function renderHome() {
             return;
         }
         const from = new Date().toISOString().slice(0, 10);
-        const next = setlists.filter(s => s.date && s.date >= from).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
-        upcoming.replaceChildren(...next.map(s => h('li', {},
-            h('div', { class: 'setlist-info' },
-                h('a', { class: 'setlist-name', href: `#/editor/${s.id}` }, s.name),
-                h('span', { class: 'setlist-meta' }, [new Date(s.date + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }), s.venue, listStats(s)].filter(Boolean).join(' · '))),
-            h('div', { class: 'setlist-actions' },
-                toolButton('setlists', `#/editor/${s.id}`, substitute ? t('View') : t('Edit')),
-                toolButton('setlists', `#/print/${s.id}/normal`, t('Print')),
-                toolButton('practice', `#/practice/e${s.id}`, TOOLS.practice.name),
-                toolButton('metronome', `#/metronome/e${s.id}`, TOOLS.metronome.name),
-                toolButton('keyboard', `#/keyboard/e${s.id}`, TOOLS.keyboard.name),
-                toolButton('vocals', `#/vocals/e${s.id}`, TOOLS.vocals.name)))));
+        const setlistOf = new Map(setlists.map(s => [s.id, s]));
+        const next = gigs.filter(g => g.date >= from && g.state !== 'cancelled').slice(0, 3);
+        upcoming.replaceChildren(...next.map(g => {
+            const s = setlistOf.get(g.setlistId);
+            const date = new Date(g.date + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+            return h('li', {},
+                h('div', { class: 'setlist-info' },
+                    h('a', { class: 'setlist-name', href: s ? `#/editor/${s.id}` : `#/gigs/${g.id}` }, s?.name || g.title || g.venue || t('Gig without a name')),
+                    h('span', { class: 'setlist-meta' }, [date, g.startTime, g.venue, g.state !== 'confirmed' && GIG_STATES[g.state], s ? listStats(s) : t('no setlist yet')].filter(Boolean).join(' · '))),
+                h('div', { class: 'setlist-actions' },
+                    toolButton('gigs', `#/gigs/${g.id}`, t('Gig##button')),
+                    s && [toolButton('setlists', `#/editor/${s.id}`, substitute ? t('View') : t('Edit')),
+                        toolButton('setlists', `#/print/${s.id}/normal`, t('Print')),
+                        toolButton('practice', `#/practice/e${s.id}`, TOOLS.practice.name),
+                        toolButton('metronome', `#/metronome/e${s.id}`, TOOLS.metronome.name),
+                        toolButton('keyboard', `#/keyboard/e${s.id}`, TOOLS.keyboard.name),
+                        toolButton('vocals', `#/vocals/e${s.id}`, TOOLS.vocals.name)]));
+        }));
         if (!next.length) upcoming.append(h('li', { class: 'hint' }, substitute ? t('No upcoming gigs with you as a substitute.') : tx('No upcoming gigs. Add new ones under {link}.', {
-            link: h('a', { class: 't-setlists', href: TOOLS.setlists.href }, TOOLS.setlists.name),
+            link: h('a', { class: 't-gigs', href: TOOLS.gigs.href }, TOOLS.gigs.name),
         })));
     })();
 }

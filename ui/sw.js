@@ -6,7 +6,7 @@ const APP_CACHE = 'setlist-app-' + VERSION;
 const APP_FILES = [
     '/', '/css/app.css', '/js/app.js', '/js/addresses.js', '/js/core.js', '/js/data.js',
     '/js/dom.js', '/js/confirm.js', '/js/i18n.js', '/js/lang/de.js', '/js/data-texts.js', '/js/bands.js', '/js/bands-core.js', '/js/nav.js', '/js/update.js', '/js/session.js', '/js/session-core.js', '/js/users.js', '/js/band-admin.js', '/js/theme.js', '/js/fullscreen.js', '/js/editor.js', '/js/editor-core.js', '/js/print.js', '/js/columns-core.js', '/js/column-panel.js', '/js/stage-columns.js',
-    '/js/songbase.js', '/js/songbase-core.js', '/js/persons.js', '/js/audio.js',
+    '/js/songbase.js', '/js/songbase-core.js', '/js/persons.js', '/js/gigs.js', '/js/gigs-core.js', '/js/audio.js',
     '/js/lyrics-view.js', '/js/lyrics-editor.js', '/js/player.js', '/js/player-core.js',
     '/js/metronome.js', '/js/metronome-core.js', '/js/metronome-sounds.js',
     '/manifest.webmanifest', '/icons/favicon.ico', '/icons/icon-128.png', '/icons/icon-192.png', '/icons/icon-512.png',

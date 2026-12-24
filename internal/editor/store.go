@@ -78,7 +78,7 @@ type Setlist struct {
 	PaddingPct  float64      `json:"paddingPct"`
 	GenreFilter string       `json:"genreFilter"`
 	Gig         Gig          `json:"gig"`
-	Present     []int64      `json:"present"` // core members who are there
+	Present     []int64      `json:"present"` // members who are there
 	Substitutes []Substitute `json:"substitutes"`
 	Sections    []Section    `json:"sections"`
 	UpdatedAt   string       `json:"updatedAt"`
@@ -243,7 +243,7 @@ func (s *Store) Get(ctx context.Context, id int64) (*Setlist, error) {
 	if gigID.Valid {
 		rows, err := s.db.QueryContext(ctx, `
 			SELECT person_id, is_substitute, COALESCE(role, ''), replaces_person_id
-			FROM gig_participant WHERE gig_id = ? ORDER BY rowid`, gigID.Int64)
+			FROM gig_participant WHERE gig_id = ? AND attendance IS NULL ORDER BY rowid`, gigID.Int64)
 		if err != nil {
 			return nil, err
 		}
@@ -327,24 +327,22 @@ func DefaultSections() []Section {
 	}
 }
 
-// Create stores a new gig with its setlist. Missing attendance means all core singers are present.
+// Create stores a new setlist. With sl.Gig.ID it belongs to that gig and takes everything about the gig from there,
+// otherwise the gig is new too; missing attendance then means the whole band is present.
 func (s *Store) Create(ctx context.Context, sl *Setlist, user string) (int64, error) {
-	if sl.Present == nil {
-		rows, err := s.db.QueryContext(ctx, `
-			SELECT p.id FROM person p WHERE p.is_member = 1 AND p.is_active = 1
-			  AND EXISTS (SELECT 1 FROM arrangement_cast_singer cs WHERE cs.person_id = p.id) ORDER BY p.name`)
+	gigID := sl.Gig.ID
+	if gigID != 0 {
+		g, err := s.Gig(ctx, gigID)
 		if err != nil {
 			return 0, err
 		}
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return 0, err
-			}
-			sl.Present = append(sl.Present, id)
+		if g.SetlistID != 0 {
+			return 0, invalid("this gig already has a setlist")
 		}
-		rows.Close()
+		if g.Date == "" {
+			return 0, invalid("a gig with a setlist needs a date")
+		}
+		sl.Gig = Gig{ID: gigID, Date: g.Date, StartTime: g.StartTime, Title: g.Title, Venue: g.Venue}
 	}
 	if len(sl.Sections) == 0 {
 		sl.Sections = DefaultSections()
@@ -360,20 +358,28 @@ func (s *Store) Create(ctx context.Context, sl *Setlist, user string) (int64, er
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO gig(date, start_time, title, venue_name, target_duration_sec, notes)
-		VALUES (?, ?, ?, ?, ?, ?)`, sl.Gig.Date, nullIfEmpty(sl.Gig.StartTime), nullIfEmpty(sl.Gig.Title),
-		nullIfEmpty(sl.Gig.Venue), nullIfZero(sl.Gig.TargetDurationSec), nullIfEmpty(sl.Gig.Notes))
-	if err != nil {
-		return 0, err
+	if gigID == 0 {
+		res, err := tx.ExecContext(ctx, `INSERT INTO gig(date, start_time, title, venue_name, target_duration_sec, notes)
+			VALUES (?, ?, ?, ?, ?, ?)`, sl.Gig.Date, nullIfEmpty(sl.Gig.StartTime), nullIfEmpty(sl.Gig.Title),
+			nullIfEmpty(sl.Gig.Venue), nullIfZero(sl.Gig.TargetDurationSec), nullIfEmpty(sl.Gig.Notes))
+		if err != nil {
+			return 0, err
+		}
+		gigID, _ = res.LastInsertId()
+		if err := newAttendance(ctx, tx, gigID, sl.Present); err != nil {
+			return 0, err
+		}
+		if err := writeSubstitutes(ctx, tx, gigID, sl.Substitutes); err != nil {
+			return 0, err
+		}
 	}
-	gigID, _ := res.LastInsertId()
-	res, err = tx.ExecContext(ctx, `INSERT INTO setlist(gig_id, name, genre_filter, duration_padding_pct, updated_at)
+	res, err := tx.ExecContext(ctx, `INSERT INTO setlist(gig_id, name, genre_filter, duration_padding_pct, updated_at)
 		VALUES (?, ?, ?, ?, ?)`, gigID, sl.Name, nullIfEmpty(sl.GenreFilter), sl.PaddingPct, now())
 	if err != nil {
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
-	if err := writeContent(ctx, tx, id, gigID, sl); err != nil {
+	if err := writeSections(ctx, tx, id, sl); err != nil {
 		return 0, err
 	}
 	if err := logChange(ctx, tx, id, "create", user, 1); err != nil {
@@ -413,7 +419,7 @@ func (s *Store) Save(ctx context.Context, id int64, sl *Setlist, user string) (i
 		gigID.Int64, _ = res.LastInsertId()
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE gig SET date = ?, start_time = ?, title = ?, venue_name = ?,
-		target_duration_sec = ?, notes = ? WHERE id = ?`, sl.Gig.Date, nullIfEmpty(sl.Gig.StartTime),
+		target_duration_sec = ?, notes = ?, version = version + 1 WHERE id = ?`, sl.Gig.Date, nullIfEmpty(sl.Gig.StartTime),
 		nullIfEmpty(sl.Gig.Title), nullIfEmpty(sl.Gig.Venue), nullIfZero(sl.Gig.TargetDurationSec),
 		nullIfEmpty(sl.Gig.Notes), gigID.Int64); err != nil {
 		return 0, err
@@ -431,10 +437,16 @@ func (s *Store) Save(ctx context.Context, id int64, sl *Setlist, user string) (i
 			return 0, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM gig_participant WHERE gig_id = ?`, gigID.Int64); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM gig_participant WHERE gig_id = ? AND is_substitute = 1`, gigID.Int64); err != nil {
 		return 0, err
 	}
-	if err := writeContent(ctx, tx, id, gigID.Int64, sl); err != nil {
+	if err := updateAttendance(ctx, tx, gigID.Int64, sl.Present); err != nil {
+		return 0, err
+	}
+	if err := writeSubstitutes(ctx, tx, gigID.Int64, sl.Substitutes); err != nil {
+		return 0, err
+	}
+	if err := writeSections(ctx, tx, id, sl); err != nil {
 		return 0, err
 	}
 	if err := logChange(ctx, tx, id, "update", user, version); err != nil {
@@ -443,34 +455,19 @@ func (s *Store) Save(ctx context.Context, id int64, sl *Setlist, user string) (i
 	return version, tx.Commit()
 }
 
-// Delete removes a setlist together with its gig.
+// Delete removes a setlist. Its gig stays in the list of gigs.
 func (s *Store) Delete(ctx context.Context, id int64, user string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var gigID sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT gig_id FROM setlist WHERE id = ?`, id).Scan(&gigID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM setlist WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM setlist WHERE id = ?`, id); err != nil {
-		return err
-	}
-	if gigID.Valid {
-		var others int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM setlist WHERE gig_id = ?`, gigID.Int64).Scan(&others); err != nil {
-			return err
-		}
-		if others == 0 {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM gig WHERE id = ?`, gigID.Int64); err != nil {
-				return err
-			}
-		}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
 	}
 	if err := logChange(ctx, tx, id, "delete", user, 0); err != nil {
 		return err
@@ -478,21 +475,7 @@ func (s *Store) Delete(ctx context.Context, id int64, user string) error {
 	return tx.Commit()
 }
 
-func writeContent(ctx context.Context, tx *sql.Tx, setlistID, gigID int64, sl *Setlist) error {
-	for _, pid := range sl.Present {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO gig_participant(gig_id, person_id, is_substitute) VALUES (?, ?, 0)`,
-			gigID, pid); err != nil {
-			return foreignKey(err, "unknown person")
-		}
-	}
-	for _, sub := range sl.Substitutes {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO gig_participant(gig_id, person_id, role, is_substitute, replaces_person_id)
-			VALUES (?, ?, ?, 1, ?) ON CONFLICT DO UPDATE SET role = excluded.role, is_substitute = 1,
-			replaces_person_id = excluded.replaces_person_id`,
-			gigID, sub.PersonID, sub.Role, sub.ReplacesPersonID); err != nil {
-			return foreignKey(err, "unknown substitute")
-		}
-	}
+func writeSections(ctx context.Context, tx *sql.Tx, setlistID int64, sl *Setlist) error {
 	for i, sec := range sl.Sections {
 		res, err := tx.ExecContext(ctx, `INSERT INTO setlist_section(setlist_id, position, kind, name, break_after_sec) VALUES (?, ?, ?, ?, ?)`,
 			setlistID, i+1, sec.Kind, sec.Name, sec.BreakAfterSec)

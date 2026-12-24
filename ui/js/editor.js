@@ -17,6 +17,7 @@ import {
     substituteRoleOptions, parseSubstituteRole, substituteRoleKey, helpersFor, substituteIssues, songsToLearn,
 } from './editor-core.js';
 import { isSubstitute } from './session-core.js';
+import { gigsWithoutSetlist } from './gigs-core.js';
 import { clickSelection, READINESS } from './songbase-core.js';
 import { change as changeRepertoire } from './songbase.js';
 
@@ -73,18 +74,19 @@ export function renderEditorList(app) {
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.setlists.name), !substituteView() && repertoireLink(), viewButtons()),
         message, form,
-        h('section', {}, h('h2', {}, t('Gigs')), list),
+        h('section', {}, h('h2', {}, t('All setlists')), list),
         settingsBox));
 
     (async () => {
-        let me, setlists;
+        let me, setlists, gigs;
         try {
-            [me, setlists] = await Promise.all([api('/api/me'), api('/api/editor/setlists')]);
+            [me, setlists, { gigs }] = await Promise.all([api('/api/me'), api('/api/editor/setlists'), api('/api/gigs')]);
         } catch (e) { show(e.message, true); return; }
         if (!alive) return;
         setTitle(TOOLS.setlists.name);
 
         // New setlist from an old one: #/editor?template=<id> (from the editor) or "Use as template" in the list.
+        // For a gig that is already planned: #/editor?gig=<id> (from the gigs).
         let useTemplate = () => { };
         if (canEdit(me)) {
             const date = h('input', { type: 'date', required: true, value: today() });
@@ -92,15 +94,28 @@ export function renderEditorList(app) {
             const title = h('input', { type: 'text', placeholder: t('optional, e.g. Christmas market'), maxlength: 100 });
             const template = h('select', {}, h('option', { value: '' }, t('none: empty with Set 1, Set 2, Encore')),
                 setlists.map(s => h('option', { value: s.id }, [formatDate(s.date), s.name].filter(Boolean).join(' · '))));
-            const heading = h('h2', {}, t('New gig'));
+            const params = new URLSearchParams(location.hash.split('?')[1] || '');
+            const planned = gigs.filter(g => gigsWithoutSetlist([g], today()).length || (String(g.id) === params.get('gig') && g.date && !g.setlistId));
+            const gigSel = h('select', {}, h('option', { value: '' }, t('new gig, not planned yet')),
+                planned.map(g => h('option', { value: g.id }, [formatDate(g.date), g.title || g.venue].filter(Boolean).join(' · '))));
+            const heading = h('h2', {}, t('New setlist'));
             const hint = h('p', { class: 'hint', hidden: true },
                 t('All sets are copied with their songs, order, reserve and fixed singers, plus target length and start time. The padding comes from the setting below. '),
                 t('Attendance and substitutes are entered anew for the new gig.'));
+            const gigHint = h('p', { class: 'hint', hidden: true }, t('Date, start, venue, length and line-up come from the gig.'));
             const sync = () => {
                 const src = setlists.find(s => String(s.id) === template.value);
-                heading.textContent = src ? t('New gig from “{name}”', { name: src.name }) : t('New gig');
-                hint.hidden = !src;
+                const gig = planned.find(g => String(g.id) === gigSel.value);
+                heading.textContent = src ? t('New setlist from “{name}”', { name: src.name }) : t('New setlist');
+                hint.hidden = !src || !!gig;
+                gigHint.hidden = !gig;
+                for (const input of [date, venue, title]) input.disabled = !!gig;
+                if (gig) [date.value, venue.value, title.value] = [gig.date, gig.venue, gig.title];
             };
+            gigSel.addEventListener('change', () => {
+                if (!gigSel.value) [date.value, venue.value, title.value] = [today(), '', ''];
+                sync();
+            });
             template.addEventListener('change', sync);
             useTemplate = id => {
                 template.value = String(id);
@@ -112,15 +127,15 @@ export function renderEditorList(app) {
             form.append(
                 heading,
                 h('div', { class: 'ed-fields' },
-                    h('label', {}, t('Template (old setlist)'), template),
+                    h('label', {}, t('Gig'), gigSel), h('label', {}, t('Template (old setlist)'), template),
                     h('label', {}, t('Date'), date), h('label', {}, t('Venue'), venue), h('label', {}, t('Occasion'), title)),
-                hint,
+                hint, gigHint,
                 h('button', { class: 'button primary', type: 'submit' }, t('Create and edit')));
             form.hidden = false;
             form.addEventListener('submit', async ev => {
                 ev.preventDefault();
                 try {
-                    const gig = { date: date.value, venue: venue.value, title: title.value };
+                    const gig = gigSel.value ? { id: Number(gigSel.value), date: date.value } : { date: date.value, venue: venue.value, title: title.value };
                     const body = template.value
                         ? setlistFromTemplate(await api(`/api/editor/setlists/${template.value}`), gig)
                         : { name: '', gig, sections: [] };
@@ -128,7 +143,8 @@ export function renderEditorList(app) {
                     location.hash = `#/editor/${created.id}`;
                 } catch (e) { show(e.message, true); }
             });
-            const from = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('template'));
+            if (planned.some(g => String(g.id) === params.get('gig'))) { gigSel.value = params.get('gig'); sync(); template.focus(); }
+            const from = Number(params.get('template'));
             if (from && setlists.some(s => s.id === from)) useTemplate(from);
         }
 
@@ -161,7 +177,7 @@ export function renderEditorList(app) {
                     h('span', { class: 'setlist-meta' }, [formatDate(s.date), s.venue, listStats(s)].filter(Boolean).join(' · '))),
                 h('div', { class: 'setlist-actions' },
                     h('a', { class: 'button primary', href: `#/editor/${s.id}` }, canEdit(me) ? t('Edit') : t('View')),
-                    canEdit(me) && h('button', { class: 'button', title: t('Create a new gig with the songs of this setlist'), onclick: () => useTemplate(s.id) }, t('Use as template')),
+                    canEdit(me) && h('button', { class: 'button', title: t('Create a new setlist with the songs of this one'), onclick: () => useTemplate(s.id) }, t('Use as template')),
                     h('a', { class: 'button', href: `#/print/${s.id}/normal` }, t('Print')),
                     h('a', { class: 'button tool-link t-vocals', href: `#/vocals/e${s.id}` }, TOOLS.vocals.name),
                     h('a', { class: 'button tool-link t-metronome', href: `#/metronome/e${s.id}`, title: t('Metronome for the drummer') }, TOOLS.metronome.name),
@@ -169,7 +185,7 @@ export function renderEditorList(app) {
                     h('a', { class: 'button tool-link t-practice', href: `#/practice/e${s.id}`, title: t('Practice with the MP3s of the setlist') }, TOOLS.practice.name),
                     canEdit(me) && h('button', {
                         class: 'button danger', onclick: async () => {
-                            if (!await confirmDelete(t('Delete setlist?'), t('“{name}” and its gig are deleted. This cannot be undone.', { name: s.name }))) return;
+                            if (!await confirmDelete(t('Delete setlist?'), t('“{name}” is deleted with its order of songs. The gig stays in the list of gigs. This cannot be undone.', { name: s.name }))) return;
                             try {
                                 await api(`/api/editor/setlists/${s.id}`, { method: 'DELETE' });
                                 setlists = setlists.filter(x => x.id !== s.id);
@@ -178,7 +194,7 @@ export function renderEditorList(app) {
                             } catch (e) { show(e.message, true); }
                         },
                     }, t('Delete'))))));
-            if (!setlists.length) list.append(h('li', { class: 'hint' }, substituteView() ? t('No setlists with you as a substitute yet.') : t('No gigs yet.')));
+            if (!setlists.length) list.append(h('li', { class: 'hint' }, substituteView() ? t('No setlists with you as a substitute yet.') : t('No setlists yet.')));
         };
         draw();
     })();
@@ -1263,13 +1279,18 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         h('header', { class: 'ed-top' },
             homeLink({ small: true, onclick: () => save() }),
             h('a', { class: 'button small', href: TOOLS.setlists.href, onclick: () => save() }, `← ${TOOLS.setlists.name}`),
+            sl.gig.id && h('a', {
+                class: 'button small tool-link t-gigs', href: `#/gigs/${sl.gig.id}`, title: t('Everything else about this gig: times, address, line-up, technology'),
+                // Saved first, so that the gig already shows the last change.
+                onclick: async e => { if (!dirty && !saving) return; e.preventDefault(); const { href } = e.currentTarget; await save(); location.href = href; },
+            }, `${TOOLS.gigs.icon} ${t('Gig')}`),
             !substitute && repertoireLink({ small: true, onclick: () => save() }),
             h('h1', {}, sl.name),
             editable ? saveStatus : h('span', { class: 'ed-save' }, t('View only')),
             editable && undoButton,
             editable && redoButton,
             !substitute && libToggle,
-            editable && h('a', { class: 'button small', href: `${TOOLS.setlists.href}?template=${sl.id}`, title: t('Create a new gig with the songs of this setlist'), onclick: () => save() }, t('New setlist from this')),
+            editable && h('a', { class: 'button small', href: `${TOOLS.setlists.href}?template=${sl.id}`, title: t('Create a new setlist with the songs of this one'), onclick: () => save() }, t('New setlist from this')),
             h('a', { class: 'button small', href: `#/print/${sl.id}/normal`, onclick: () => save() }, t('Print')),
             viewButtons()),
         conflictBox,

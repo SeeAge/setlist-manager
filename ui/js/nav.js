@@ -15,8 +15,10 @@ export function appLogo() {
 }
 
 export const TOOLS = {
+    gigs: { name: t('Gigs##tool'), href: '#/gigs', icon: '▦',
+        text: t('The gigs of the year with times, venue, line-up and technology. Leads to the setlist of each gig.') },
     setlists: { name: t('Setlists'), href: '#/editor', icon: '☰',
-        text: t('Plan gigs: put songs together by keyboard or drag and drop, attendance, length, print versions.') },
+        text: t('Put songs together by keyboard or drag and drop, with attendance, length and print versions.') },
     vocals: { name: t('Vocals'), href: '#/vocals', icon: '▶\uFE0E',
         text: t('For the singers: setlist with lyrics at the gig, with foot switch. Works offline.') },
     metronome: { name: t('Metronome'), href: '#/metronome', icon: '◉',
@@ -56,6 +58,7 @@ export function bandSwitch() {
 
 /** Tool whose color a route carries (stripe at the top, html[data-tool]); 'home' for the overview. */
 export function toolForHash(hash) {
+    if (/^#\/gigs\b/.test(hash)) return 'gigs';
     if (/^#\/(editor|print)\b/.test(hash)) return 'setlists';
     if (/^#\/vocals\b/.test(hash)) return 'vocals';
     if (/^#\/metronome\b/.test(hash)) return 'metronome';

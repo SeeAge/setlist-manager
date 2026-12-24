@@ -20,8 +20,8 @@ CREATE TABLE person (
 );
 
 -- Roles/instruments of a person (several possible)
--- Instrumentalists of the band are not listed as people;
--- "Solo: Tim (L)" stays free text. Roles are mainly for substitutes (Sheet: tab "Aushilfen").
+-- A member of the band with roles but none for vocals only plays: part of the line-up of a gig, but no choice as a singer.
+-- "Solo: Tim (L)" stays free text.
 CREATE TABLE person_role (
     person_id       INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
     role            TEXT    NOT NULL CHECK (role IN
@@ -235,21 +235,35 @@ CREATE TABLE transition (
 -- ---------------------------------------------------------------------
 CREATE TABLE gig (
     id              INTEGER PRIMARY KEY,
-    date            TEXT    NOT NULL,               -- ISO "2026-12-31"
+    date            TEXT    NOT NULL,               -- ISO "2026-12-31", '' = not fixed yet (only without a setlist)
+    state           TEXT    NOT NULL DEFAULT 'confirmed'
+                    CHECK (state IN ('application','inquiry','confirmed','cancelled')),
+    arrive_time     TEXT,                           -- on site, "16:00"
+    soundcheck_time TEXT,
     start_time      TEXT,                           -- "20:00"
     title           TEXT,                           -- e.g. "New Year's Eve party"
     venue_name      TEXT,                           -- venue
     venue_address   TEXT,                           -- for the list of works for GEMA
     organizer       TEXT,                           -- organizer (GEMA)
-    target_duration_sec INTEGER,                    -- Sheet: Soll Dauer (target length)
-    status          TEXT    NOT NULL DEFAULT 'planned'
-                    CHECK (status IN ('planned','confirmed','played','cancelled')),
+    target_duration_sec INTEGER,                    -- Sheet: Soll Dauer (target length), including breaks
+    approx          TEXT,                           -- which times are approximate: 'arrive,soundcheck,start,duration'
+    kind            TEXT,                           -- kind of event, free text
+    audience        TEXT,                           -- 'public', 'private', NULL = open
+    overnight       TEXT,                           -- 'yes', 'no', NULL = open
+    pa              TEXT,                           -- technology, free text each
+    equipment       TEXT,                           -- what the band brings along
+    backline        TEXT,
+    mixer           TEXT,
+    fx              TEXT,
+    fee             TEXT,                           -- fee and admission: only administrators get to see them
+    admission       TEXT,
+    version         INTEGER NOT NULL DEFAULT 1,     -- counts up with every change, also from the setlist
     gema_reported_at TEXT,                          -- when the list of works was reported
     notes           TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
--- Who is there (Sheet: Anwesend? + substitutes per instrument)
+-- Who is there (Sheet: Anwesend? + substitutes per instrument). A member of the band without a row: not known yet.
 CREATE TABLE gig_participant (
     gig_id          INTEGER NOT NULL REFERENCES gig(id) ON DELETE CASCADE,
     person_id       INTEGER NOT NULL REFERENCES person(id),
@@ -258,11 +272,14 @@ CREATE TABLE gig_participant (
     -- Substitute singers: whom the substitute replaces.
     -- Whether they can sing it is only checked for songs the replaced person sings, or "Alle" (all).
     replaces_person_id INTEGER REFERENCES person(id),
+    -- Members: NULL = present, 'open' = not known yet, 'sought' = absent and a substitute is being looked for.
+    attendance      TEXT    CHECK (attendance IN ('open','absent','sought')),
     PRIMARY KEY (gig_id, person_id)
 );
 
 -- ---------------------------------------------------------------------
 -- Setlist. A gig usually has one setlist; gig_id NULL = template.
+-- Gig and setlist share date, times, venue and people: they are only stored in gig and gig_participant.
 -- ---------------------------------------------------------------------
 CREATE TABLE setlist (
     id              INTEGER PRIMARY KEY,

@@ -17,6 +17,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/server"
 	"github.com/SeeAge/setlist-manager/internal/setlist"
 	"github.com/SeeAge/setlist-manager/internal/sheets"
+	"github.com/SeeAge/setlist-manager/internal/transpose"
 )
 
 // defaultBandID is the folder and ID of the first band in a new installation, see firstBandID.
@@ -177,18 +178,27 @@ func openBand(ctx context.Context, f bandFiles, settings server.StageSettings, d
 			}
 		})
 	}()
-	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", f.media)
+	songs := editor.NewStore(database)
+	var transposer *transpose.Queue
+	if tools, ok := transpose.FindTools(); ok {
+		transposer = transpose.NewQueue(tools, library, songs)
+	}
+	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", f.media, "transpose", transposer != nil)
 	return server.Band{
 		ID: f.id, Name: name,
-		Store:    store,
-		Editor:   editor.NewStore(database),
-		Texts:    texts,
-		Sheets:   notes,
-		Lyrics:   server.NewLyrics(f.lyrics, texts),
-		Settings: settings,
-		Media:    library,
+		Store:     store,
+		Editor:    songs,
+		Texts:     texts,
+		Sheets:    notes,
+		Lyrics:    server.NewLyrics(f.lyrics, texts),
+		Settings:  settings,
+		Transpose: transposer,
+		Media:     library,
 		Close: func() error {
 			stop()
+			if transposer != nil {
+				transposer.Close()
+			}
 			select {
 			case <-stopped:
 			case <-time.After(5 * time.Second): // slow network folder

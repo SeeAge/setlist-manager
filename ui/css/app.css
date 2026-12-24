@@ -1065,7 +1065,8 @@ input.lx-color-label { border: 1px solid #444; }
 .au-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-default { color: var(--accent); font-size: .8rem; }
 .au-more, .au-add { border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--radius-sm); min-width: 1.9rem; min-height: 1.9rem; }
-.au-more { margin-left: auto; }
+.au-more, .au-job .au-add { margin-left: auto; }
+.au-job { padding-left: 1.9rem; min-height: 1.9rem; color: var(--muted); font-style: italic; }
 .au-more:hover, .au-add:hover { background: var(--surface-3); color: var(--text); }
 .au-files { border: 1px solid var(--border); border-left: 4px solid var(--accent); background: var(--surface); border-radius: var(--radius-sm); padding: .6em 1em; margin: 1rem 0; }
 .au-files summary { cursor: pointer; font-weight: 600; }

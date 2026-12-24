@@ -51,12 +51,29 @@ type RecordingSong struct {
 	Title      string      `json:"title"`
 	Artist     string      `json:"artist"`
 	Active     bool        `json:"active"`
+	Shifts     []int       `json:"shifts,omitempty"` // semitones the singers sing it higher or lower, the first cast first
 	Recordings []Recording `json:"recordings"`
 }
 
 // ListRecordings returns all songs and medleys with their recordings.
 func (s *Store) ListRecordings(ctx context.Context) ([]RecordingSong, error) {
 	recs, err := loadRecordings(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	shifts := map[int64][]int{}
+	err = eachRow(ctx, s.db, `SELECT arrangement_id, pitch_shift FROM arrangement_cast WHERE pitch_shift IS NOT NULL ORDER BY arrangement_id, priority, id`, nil,
+		func(rows *sql.Rows) error {
+			var id int64
+			var shift string
+			if err := rows.Scan(&id, &shift); err != nil {
+				return err
+			}
+			if n := recording.Semitones(shift); n != 0 && !slices.Contains(shifts[id], n) {
+				shifts[id] = append(shifts[id], n)
+			}
+			return nil
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -67,11 +84,26 @@ func (s *Store) ListRecordings(ctx context.Context) ([]RecordingSong, error) {
 		if err := rows.Scan(&x.ID, &x.Title, &x.Artist, &x.Active); err != nil {
 			return err
 		}
+		x.Shifts = shifts[x.ID]
 		x.Recordings = append([]Recording{}, recs[x.ID]...)
 		list = append(list, x)
 		return nil
 	})
 	return list, err
+}
+
+// FindRecording returns one recording of a song.
+func (s *Store) FindRecording(ctx context.Context, arrangementID, mediaID int64) (Recording, error) {
+	recs, err := loadRecordings(ctx, s.db)
+	if err != nil {
+		return Recording{}, err
+	}
+	for _, r := range recs[arrangementID] {
+		if r.MediaID == mediaID {
+			return r, nil
+		}
+	}
+	return Recording{}, ErrSongNotFound
 }
 
 // UnassignedFile is a file of the MP3 folder that no song uses, with the songs it seems to belong to.
@@ -121,6 +153,7 @@ type NewRecording struct {
 	Path          string `json:"path"`
 	Kind          string `json:"kind"`
 	Label         string `json:"label"`
+	Default       bool   `json:"default,omitempty"` // Practice plays this one from now on
 }
 
 func checkRecording(kind string, label *string) error {
@@ -161,8 +194,8 @@ func (s *Store) AddRecordings(ctx context.Context, list []NewRecording, user str
 				ON CONFLICT DO UPDATE SET kind = excluded.kind, label = excluded.label`, r.ArrangementID, media, r.Kind, nullIfEmpty(r.Label)); err != nil {
 				return foreignKey(err, "the song no longer exists")
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ?, updated_at = ? WHERE id = ? AND audio_file_id IS NULL`,
-				media, now(), r.ArrangementID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET audio_file_id = ?1, updated_at = ?2 WHERE id = ?3 AND (audio_file_id IS NULL OR ?4 AND audio_file_id <> ?1)`,
+				media, now(), r.ArrangementID, r.Default); err != nil {
 				return err
 			}
 		}

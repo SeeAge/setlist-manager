@@ -14,7 +14,11 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-$(go env GOOS)} GOARCH=${TARGETARCH:-$(go env GOARCH)} \
     go build -trimpath -ldflags="-s -w" -o /setlist-manager .
 
-FROM scratch
+# Ubuntu instead of scratch for two programs that transpose recordings (internal/transpose).
+FROM ubuntu:24.04
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rubberband-cli lame && \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=build /setlist-manager /setlist-manager
 ENV SV_ADDR=:8080 \
     SV_LYRICS_DIR=/data/lyrics \

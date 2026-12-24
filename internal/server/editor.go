@@ -38,6 +38,7 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 	store := cfg.Editor
 	registerSongs(mux, store, cfg.Media)
 	registerRecordings(mux, store, cfg.Media)
+	registerTranspose(mux, cfg.Transpose)
 
 	mux.HandleFunc("GET /api/repertoire", func(w http.ResponseWriter, r *http.Request) {
 		rep, err := editor.LoadRepertoire(r.Context(), store.DB())

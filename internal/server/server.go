@@ -20,6 +20,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/msg"
 	"github.com/SeeAge/setlist-manager/internal/setlist"
 	"github.com/SeeAge/setlist-manager/internal/sheets"
+	"github.com/SeeAge/setlist-manager/internal/transpose"
 )
 
 const maxUpload = 2 << 20
@@ -39,6 +40,9 @@ type Band struct {
 	Sheets *sheets.Store
 	// Media links and serves the MP3s from the Nextcloud folder; nil = no MP3s.
 	Media *media.Library
+
+	// Transpose makes recordings higher or lower; nil = the programs for it are not installed.
+	Transpose *transpose.Queue
 
 	// Close ends the background work of the band and closes its database; nil = nothing to close.
 	Close func() error

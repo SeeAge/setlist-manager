@@ -56,7 +56,7 @@ Under “Upcoming gigs” the overview shows the next three planned setlists, wi
   lyrics and the colors in the browser.
   After an update the app shows “A new version of Setlist-Manager is available.” with “Reload” at the bottom
   (not on stage, never automatically).
-- **Docker image:** about 11 MB (`scratch` + static Go binary, SQLite without CGO), amd64 and arm64.
+- **Docker image:** about 140 MB (Ubuntu with Rubber Band and LAME for transposing, plus the static Go binary of about 11 MB, SQLite without CGO), amd64 and arm64.
 - **Texts:** the texts in the code are English, translations are in `ui/js/lang/`. `ui/js/i18n.js` describes how to add a language.
 
 ## Setlists (`#/editor`)
@@ -283,11 +283,17 @@ The files come from two places, one of them is enough:
   then are among the files without a song, with suggestions. “+” in a cell uploads a file for this song right away. If the name is taken by another file, a number is added.
 - **Renaming and deleting** an uploaded file: “⋯” at the recording or in the list of files. The songs keep a renamed file.
   Deleting takes the file away from all its songs and cannot be undone.
+- **Transposing** (repertoire/admin): “+” in the column Transposed → “Make it from the original …”, or “⋯” at any recording that is not transposed yet.
+  The pitch of the singers in the repertoire (“-1HT”) is suggested. The server makes a new MP3 (256 kbit/s) with the same speed and adds it to the song;
+  that takes a few minutes, one recording after the other. The recording it is made from stays as it is. Jobs that wait are lost if the server is restarted.
+  This needs the programs [Rubber Band](https://breakfastquay.com/rubberband/) (`rubberband`) and [LAME](https://lame.sourceforge.io/) (`lame`). They are in the Docker image; without them the app does
+  not offer transposing. M4A and AAC files cannot be transposed.
 - **Default (★):** the recording “Practice” plays unless another one is chosen there. The MP3 a song had before there were several recordings is its default.
 - The repertoire shows only the original of a song.
 - Stored in the table `recording`; the default is `arrangement.audio_file_id`.
 - API: `GET /api/recordings`, `GET /api/recordings/unassigned`, `POST /api/recordings`, `PUT` and `DELETE /api/recordings/<song>/<file>`;
-  uploaded files: `POST /api/media/files?name=<name>` (the body is the file), `PUT /api/media/files` (`path`, `name`), `DELETE /api/media/files?path=<path>`.
+  uploaded files: `POST /api/media/files?name=<name>` (the body is the file), `PUT /api/media/files` (`path`, `name`), `DELETE /api/media/files?path=<path>`;
+  transposing: `POST /api/recordings/<song>/<file>/transpose` (`semitones`, `default`), `GET /api/transpose` (waiting, running and just finished).
 
 ## Controls on stage
 

@@ -72,7 +72,7 @@ e.g. `SV_MEDIA_DIR_SECOND_BAND=/data/musik/Second Band/Songs`.
 3. Project name `setlist-manager`, path `/docker/setlist-manager/app`,
    source: use the existing `docker-compose.yml`.
 4. **Next** → (skip the web portal settings) → **Done**. Container Manager now builds
-   the image (1–3 minutes) and starts the container.
+   the image (3–5 minutes) and starts the container.
 5. Under **Container** → `setlist-manager` → **Log** there should be
    `Setlist-Manager listening … auth=true` and, with MP3s, `MP3s linked …`.
 

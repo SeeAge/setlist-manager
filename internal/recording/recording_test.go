@@ -57,3 +57,11 @@ func TestMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestSemitones(t *testing.T) {
+	for in, want := range map[string]int{"-1HT": -1, "+2HT": 2, "−3 HT": -3, " - 1 HT ": -1, "": 0, "?": 0, "Capo 1": 0, "-1HT/+2HT": 0, "-13HT": 0, "1HT": 0} {
+		if got := Semitones(in); got != want {
+			t.Errorf("%q: %d, want %d", in, got, want)
+		}
+	}
+}

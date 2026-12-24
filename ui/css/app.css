@@ -152,6 +152,8 @@ h1, h2, h3 { letter-spacing: -.01em; }
 .home-header :is(.status, .account-links) + .view-buttons { margin-left: 0; }
 .home-header .status { margin-left: auto; }
 .home h1 { color: var(--text); margin: .2em 0; font-size: 1.6rem; }
+.app-name { display: flex; align-items: center; gap: .45em; }
+.app-logo { width: 1.7em; height: 1.7em; border-radius: 22%; flex: none; }
 .home h2 { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; margin: 1.8rem 0 .7rem; }
 .status { font-size: .85rem; display: inline-flex; align-items: center; gap: .4em; color: var(--muted); }
 .status::before { content: ''; width: .55em; height: .55em; border-radius: 50%; background: currentColor; }

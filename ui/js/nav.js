@@ -9,6 +9,11 @@ import './theme.js';
 
 export const APP_NAME = 'Setlist-Manager';
 
+/** The logo in front of the app name; decorative, the name next to it says the same. */
+export function appLogo() {
+    return h('img', { class: 'app-logo', src: '/icons/icon-128.png', alt: '', width: 128, height: 128 });
+}
+
 export const TOOLS = {
     setlists: { name: t('Setlists'), href: '#/editor', icon: '☰',
         text: t('Plan gigs: put songs together by keyboard or drag and drop, attendance, length, print versions.') },

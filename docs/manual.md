@@ -110,6 +110,9 @@ Repertoire, gigs and setlists are stored in SQLite
   under 3 minutes green, up to 10 minutes yellow, above that red), reserve counted separately, duplicates (also across
   different versions of a work), fixed transitions (broken/missing, with “insert”), substitutes who cannot play a song
   or only with preparation, “RAUS” (German for “out”) in Solos / info.
+- **After a gig with a substitute:** “Can play the songs …” next to the substitute lists the songs of the setlist that are not
+  set to “Yes” for this person yet. One click sets them to “Yes” in the repertoire. Songs in reserve are listed but not ticked, “Not today” is left
+  out. Needs the right to edit the repertoire, and can be taken back there with “Undo”.
 - **Saving** happens automatically after every change. If somebody else has saved the setlist in the meantime,
   a message appears instead of silently overwriting it.
 - **Vocals:** every setlist from the editor appears directly in the live views.

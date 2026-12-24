@@ -127,6 +127,29 @@ export function substituteIssues(a, substitutes, persons) {
 }
 
 /**
+ * Songs to mark as "Yes" for a substitute after the gig: { open: [{ a, reserve, readiness }], known }.
+ * open: every version of the setlist once, in its order, that is not "Yes" yet; reserve = it is only in reserve,
+ * so it was possibly not played. known: number of songs with "Yes". Fillers and "Heute nicht" do not count.
+ */
+export function songsToLearn(sections, arrangements, personId) {
+    const songs = new Map();
+    for (const sec of sections) {
+        if (sec.kind === 'excluded') continue;
+        for (const e of sec.entries) {
+            const a = arrangements.get(e.arrangementId);
+            if (!isSong(a)) continue;
+            const reserve = sec.kind === 'reserve' || !!e.isReserve;
+            const seen = songs.get(a.id);
+            if (seen) seen.reserve &&= reserve;
+            else songs.set(a.id, { a, reserve, readiness: a.readiness[String(personId)] || '' });
+        }
+    }
+    const all = [...songs.values()];
+    const open = all.filter(s => s.readiness !== 'yes');
+    return { open, known: all.length - open.length };
+}
+
+/**
  * All live figures of the "Auswahl" sheet for a setlist:
  * - per entry: chosen cast, label, missing singer, duplicate, transition state, substitute warnings
  * - per section: song count and duration

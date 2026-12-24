@@ -13,9 +13,10 @@ import {
     indexRepertoire, searchSongs, chooseCast, castLabel, analyze, formatDuration, formatCount,
     moveEntries, stepTarget, isSong, padded, isMultiVoice, setlistFromTemplate, schedule, targetLevel, formatClockTime, listStats,
     insertSectionAfter, tidySections, nextSectionKind, GUITAR_CHANGE_TITLE, GUITAR_CHANGE_SEC,
-    substituteRoleOptions, parseSubstituteRole, substituteRoleKey, helpersFor, substituteIssues,
+    substituteRoleOptions, parseSubstituteRole, substituteRoleKey, helpersFor, substituteIssues, songsToLearn,
 } from './editor-core.js';
-import { clickSelection } from './songbase-core.js';
+import { clickSelection, READINESS } from './songbase-core.js';
+import { change as changeRepertoire } from './songbase.js';
 
 const LIB_HIDDEN_KEY = 'sv-editor-songliste-aus'; // '1' = song list hidden on this device
 const SECTION_KINDS = { set: t('Set'), encore: t('Encore'), reserve: t('Reserve'), excluded: t('Not today') };
@@ -41,6 +42,7 @@ async function api(path, options = {}) {
 }
 
 const canEdit = me => me.identity.roles.some(r => r === 'admin' || r === 'setlist');
+const canEditRepertoire = me => me.identity.roles.some(r => r === 'admin' || r === 'repertoire');
 const isAdmin = me => me.identity.roles.includes('admin');
 const today = () => new Date().toISOString().slice(0, 10);
 const formatDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
@@ -422,6 +424,10 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
             }));
             person.addEventListener('change', () => commit(s => { s.substitutes[i] = { ...s.substitutes[i], personId: Number(person.value) }; }));
             return h('span', { class: 'ed-sub' }, role, person,
+                canEditRepertoire(me) && h('button', {
+                    class: 'button small', title: t('After the gig: enter in the repertoire that {name} can play the songs of this setlist', { name: rep.persons.get(sub.personId)?.name ?? '?' }),
+                    onclick: () => learnDialog(sub.personId),
+                }, t('Can play the songs …')),
                 editable && h('button', { class: 'icon', title: t('Remove substitute'), onclick: () => commit(s => { s.substitutes.splice(i, 1); }) }, '×'));
         });
         if (draftSub) {
@@ -443,6 +449,59 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
                 class: 'button small', onclick: () => { draftSub = { roleKey: '' }; renderPeople(); substitutes.querySelector('.ed-sub.draft select')?.focus(); },
             }, t('+ Substitute')),
             !helpers.length && h('span', { class: 'hint' }, t('no substitutes in the song database'))].filter(Boolean));
+    }
+
+    /** After the gig: sets the songs of the setlist to "Yes" for a substitute in the repertoire. */
+    function learnDialog(personId) {
+        const name = rep.persons.get(personId)?.name ?? '?';
+        const { open, known } = songsToLearn(sl.sections, rep.arrangements, personId);
+        const boxes = open.map(s => h('input', { type: 'checkbox', value: s.a.id, checked: !s.reserve }));
+        const chosen = () => boxes.filter(b => b.checked).map(b => Number(b.value));
+        const submit = h('button', { type: 'submit', class: 'button primary' });
+        const error = h('p', { class: 'au-warn', role: 'alert', hidden: true });
+        const update = () => {
+            const n = chosen().length;
+            submit.textContent = tn(n, 'Set {n} song to “Yes”', 'Set {n} songs to “Yes”');
+            submit.disabled = !n;
+        };
+        const title = t('{name} can play these songs', { name });
+        const dialog = h('dialog', { class: 'au-dialog', 'aria-label': title }, h('form', {
+            onchange: update,
+            onsubmit: async e => {
+                e.preventDefault();
+                const ids = chosen();
+                submit.disabled = true;
+                error.hidden = true;
+                try {
+                    await changeRepertoire('/api/songs/bulk', tn(ids.length, '{name} can play {n} song', '{name} can play {n} songs', { name }),
+                        { method: 'POST', body: { ids, set: { readiness: { [personId]: 'yes' } } } });
+                } catch (err) {
+                    error.textContent = err.message;
+                    error.hidden = false;
+                    submit.disabled = false;
+                    return;
+                }
+                for (const id of ids) rep.arrangements.get(id).readiness[String(personId)] = 'yes';
+                dialog.close();
+                if (!ctx.alive) return;
+                renderDynamic();
+                if (!dirty && !saving) setStatus(tn(ids.length, '{name}: {n} song set to “Yes”', '{name}: {n} songs set to “Yes”', { name }), 'ok');
+            },
+        }, h('h2', {}, title),
+        open.length > 0 && h('p', { class: 'hint' }, t('Sets “Substitutes can play the song” to “Yes” in the repertoire. Songs in reserve are not ticked. You can take it back in the repertoire with “Undo”.')),
+        known > 0 && h('p', { class: 'hint' }, tn(known, '{n} song is already set to “Yes”.', '{n} songs are already set to “Yes”.')),
+        !open.length && !known && h('p', { class: 'hint' }, t('There are no songs in this setlist yet.')),
+        open.length > 0 && h('div', { class: 'au-choose' }, open.map((s, i) => h('label', {}, boxes[i], h('span', {}, s.a.title),
+            s.reserve && h('span', { class: 'tag' }, t('Reserve')),
+            s.readiness && h('span', { class: 'tag ' + (s.readiness === 'no' ? 'bad' : 'warn') }, t('so far: {answer}', { answer: READINESS[s.readiness] }))))),
+        error,
+        h('div', { class: 'au-buttons' }, open.length > 0 && submit,
+            h('button', { type: 'button', class: 'button', onclick: () => dialog.close() }, open.length ? t('Cancel') : t('Close')))));
+        dialog.addEventListener('keydown', e => e.stopPropagation()); // not for the setlist behind it
+        dialog.addEventListener('close', () => dialog.remove());
+        update();
+        app.append(dialog);
+        dialog.showModal();
     }
 
     const header = h('details', { class: 'ed-gig', open: true },

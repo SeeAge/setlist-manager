@@ -44,7 +44,7 @@ func newBandServer(t *testing.T) *bandServer {
 	t.Helper()
 	ctx := t.Context()
 	s := &bandServer{t: t, dir: filepath.Join(t.TempDir(), "bands"), music: musicFolder{t.TempDir()}}
-	first, err := openBand(ctx, filesOf(s.dir, defaultBandID), s.music, server.DefaultSettings(), true)
+	first, err := openBand(ctx, filesOf(s.dir, defaultBandID), s.music, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func newBandServer(t *testing.T) *bandServer {
 	}
 	t.Cleanup(func() { s.users.Close() })
 	s.h, err = server.New(server.Config{Bands: []server.Band{first}, Accounts: s.users,
-		BandFiles: &bandFolders{ctx: ctx, dir: s.dir, first: defaultBandID, music: s.music, settings: server.DefaultSettings()},
+		BandFiles: &bandFolders{ctx: ctx, dir: s.dir, first: defaultBandID, music: s.music},
 		UI:        fstest.MapFS{"index.html": {Data: []byte("app")}, "sw.js": {Data: []byte("x")}}})
 	if err != nil {
 		t.Fatal(err)

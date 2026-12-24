@@ -192,8 +192,8 @@ Singers of the band and substitutes with roles and colors. The page applies to t
 tile on the overview; buttons in the repertoire and in the lyrics colors lead here.
 
 - **Band/substitute, active, roles:** if someone has left, switch “active” off so that the history is kept.
-- **Screen color** (`person.color`): applies to setlists, repertoire, lyrics and the stage (instead of `singers` from
-  `SV_SETTINGS`). Singers with a color get a button in the lyrics editor.
+- **Screen color** (`person.color`): applies to setlists, repertoire, lyrics and the stage.
+  Singers with a color get a button in the lyrics editor.
 - **Print color** (`person.print_color`): title color in the print versions; without one the screen color is used.
 - **Saving:** at once after every change. Undo and redo work as in the repertoire, also for colors; each page
   only reverts its own changes.
@@ -439,7 +439,6 @@ Lyrics are looked up as `<LyricsFileName>.docx` in the lyrics folder.
 | Variable | Default | Meaning |
 |---|---|---|
 | `SV_ADDR` | `:8080` | address and port. Without `SV_AUTH_PASSWORD` only the port counts: the app is then only available on the computer itself |
-| `SV_SETTINGS` | – | JSON with colors of singers and guitar tunings, see `settings.example.json` |
 | `SV_MUSIC_DIR` | `/music` | music folder of all bands (read-only); the subfolder of each band is chosen in the app. Without Docker there is no default |
 | `SV_BANDS_DIR` | `/data/bands` | the bands, one folder each, see [Several bands](#several-bands). The folder above it is the data folder |
 | `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything, but only on the computer itself (`http://localhost:8080`), not from the network |
@@ -450,7 +449,7 @@ Lyrics are looked up as `<LyricsFileName>.docx` in the lyrics folder.
 
 Older versions had a variable for the MP3 folder of each band (`SV_MEDIA_DIR`, `SV_MEDIA_DIR_<ID>`, `SV_HOST_MEDIA`). If its folder lies in the
 music folder, the app takes it over at the first start and says so in the log; then the variable can be removed. Set `SV_HOST_MUSIC` (without Docker `SV_MUSIC_DIR`)
-to a folder that contains the MP3 folders of all bands. `SV_DB`, `SV_DATA_DIR` and `SV_LYRICS_DIR` are no longer used.
+to a folder that contains the MP3 folders of all bands. `SV_DB`, `SV_DATA_DIR`, `SV_LYRICS_DIR` and `SV_SETTINGS` are no longer used.
 
 The defaults are those of the Docker image; without Docker the paths start with `data/` in the current folder.
 

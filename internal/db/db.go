@@ -77,7 +77,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		CREATE INDEX IF NOT EXISTS ix_recording_media ON recording(media_file_id)`); err != nil {
 		return err
 	}
-	// Databases created by import_songbase.py or older versions before a column existed.
+	// Databases created by the former import from the Songbase or by older versions before a column existed.
 	columns := []struct{ table, column, def string }{
 		{"gig_participant", "replaces_person_id", "INTEGER REFERENCES person(id)"},
 		{"person", "color", "TEXT"},

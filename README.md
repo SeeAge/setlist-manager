@@ -1,5 +1,7 @@
 # Setlist-Manager
 
+[![Tests](https://github.com/SeeAge/setlist-manager/actions/workflows/test.yml/badge.svg)](https://github.com/SeeAge/setlist-manager/actions/workflows/test.yml)
+
 **Repertoire, setlists and stage view for cover bands, in one self-hosted web app.**
 
 Setlist-Manager accompanies a band from choosing the songs to the last note: maintain songs and singers,
@@ -102,6 +104,8 @@ docker run -d --name setlist-manager -p 8080:8080 \
 go test ./...               # server
 node --test jstest/*.mjs    # logic of the web app
 ```
+
+Both also run on GitHub for every pull request, together with a build of the Docker image.
 
 The screenshots show the dark theme. Print versions stay white like the paper. People and gigs are sample data, the lyrics shown are made up.
 

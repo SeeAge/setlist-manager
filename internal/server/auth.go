@@ -157,6 +157,9 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 	guard := newLoginGuard()
 	// Checking a password is expensive on purpose; two at a time keep the NAS responsive under attack.
 	slots := make(chan struct{}, 2)
+	// Without login everybody is admin and there may be no admin account at all, so nobody can be locked
+	// out. Once a password is set, EnsureEnvUser provides an admin.
+	needAdmin := cfg.RequireLogin
 
 	// checked runs a password check for key (IP or user), unless there were too many wrong ones.
 	checked := func(w http.ResponseWriter, r *http.Request, key string, check func() error) error {
@@ -301,7 +304,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 					}
 					keep = sessionToken(r)
 				}
-				err = store.Update(r.Context(), &u, req.Password, keep)
+				err = store.Update(r.Context(), &u, req.Password, keep, needAdmin)
 			}
 			if err != nil {
 				accountError(w, err)
@@ -323,7 +326,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 			httpError(w, http.StatusBadRequest, msg.New("you cannot delete yourself"))
 			return
 		}
-		if err := store.Delete(r.Context(), id); err != nil {
+		if err := store.Delete(r.Context(), id, needAdmin); err != nil {
 			accountError(w, err)
 			return
 		}

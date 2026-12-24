@@ -420,7 +420,9 @@ Administrators manage them under `#/users` (button “Users” on the overview).
   in a setlist, the user sees it, with the lyrics and sheet music of its songs; when removed, it is gone again. The setlist editor is view only for them and has no
   song list. The server refuses all other setlists and hands out only the songs of their own ones from the repertoire. A copy already saved offline stays on the device.
 - The first administrator comes from `SV_AUTH_USER`/`SV_AUTH_PASSWORD`. Without `SV_AUTH_PASSWORD` there is no login; the app is then only available on that PC itself, not from the network.
-- The last active administrator can neither be blocked nor deleted.
+- The last active administrator can neither be blocked nor deleted. Without a login this does not apply, all users can be deleted then.
+- To try out a user on a PC without a login, set `SV_AUTH_PASSWORD` for one start and sign in as that user, best in a private browser window.
+  Started without it again, the app has no login as before.
 - Vocals, Metronome, Keyboard and Practice show setlists saved on the device without a login and are never covered by the
   login window. In the other tools it appears on top of the page; afterwards you continue where you were, without losing input.
 

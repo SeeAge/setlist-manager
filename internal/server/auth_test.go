@@ -272,3 +272,30 @@ func TestLoginThrottleIPv6(t *testing.T) {
 		t.Errorf("IPv4: %s, %s", a, b)
 	}
 }
+
+// Without login there may be no admin account at all; users created to try them out must still go away.
+func TestUsersWithoutLogin(t *testing.T) {
+	store, err := accounts.Open(context.Background(), filepath.Join(t.TempDir(), "users.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	h, err := New(Config{Bands: []Band{testBand(t, "first-band", "First Band")}, UI: fstest.MapFS{}, Accounts: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rights := range []string{`"band":"first-band"`, `"admin":true`} {
+		var u accounts.User
+		rec := send(h, nil, "POST", "/api/users", `{"login":"test","active":true,"password":"long enough",`+rights+`}`)
+		if err := json.Unmarshal(rec.Body.Bytes(), &u); err != nil || rec.Code != 200 {
+			t.Fatalf("create %s: %d %s", rights, rec.Code, rec.Body)
+		}
+		path := fmt.Sprintf("/api/users/%d", u.ID)
+		if rec := send(h, nil, "PUT", path, `{"login":"test","name":"Test","active":false,`+rights+`}`); rec.Code != 200 {
+			t.Errorf("block %s: %d %s", rights, rec.Code, rec.Body)
+		}
+		if rec := send(h, nil, "DELETE", path, ""); rec.Code != 204 {
+			t.Errorf("delete %s: %d %s", rights, rec.Code, rec.Body)
+		}
+	}
+}

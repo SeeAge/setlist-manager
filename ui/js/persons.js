@@ -1,4 +1,4 @@
-// Persons (#/personen): band members and substitutes with roles and their colors. A color belongs to the
+// Persons (#/people): band members and substitutes with roles and their colors. A color belongs to the
 // person and holds in the whole app: lyrics, setlists and stage (screen color), print versions (print color).
 // Viewing works for everyone signed in, changes need the role repertoire (or admin).
 import { serverError, t, tn, tx } from './i18n.js';
@@ -194,17 +194,17 @@ export function renderPersons(app) {
     const prev = window.svPreviousHash || '';
     app.replaceChildren(h('div', { class: 'home persons-page' },
         h('header', { class: 'home-header' }, homeLink(),
-            /^#\/texte\/(\d+|farben)/.test(prev) ? toolButton('lyrics', prev, '← Lyrics') : repertoireLink(),
-            h('h1', {}, TOOLS.personen.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
+            /^#\/lyrics\/(\d+|colors)/.test(prev) ? toolButton('lyrics', prev, '← Lyrics') : repertoireLink(),
+            h('h1', {}, TOOLS.people.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message,
         h('p', { class: 'hint' }, t('Singers of the band and substitutes. Instrumentalists of the band are not listed. '),
             t('If someone has left, switch “active” off so the history is kept.')),
         h('p', { class: 'hint' }, t('The screen color applies to setlists, repertoire, lyrics and the stage, the print color to the titles in the print versions. '),
             tx('White paper needs darker colors. Colors for voices such as second voice or duet are under {link}.', {
-                link: h('a', { class: 't-lyrics', href: TOOLS.farben.href }, TOOLS.farben.name),
+                link: h('a', { class: 't-lyrics', href: TOOLS.colors.href }, TOOLS.colors.name),
             })),
         newForm, list));
-    setTitle(TOOLS.personen.name);
+    setTitle(TOOLS.people.name);
 
     function onKey(e) {
         const key = e.key?.toLowerCase(); // autofill sends keydown without a key

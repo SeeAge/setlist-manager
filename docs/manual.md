@@ -13,19 +13,21 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 | Name | Address | Purpose |
 |---|---|---|
 | **Setlists** | `#/editor` | plan gigs, put songs together, print versions |
-| **Vocals** | `#/buehne` | setlist and lyrics at the gig for the singers, offline, foot switch |
-| **Metronome** | `#/metronom` | setlist with tempo and a metronome for each song for the drummer, offline |
+| **Vocals** | `#/vocals` | setlist and lyrics at the gig for the singers, offline, foot switch |
+| **Metronome** | `#/metronome` | setlist with tempo and a metronome for each song for the drummer, offline |
 | **Keyboard** | `#/keyboard` | setlist with sheet music for the keyboard player, offline |
-| **Practice** | `#/ueben` | listen to the MP3s of a setlist in order, also offline |
+| **Practice** | `#/practice` | listen to the MP3s of a setlist in order, also offline |
 | **Repertoire** | `#/songs` | songs, versions, singers, keys, files |
 | **Audio** | `#/audio` | recordings of every song (original, transposed, rehearsal, karaoke, second voice) with a player |
-| **Lyrics** | `#/texte` | edit lyrics |
-| **Sheet music** | `#/noten` | edit sheet music and notes, DOCX import |
-| **People** | `#/personen` | band and substitutes, colors of the singers |
-| **Lyrics colors** | `#/texte/farben` | colors for voices |
+| **Lyrics** | `#/lyrics` | edit lyrics |
+| **Sheet music** | `#/sheets` | edit sheet music and notes, DOCX import |
+| **People** | `#/people` | band and substitutes, colors of the singers |
+| **Lyrics colors** | `#/lyrics/colors` | colors for voices |
 | **Bands** | `#/bands` | create, rename and delete bands, administrators only |
-| **Users** | `#/benutzer` | users and rights, administrators only |
-| **My account** | `#/konto` | change your own password, sign out |
+| **Users** | `#/users` | users and rights, administrators only |
+| **My account** | `#/account` | change your own password, sign out |
+
+The former German addresses (`#/buehne`, `#/texte` …) lead to the current ones, so old bookmarks keep working (`ui/js/addresses.js`).
 
 Under “Upcoming gigs” the overview shows the next three planned setlists, with buttons for the editor, printing and the live views.
 
@@ -180,7 +182,7 @@ The repertoire as a table and a form for editing, directly on the database.
 
 To try it out: `go run . -demo` fills an empty database with a small demo repertoire.
 
-## People (`#/personen`)
+## People (`#/people`)
 
 Singers of the band and substitutes with roles and colors. The page applies to the whole app and has its own
 tile on the overview; buttons in the repertoire and in the lyrics colors lead here.
@@ -193,7 +195,7 @@ tile on the overview; buttons in the repertoire and in the lyrics colors lead he
   only reverts its own changes.
 - Everyone signed in may view, only the roles repertoire and admin may edit.
 
-## Lyrics (`#/texte`)
+## Lyrics (`#/lyrics`)
 
 The lyrics are stored in the database (table `lyrics`) and edited in the app, also on a tablet.
 DOCX files are only a source for the import.
@@ -205,8 +207,8 @@ DOCX files are only a source for the import.
   - *Voices* (default): lead voice white, second voice blue, duet green, all pink (no button),
     audience orange, instructions yellow.
   - *People* (when everyone sings): several voices white, and one button per singer with a color.
-  - Labels, colors and buttons of the voices are set under `#/texte/farben`, the colors of the singers under
-    `#/personen`.
+  - Labels, colors and buttons of the voices are set under `#/lyrics/colors`, the colors of the singers under
+    `#/people`.
   - The role is stored (`data-voice="duet"`, `data-voice="p3"` …), not the color: a changed color
     applies to all lyrics at once.
 - **Formatting:** also free colors from DOCX (e.g. orange strumming arrows in chord lines), text size,
@@ -222,7 +224,7 @@ DOCX files are only a source for the import.
   Reload setlists saved offline with “Update offline copy” so that changes reach the device.
 - The roles `admin` and `repertoire` may edit, everyone may read.
 
-## Sheet music and Keyboard (`#/noten`, `#/keyboard`)
+## Sheet music and Keyboard (`#/sheets`, `#/keyboard`)
 
 Sheet music and notes for the keyboard player. **Sheet music** is the list with the editor, **Keyboard** the live view: same
 controls as “Vocals”, but with sheet music instead of lyrics. It only stops at songs with sheet music (marked ♩ in the list) and at breaks.
@@ -244,7 +246,7 @@ controls as “Vocals”, but with sheet music instead of lyrics. It only stops 
 - CSV setlists have no sheet music and are therefore missing under “Keyboard”.
 - Stored in the tables `sheet`, `arrangement_sheet` and `sheet_image` of the band database. The server deletes images that no sheet needs any more at startup.
 
-## Practice: MP3s of the setlist (`#/ueben`)
+## Practice: MP3s of the setlist (`#/practice`)
 
 The MP3s are uploaded in the app (see [Audio](#audio-recordings-of-the-songs-audio)) or stay where they are, for example in a Nextcloud: the container
 mounts that MP3 folder read-only (`SV_MEDIA_DIR`), nothing is copied.
@@ -331,7 +333,7 @@ print versions: ticks show or hide columns, the handle ⠿ (or the arrow keys) m
 
 ### Missing lyrics, sheet music and BPM
 
-Every live view shows whether its data is missing for a song in the setlist: lyrics (`#/buehne`), sheet music (`#/keyboard`) or BPM (`#/metronom`).
+Every live view shows whether its data is missing for a song in the setlist: lyrics (`#/vocals`), sheet music (`#/keyboard`) or BPM (`#/metronome`).
 
 - **List of setlists:** below every setlist “✓ … complete” or the affected songs by title.
 - **Setlist:** a label at the song (⚠ on a phone) and the number in the footer; tapping the number jumps to the next affected song.
@@ -341,7 +343,7 @@ Every live view shows whether its data is missing for a song in the setlist: lyr
   Medleys (type “Medley” in the repertoire) may have no BPM.
 - For setlists saved offline, the data on the device counts. If the server has more in the meantime, the list asks for “Update offline copy”.
 
-## Metronome (`#/metronom`)
+## Metronome (`#/metronome`)
 
 The live view for the drummer, meant for a tablet in landscape format: same setlist, same controls (swipe, double tap,
 foot switch D/A, “← Setlist”, A−/A+), but with the tempo of each song in the list and a metronome instead of the lyrics.
@@ -392,7 +394,7 @@ data/users.sqlite                       users of all bands
 ## Users and rights
 
 Users apply to all bands and are therefore stored centrally in `data/users.sqlite` (`internal/accounts`), not in the band databases.
-Administrators manage them under `#/benutzer` (button “Users” on the overview).
+Administrators manage them under `#/users` (button “Users” on the overview).
 
 | Right | may |
 |---|---|

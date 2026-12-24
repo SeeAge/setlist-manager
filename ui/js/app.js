@@ -1,6 +1,7 @@
-// Setlist-Manager web app: overview of all tools (#/), stage setlists (#/buehne) and stage view (#/buehne/<id>),
-// and the same two pages for the drummer with a metronome (#/metronom, #/metronom/<id>) and for the keyboarder
+// Setlist-Manager web app: overview of all tools (#/), stage setlists (#/vocals) and stage view (#/vocals/<id>),
+// and the same two pages for the drummer with a metronome (#/metronome, #/metronome/<id>) and for the keyboarder
 // with sheets (#/keyboard, #/keyboard/<id>) instead of the lyrics.
+import './addresses.js'; // first: turns former addresses into the current ones
 import { locale, t, tn, tx } from './i18n.js';
 import { sectionText, breakText, songText, singerText } from './data-texts.js';
 import {
@@ -40,8 +41,6 @@ const SOURCE_URL = 'https://github.com/SeeAge/setlist-manager';
 let cleanup = null;
 let songbase = null;
 function route() {
-    // Former address, for bookmarks.
-    if (/^#\/songs\/personen\b/.test(location.hash)) { location.replace(TOOLS.personen.href); return; }
     if (substituteView() && !openToSubstitutes(location.hash)) { location.replace('#/'); return; }
     trackReturn(location.hash);
     const s = location.hash.match(/^#\/songs(?:\/(\w+))?\/?$/);
@@ -49,21 +48,21 @@ function route() {
     if (s && songbase) { songbase.select(s[1]); return; }
     if (cleanup) { cleanup(); cleanup = null; }
     songbase = null;
-    const m = location.hash.match(/^#\/(buehne|metronom|keyboard)(?:\/([A-Za-z0-9]+))?/);
+    const m = location.hash.match(/^#\/(vocals|metronome|keyboard)(?:\/([A-Za-z0-9]+))?/);
     // The stage is black in both themes.
     document.documentElement.classList.toggle('on-stage', !!m?.[2]);
     document.documentElement.dataset.tool = toolForHash(location.hash);
     window.svTheme.apply();
     const e = location.hash.match(/^#\/editor(?:\/(\d+))?/);
-    const p = location.hash.match(/^#\/druck\/(\d+)(?:\/(\w+))?/);
-    const t = location.hash.match(/^#\/texte(?:\/(\d+|neu|farben))?/);
-    const n = location.hash.match(/^#\/noten(?:\/(\d+|neu))?/);
-    const u = location.hash.match(/^#\/ueben(?:\/([A-Za-z0-9]+))?/);
+    const p = location.hash.match(/^#\/print\/(\d+)(?:\/(\w+))?/);
+    const t = location.hash.match(/^#\/lyrics(?:\/(\d+|new|colors))?/);
+    const n = location.hash.match(/^#\/sheets(?:\/(\d+|new))?/);
+    const u = location.hash.match(/^#\/practice(?:\/([A-Za-z0-9]+))?/);
     if (m?.[2]) renderStage(m[2], m[1]);
     else if (u?.[1]) cleanup = renderPlayer(app, u[1]);
     else if (u) cleanup = renderPracticeList(app);
     else if (m) renderStageList(m[1]);
-    else if (t?.[1] === 'farben') cleanup = renderColorSettings(app);
+    else if (t?.[1] === 'colors') cleanup = renderColorSettings(app);
     else if (t?.[1]) cleanup = renderTextEditor(app, LYRICS, t[1]);
     else if (t) cleanup = renderTextList(app, LYRICS);
     else if (n?.[1]) cleanup = renderTextEditor(app, SHEETS, n[1]);
@@ -72,11 +71,11 @@ function route() {
     else if (s) { songbase = renderSongbase(app, s[1]); cleanup = songbase.cleanup; }
     else if (e?.[1]) cleanup = renderEditor(app, Number(e[1]));
     else if (e) cleanup = renderEditorList(app);
-    else if (/^#\/personen\b/.test(location.hash)) cleanup = renderPersons(app);
+    else if (/^#\/people\b/.test(location.hash)) cleanup = renderPersons(app);
     else if (/^#\/audio\b/.test(location.hash)) cleanup = renderAudio(app);
     else if (/^#\/bands\b/.test(location.hash)) renderBands(app);
-    else if (/^#\/benutzer\b/.test(location.hash)) renderUsers(app);
-    else if (/^#\/konto\b/.test(location.hash)) renderAccount(app);
+    else if (/^#\/users\b/.test(location.hash)) renderUsers(app);
+    else if (/^#\/account\b/.test(location.hash)) renderAccount(app);
     else renderHome();
 }
 // The server offers other bands than this device knew: the overview starts anew, a tool in use is left alone.
@@ -104,9 +103,9 @@ function renderHome() {
         h('header', { class: 'home-header' }, h('h1', {}, APP_NAME), status, accountLinks(), languageSelect(), viewButtons()),
         bandSwitch(),
         h('h2', {}, t('Gig##overview')),
-        h('nav', { class: 'tiles' }, !substitute && tile('setlisten'), tile('buehne'), tile('metronom'), tile('keyboard'), tile('ueben'), substitute && tile('audio')),
+        h('nav', { class: 'tiles' }, !substitute && tile('setlists'), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),
         !substitute && h('h2', {}, t('Maintain the repertoire')),
-        !substitute && h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('noten'), tile('personen')),
+        !substitute && h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('sheets'), tile('people')),
         h('h2', {}, t('Upcoming gigs')),
         upcoming,
         h('footer', { class: 'hint' }, tx('Free software under the {link}.',
@@ -126,8 +125,8 @@ function renderHome() {
         }
         if (!setlists) {
             upcoming.replaceChildren(h('li', { class: 'hint' }, tx('Not available without a connection. You will find saved setlists under {vocals}, {metronome} and {keyboard}.', {
-                vocals: h('a', { class: 't-buehne', href: TOOLS.buehne.href }, TOOLS.buehne.name),
-                metronome: h('a', { class: 't-metronom', href: TOOLS.metronom.href }, TOOLS.metronom.name),
+                vocals: h('a', { class: 't-vocals', href: TOOLS.vocals.href }, TOOLS.vocals.name),
+                metronome: h('a', { class: 't-metronome', href: TOOLS.metronome.href }, TOOLS.metronome.name),
                 keyboard: h('a', { class: 't-keyboard', href: TOOLS.keyboard.href }, TOOLS.keyboard.name),
             })));
             return;
@@ -136,27 +135,27 @@ function renderHome() {
         const next = setlists.filter(s => s.date && s.date >= from).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
         upcoming.replaceChildren(...next.map(s => h('li', {},
             h('div', { class: 'setlist-info' },
-                h('a', { class: 'setlist-name', href: substitute ? `#/buehne/e${s.id}` : `#/editor/${s.id}` }, s.name),
+                h('a', { class: 'setlist-name', href: substitute ? `#/vocals/e${s.id}` : `#/editor/${s.id}` }, s.name),
                 h('span', { class: 'setlist-meta' }, [new Date(s.date + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }), s.venue, listStats(s)].filter(Boolean).join(' · '))),
             h('div', { class: 'setlist-actions' },
-                !substitute && toolButton('setlisten', `#/editor/${s.id}`, t('Edit')),
-                !substitute && toolButton('setlisten', `#/druck/${s.id}/normal`, t('Print')),
-                toolButton('ueben', `#/ueben/e${s.id}`, TOOLS.ueben.name),
-                toolButton('metronom', `#/metronom/e${s.id}`, TOOLS.metronom.name),
+                !substitute && toolButton('setlists', `#/editor/${s.id}`, t('Edit')),
+                !substitute && toolButton('setlists', `#/print/${s.id}/normal`, t('Print')),
+                toolButton('practice', `#/practice/e${s.id}`, TOOLS.practice.name),
+                toolButton('metronome', `#/metronome/e${s.id}`, TOOLS.metronome.name),
                 toolButton('keyboard', `#/keyboard/e${s.id}`, TOOLS.keyboard.name),
-                toolButton('buehne', `#/buehne/e${s.id}`, TOOLS.buehne.name)))));
+                toolButton('vocals', `#/vocals/e${s.id}`, TOOLS.vocals.name)))));
         if (!next.length) upcoming.append(h('li', { class: 'hint' }, substitute ? t('No upcoming gigs with you as a substitute.') : tx('No upcoming gigs. Add new ones under {link}.', {
-            link: h('a', { class: 't-setlisten', href: TOOLS.setlisten.href }, TOOLS.setlisten.name),
+            link: h('a', { class: 't-setlists', href: TOOLS.setlists.href }, TOOLS.setlists.name),
         })));
     })();
 }
 
 // ---------------------------------------------------------------- Missing lyrics, sheets and tempos
 
-const GAPS_NONE = { buehne: t('Lyrics complete'), metronom: t('BPM complete'), keyboard: t('Sheet music complete') };
-const GAP_LABEL = { buehne: t('No lyrics'), metronom: t('No BPM'), keyboard: t('No sheet music') };
+const GAPS_NONE = { vocals: t('Lyrics complete'), metronome: t('BPM complete'), keyboard: t('Sheet music complete') };
+const GAP_LABEL = { vocals: t('No lyrics'), metronome: t('No BPM'), keyboard: t('No sheet music') };
 /** Titles that lack the data of this tool. A tempo the drummer set on this device counts as there. */
-const gapsFor = (tool, gaps) => tool === 'keyboard' ? gaps.sheets : tool !== 'metronom' ? gaps.lyrics
+const gapsFor = (tool, gaps) => tool === 'keyboard' ? gaps.sheets : tool !== 'metronome' ? gaps.lyrics
     : gaps.bpm.filter(songName => !entryConfig({ songName }).bpm);
 
 /**
@@ -178,9 +177,9 @@ function gapLine(tool, server, copy) {
 
 // ---------------------------------------------------------------- Stage setlists
 
-/** Setlists for the stage; tool 'metronom' leads to the metronome, 'keyboard' to the sheets instead of the lyrics. */
+/** Setlists for the stage; tool 'metronome' leads to the metronome, 'keyboard' to the sheets instead of the lyrics. */
 async function renderStageList(tool) {
-    const metro = tool === 'metronom', keys = tool === 'keyboard', substitute = substituteView();
+    const metro = tool === 'metronome', keys = tool === 'keyboard', substitute = substituteView();
     setTitle(TOOLS[tool].name);
     const status = h('span', { class: 'status' }, t('Loading …'));
     const message = h('div', { class: 'message', hidden: true });
@@ -285,8 +284,8 @@ async function renderStageList(tool) {
 
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS[tool].name),
-            !substitute && h('a', { class: 'button tool-link t-setlisten', href: TOOLS.setlisten.href, title: t('Edit setlists') }, `${TOOLS.setlisten.icon} ${TOOLS.setlisten.name}`),
-            keys && !substitute && h('a', { class: 'button tool-link t-noten', href: TOOLS.noten.href, title: t('Edit and import sheet music') }, `${TOOLS.noten.icon} ${TOOLS.noten.name}`),
+            !substitute && h('a', { class: 'button tool-link t-setlists', href: TOOLS.setlists.href, title: t('Edit setlists') }, `${TOOLS.setlists.icon} ${TOOLS.setlists.name}`),
+            keys && !substitute && h('a', { class: 'button tool-link t-sheets', href: TOOLS.sheets.href, title: t('Edit and import sheet music') }, `${TOOLS.sheets.icon} ${TOOLS.sheets.name}`),
             status, viewButtons()),
         message,
         upload,
@@ -317,8 +316,8 @@ const KEYS = {
 
 // Text size of setlist and lyrics, separately and per device (a tablet needs more than the PC monitor).
 const ZOOM_KEYS = {
-    buehne: { list: 'sv-stage-zoom-list', lyrics: 'sv-stage-zoom-lyrics' },
-    metronom: { list: 'sv-metronome-zoom-list', lyrics: 'sv-metronome-zoom-song' },
+    vocals: { list: 'sv-stage-zoom-list', lyrics: 'sv-stage-zoom-lyrics' },
+    metronome: { list: 'sv-metronome-zoom-list', lyrics: 'sv-metronome-zoom-song' },
     keyboard: { list: 'sv-keyboard-zoom-list', lyrics: 'sv-keyboard-zoom-sheet' },
 };
 function loadZoom(key) {
@@ -326,9 +325,9 @@ function loadZoom(key) {
     return v > 0 ? stepZoom(v, 0) : 1;
 }
 
-/** Setlist and song view. tool 'buehne' shows the lyrics of a song, 'metronom' its metronome, 'keyboard' its sheet. */
+/** Setlist and song view. tool 'vocals' shows the lyrics of a song, 'metronome' its metronome, 'keyboard' its sheet. */
 async function renderStage(id, tool) {
-    const metro = tool === 'metronom' ? createMetronome({ onChange: () => drawTempos() }) : null;
+    const metro = tool === 'metronome' ? createMetronome({ onChange: () => drawTempos() }) : null;
     const keys = tool === 'keyboard';
     // Song rows that open something, and where the footswitch stops.
     const opens = metro ? isSong : keys ? hasSheet : hasLyrics;
@@ -347,7 +346,7 @@ async function renderStage(id, tool) {
     setTitle(setlist.name, TOOLS[tool].name);
     // Back to where the stage was opened (a setlist in the editor), else to the stage setlists.
     const prev = window.svPreviousHash || '';
-    const back = /^#\/editor\/\d+/.test(prev) ? [prev, TOOLS.setlisten.name] : [TOOLS[tool].href, TOOLS[tool].name];
+    const back = /^#\/editor\/\d+/.test(prev) ? [prev, TOOLS.setlists.name] : [TOOLS[tool].href, TOOLS[tool].name];
     applyVoiceColors(settings);
     const nav = new StageNavigator(setlist.entries, metro ? isMetronomeStop : keys ? isSheetStop : undefined);
     let lyricsOpenedAt = Date.now();

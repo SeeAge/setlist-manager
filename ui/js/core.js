@@ -184,12 +184,12 @@ export const isDoubleTap = (first, second) => !!first && second.t - first.t <= 3
 
 /**
  * Setlist to return to from the Repertoire, carried along with every page change: the one last open in the
- * editor, as long as only Repertoire, Lyrics and Noten follow. null once the user went anywhere else.
+ * editor, as long as only Repertoire, Lyrics and Sheet music follow. null once the user went anywhere else.
  */
 export function returnSetlist(current, hash) {
     const editor = /^#\/editor\/(\d+)/.exec(hash);
     if (editor) return editor[1];
-    return /^#\/(songs|personen|texte|noten)\b/.test(hash) ? current : null;
+    return /^#\/(songs|people|lyrics|sheets)\b/.test(hash) ? current : null;
 }
 
 /** Setlist from the editor (id "e<number>"), not an uploaded CSV (12 random hex digits, may also start with "e"). */

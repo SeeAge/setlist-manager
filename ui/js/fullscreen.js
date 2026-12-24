@@ -1,5 +1,5 @@
 // Fullscreen for the whole app. The app is one page (hash routes), so fullscreen survives moving
-// between the tools. Only a real page load ends it (other band, "Neu laden"); then the next tap brings
+// between the tools. Only a real page load ends it (other band, "Reload"); then the next tap brings
 // it back, because browsers allow fullscreen only as the answer to a tap.
 import { t } from './i18n.js';
 import { h } from './dom.js';

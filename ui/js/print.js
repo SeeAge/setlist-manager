@@ -1,4 +1,4 @@
-// Print versions of a setlist (#/druck/<id>/<profile>) for musicians and technicians:
+// Print versions of a setlist (#/print/<id>/<profile>) for musicians and technicians:
 // Normal, Stage, Mischer (FOH) and Licht, like the "… Version" sheets of the old setlist file.
 // One page with a print button; the browser saves it as PDF. Every row is printed, also songs
 // that appear twice (the old sheet dropped those through FILTER(UNIQUE(…))).
@@ -55,9 +55,9 @@ const CHOICE = ['nr', 'title', 'artist', 'singer', 'pitch', 'guitar', 'bass', 'k
 export const PROFILES = {
     normal: { name: t('Normal##print'), size: 10, plainSinger: true, columns: ['nr', 'title', 'singer', 'pitch', 'guitar', 'key'] },
     stage: { name: t('Stage'), size: 16, columns: ['title', 'guitar', 'key', 'startBy'] },
-    mischer: { name: t('Mixer'), size: 10, landscape: true, legend: true, plainSinger: true, alertSolos: true, wideSolos: true, columns: ['nr', 'title', 'singer', 'guitar', 'solos', 'reserve'] },
-    licht: { name: t('Lights'), size: 10, columns: ['nr', 'title', 'reserve', 'light'] },
-    gross: { name: t('Large'), size: 20, columns: ['title', 'guitar'] },
+    mixer: { name: t('Mixer'), size: 10, landscape: true, legend: true, plainSinger: true, alertSolos: true, wideSolos: true, columns: ['nr', 'title', 'singer', 'guitar', 'solos', 'reserve'] },
+    lights: { name: t('Lights'), size: 10, columns: ['nr', 'title', 'reserve', 'light'] },
+    large: { name: t('Large'), size: 20, columns: ['title', 'guitar'] },
     drums: { name: t('Drums'), size: 20, columns: ['title', 'bpm'] },
     // GEMA list of works: every work played once (sets and encore, without reserve, fillers and breaks).
     gema: { name: t('GEMA'), size: 10, gema: true, columns: ['nr', 'artist', 'songTitle'] },
@@ -106,7 +106,7 @@ export function renderPrint(app, id, profileKey) {
             const canSave = !!me?.identity?.roles?.some(r => r === 'admin' || r === 'setlist');
             draw(app, indexRepertoire(repData), sl, settings, profileKey in PROFILES ? profileKey : 'normal', profile, sizes, columns, canSave);
         } catch (e) {
-            if (alive) app.replaceChildren(h('div', { class: 'print-page' }, h('p', {}, e.message), h('a', { class: 'button', href: TOOLS.setlisten.href }, `← ${TOOLS.setlisten.name}`), ' ', homeLink()));
+            if (alive) app.replaceChildren(h('div', { class: 'print-page' }, h('p', {}, e.message), h('a', { class: 'button', href: TOOLS.setlists.href }, `← ${TOOLS.setlists.name}`), ' ', homeLink()));
         }
     })();
     return () => { alive = false; pageStyle.remove(); document.documentElement.classList.remove('printing'); };
@@ -268,11 +268,11 @@ function draw(app, rep, sl, settings, key, profile, sizes, storedColumns, canSav
     const durationSec = sl.paddingPct ? totals.paddedSec : totals.durationSec;
 
     layout.append(h('div', { class: 'print-sheet' }, table));
-    app.replaceChildren(h('div', { class: 'print-page' + (profile.landscape ? ' landscape' : '') + (key === 'gross' || key === 'drums' ? ' grey-heads' : '') },
+    app.replaceChildren(h('div', { class: 'print-page' + (profile.landscape ? ' landscape' : '') + (key === 'large' || key === 'drums' ? ' grey-heads' : '') },
         h('nav', { class: 'print-tools' },
             homeLink({ small: true }),
             h('a', { class: 'button small', href: `#/editor/${sl.id}` }, t('← Setlist')),
-            Object.entries(PROFILES).map(([k, p]) => h('a', { class: 'button small' + (k === key ? ' primary' : ''), href: `#/druck/${sl.id}/${k}` }, p.name)),
+            Object.entries(PROFILES).map(([k, p]) => h('a', { class: 'button small' + (k === key ? ' primary' : ''), href: `#/print/${sl.id}/${k}` }, p.name)),
             sizeTools,
             columnsButton,
             fullscreenToggle(),

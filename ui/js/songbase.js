@@ -1,5 +1,5 @@
 // Songbase: the repertoire as a table like the old Songbase sheet (#/songs), with a form to edit
-// one song (#/songs/<id>, #/songs/neu). Band members and substitutes have their own page (persons.js).
+// one song (#/songs/<id>, #/songs/new). Band members and substitutes have their own page (persons.js).
 // Viewing works for everyone signed in, changes need the role repertoire (or admin).
 import { locale, serverError, t, tn, tx } from './i18n.js';
 import { durationInput, h } from './dom.js';
@@ -23,7 +23,7 @@ const TUNINGS = ['E', 'Es', 'D', 'DD', 'DDs', 'A'];
 // edit: cells of the table are inputs ("Direkt bearbeiten").
 const view = { query: '', genre: '', singer: 0, status: 'active', kind: 'songs', sub: 0, subState: 'all', sort: 'title', dir: 1, cols: {}, edit: false };
 const LONG_PRESS_MS = 450;
-let prefill = null; // song for #/songs/neu ("Neue Fassung")
+let prefill = null; // song for #/songs/new ("New version")
 
 // Own changes since the page was loaded, for undo and redo: { id, label }. The server keeps what each step
 // changed and sends its id in the header Undo-Step (internal/editor/undo.go).
@@ -72,7 +72,7 @@ async function api(path, { label, ...options } = {}) {
 const canEdit = me => me.identity.roles.some(r => r === 'admin' || r === 'repertoire');
 
 /**
- * Renders the Songbase. sel: undefined (only the table), 'neu', 'auswahl' (several songs) or a song id.
+ * Renders the Songbase. sel: undefined (only the table), 'new', 'selection' (several songs) or a song id.
  * Returns { select(sel), cleanup() }: select switches the panel without rebuilding the table.
  */
 export function renderSongbase(app, sel) {
@@ -125,7 +125,7 @@ export function renderSongbase(app, sel) {
         type: 'button', class: 'button small sb-colreset', hidden: true, title: t('Clear all filters in the column headings'),
         onclick: () => { view.cols = {}; closeMenu(); drawHead(); drawRows(); },
     });
-    const newBtn = h('a', { class: 'button primary', href: '#/songs/neu', hidden: true }, t('+ Song'));
+    const newBtn = h('a', { class: 'button primary', href: '#/songs/new', hidden: true }, t('+ Song'));
     const editBtn = h('button', {
         type: 'button', class: 'button', hidden: true, onclick: () => setEdit(!view.edit),
         title: t('Change title, length, singers, keys, info, BPM, year and genre right in the table'),
@@ -149,7 +149,7 @@ export function renderSongbase(app, sel) {
             stepInfo, h('span', { class: 'sb-steps' }, undoBtn, redoBtn),
             editBtn,
             newBtn,
-            h('a', { class: 'button tool-link t-personen', href: TOOLS.personen.href, onclick: leaveGuard }, TOOLS.personen.name),
+            h('a', { class: 'button tool-link t-people', href: TOOLS.people.href, onclick: leaveGuard }, TOOLS.people.name),
             viewButtons()),
         h('div', { class: 'sb-toolbar' }, search, genreSel, singerSel, statusSel, kindSel, subSel, subStateSel, colReset));
     const root = h('div', { class: 'songbase' }, head, message, body);
@@ -443,9 +443,9 @@ export function renderSongbase(app, sel) {
             ed ? cell('year', 'opt') : h('td', { class: 'num opt' }, a.year || ''),
             ed ? cell('genre', 'opt', 'genre') : h('td', { class: 'opt' }, a.genre),
             h('td', { class: 'opt wide sb-files' },
-                a.lyricsId ? h('a', { class: 'tag ok lyrics-link t-lyrics', href: `#/texte/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: e => e.stopPropagation() }, t('Lyrics'))
+                a.lyricsId ? h('a', { class: 'tag ok lyrics-link t-lyrics', href: `#/lyrics/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: e => e.stopPropagation() }, t('Lyrics'))
                     : a.lyrics && h('span', { class: 'tag', title: t('Lyrics DOCX “{title}”, not in the lyrics editor yet', { title: a.lyrics }) }, t('Lyrics')),
-                (a.sheets || []).map(s => h('a', { class: 'tag ok lyrics-link t-noten', href: `#/noten/${s.id}`, title: t('Open sheet music “{title}”', { title: s.title }), onclick: e => e.stopPropagation() },
+                (a.sheets || []).map(s => h('a', { class: 'tag ok lyrics-link t-sheets', href: `#/sheets/${s.id}`, title: t('Open sheet music “{title}”', { title: s.title }), onclick: e => e.stopPropagation() },
                     a.sheets.length > 1 && s.key ? t('Sheet music {key}', { key: s.key }) : t('Sheet music'))),
                 a.audio && h('span', { class: 'tag' + (a.audioLinked ? ' ok' : ''), title: t('MP3: {name}', { name: a.audio }) }, t('MP3'))));
     }
@@ -461,7 +461,7 @@ export function renderSongbase(app, sel) {
     const castMissing = (a, col) => /^[pgkn][12]$/.test(col) && !a.casts[Number(col[1]) - 1];
 
     // Options of the selects in the table. Git and Genre always offer the whole list (no filtering while typing).
-    const NEW_GENRE = '\u0000neu';
+    const NEW_GENRE = '\u0000new';
     function selectOptions(kind, value, choices) {
         let opts;
         if (kind === 'singer') opts = choices;
@@ -726,7 +726,7 @@ export function renderSongbase(app, sel) {
 
     const visibleIds = () => visibleSongs().map(a => a.id);
     // One song opens its form; several songs, or select mode (checkbox, long press), the bulk form.
-    const targetFor = sel => sel.size === 0 ? '' : sel.size === 1 && !selectMode ? String([...sel][0]) : 'auswahl';
+    const targetFor = sel => sel.size === 0 ? '' : sel.size === 1 && !selectMode ? String([...sel][0]) : 'selection';
 
     function rowClick(e, id) {
         if (suppressClick) { suppressClick = false; return; }
@@ -946,7 +946,7 @@ export function renderSongbase(app, sel) {
     function select(next) {
         if (!rep) { sel = next; return; }
         if (current?.dirty()) {
-            const here = current.id || 'neu';
+            const here = current.id || 'new';
             if (String(next) === String(here)) return;
             history.replaceState(null, '', `#/songs/${here}`);
             pending = next;
@@ -963,11 +963,11 @@ export function renderSongbase(app, sel) {
         nextMessage = null;
         const keep = keepSelection;
         keepSelection = false;
-        if (next === 'auswahl' && selection.size < 1) {
+        if (next === 'selection' && selection.size < 1) {
             history.replaceState(null, '', selection.size ? `#/songs/${[...selection][0]}` : '#/songs');
             next = selection.size ? String([...selection][0]) : undefined;
         }
-        if (next !== 'auswahl') {
+        if (next !== 'selection') {
             const id = Number(next);
             if (id > 0 && view.edit) { view.edit = false; updateEditBtn(); drawHead(); }
             if (id > 0) { if (!(selection.size === 1 && selection.has(id))) { selection = new Set([id]); anchor = id; } selectMode = false; }
@@ -984,9 +984,9 @@ export function renderSongbase(app, sel) {
         }
         body.classList.add('with-panel');
         panel.hidden = false;
-        if (next === 'auswahl') {
+        if (next === 'selection') {
             current = bulkPanel();
-        } else if (next === 'neu') {
+        } else if (next === 'new') {
             current = songPanel(prefill || emptySong());
             prefill = null;
         } else {
@@ -1243,13 +1243,13 @@ export function renderSongbase(app, sel) {
                     h('div', { class: 'sb-fields' },
                         h('div', { class: 'sb-f wide' }, t('Lyrics in the app'),
                             song.lyricsId
-                                ? h('span', {}, h('a', { href: `#/texte/${song.lyricsId}`, class: 'button small tool-link t-lyrics' }, t('Edit “{title}”', { title: song.lyricsTitle })))
-                                : h('span', { class: 'hint' }, tx('no text assigned yet – create or import one in the {link}', { link: h('a', { href: '#/texte' }, t('lyrics editor')) }))),
+                                ? h('span', {}, h('a', { href: `#/lyrics/${song.lyricsId}`, class: 'button small tool-link t-lyrics' }, t('Edit “{title}”', { title: song.lyricsTitle })))
+                                : h('span', { class: 'hint' }, tx('no text assigned yet – create or import one in the {link}', { link: h('a', { href: '#/lyrics' }, t('lyrics editor')) }))),
                         h('div', { class: 'sb-f wide' }, t('Sheet music for the keyboard player'),
                             song.sheets?.length
-                                ? h('span', { class: 'sb-sheets' }, song.sheets.map(s => h('a', { href: `#/noten/${s.id}`, class: 'button small tool-link t-noten' },
+                                ? h('span', { class: 'sb-sheets' }, song.sheets.map(s => h('a', { href: `#/sheets/${s.id}`, class: 'button small tool-link t-sheets' },
                                     s.key ? t('Edit “{title}” ({key})', { title: s.title, key: s.key }) : t('Edit “{title}”', { title: s.title }))))
-                                : h('span', { class: 'hint' }, tx('none assigned yet – create or import it under {link}', { link: h('a', { href: '#/noten', class: 't-noten' }, TOOLS.noten.name) }))),
+                                : h('span', { class: 'hint' }, tx('none assigned yet – create or import it under {link}', { link: h('a', { href: '#/sheets', class: 't-sheets' }, TOOLS.sheets.name) }))),
                         text(t('Lyrics DOCX (old file name without .docx, for the import)'), 'lyrics', { wide: true, placeholder: t('Title, artist') }),
                         h('div', { class: 'sb-f wide' }, t('Original (MP3)'),
                             song.original
@@ -1272,7 +1272,7 @@ export function renderSongbase(app, sel) {
         const actions = h('div', { class: 'sb-actions' },
             editable && saveBtn,
             editable && cur.id && h('button', { type: 'button', class: 'button', title: t('Copy as another version of the same song'),
-                onclick: () => { prefill = asNewVariant(cur); location.hash = '#/songs/neu'; } }, t('New version')),
+                onclick: () => { prefill = asNewVariant(cur); location.hash = '#/songs/new'; } }, t('New version')),
             editable && cur.id && h('button', { type: 'button', class: 'button danger', onclick: remove }, t('Delete')),
             h('span', { class: 'sb-spacer' }), status,
             h('button', { type: 'button', class: 'button', title: t('Close the side panel (Esc)'), onclick: close }, t('Close')));

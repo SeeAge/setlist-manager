@@ -1,4 +1,4 @@
-// Columns of the setlist in the live views Gesang (buehne), Metronom and Keyboard. The band chooses which ones a view
+// Columns of the setlist in the live views Vocals, Metronome and Keyboard. The band chooses which ones a view
 // shows (columns-core.js); standard is what a view shows without a choice. Tested in jstest/stage-columns.test.mjs.
 import { t } from './i18n.js';
 import { songText, singerText } from './data-texts.js';
@@ -34,7 +34,7 @@ export const STAGE_COLUMNS = {
 const all = Object.keys(STAGE_COLUMNS);
 const withoutSheets = all.filter(k => k !== 'transpose');
 export const STAGE_VIEWS = {
-    buehne: { available: withoutSheets, standard: ['title', 'singer', 'pitch', 'guitar'] },
-    metronom: { available: withoutSheets, standard: ['title', 'singer', 'bpm'] },
+    vocals: { available: withoutSheets, standard: ['title', 'singer', 'pitch', 'guitar'] },
+    metronome: { available: withoutSheets, standard: ['title', 'singer', 'bpm'] },
     keyboard: { available: all, standard: ['title', 'singer', 'key', 'transpose'] },
 };

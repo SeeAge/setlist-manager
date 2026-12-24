@@ -27,15 +27,15 @@
     --accent-text: #ffffff;
     --accent-soft: #e6ecff;
     /* One subdued color per tool: tile, buttons that lead there, stripe at the top of its pages. */
-    --c-setlisten: #3457d5; --c-setlisten-soft: #e6ecff;
-    --c-buehne: #7b4cc4;    --c-buehne-soft: #efe7fb;
-    --c-metronom: #557a1d; --c-metronom-soft: #ecf4dc;
-    --c-ueben: #13867a;     --c-ueben-soft: #dcf2ef;
+    --c-setlists: #3457d5; --c-setlists-soft: #e6ecff;
+    --c-vocals: #7b4cc4;    --c-vocals-soft: #efe7fb;
+    --c-metronome: #557a1d; --c-metronome-soft: #ecf4dc;
+    --c-practice: #13867a;     --c-practice-soft: #dcf2ef;
     --c-repertoire: #b8651b; --c-repertoire-soft: #fbeddd;
     --c-lyrics: #b23a6f;    --c-lyrics-soft: #fbe5ef;
-    --c-noten: #0b78a8;     --c-noten-soft: #dff1fa; /* Keyboard (stage) and Noten (editor) */
+    --c-sheets: #0b78a8;     --c-sheets-soft: #dff1fa; /* Keyboard (stage) and sheet music (editor) */
     --c-audio: #b03a2e;     --c-audio-soft: #fbe6e3;
-    --c-personen: #857000;  --c-personen-soft: #f7f0cc;
+    --c-people: #857000;  --c-people-soft: #f7f0cc;
     --ok: #1f8a4c;
     --ok-soft: #e3f5ea;
     --near: #574500;
@@ -64,15 +64,15 @@
     --accent-hover: #9bb3ff;
     --accent-text: #0d1020;
     --accent-soft: #232c4a;
-    --c-setlisten: #7c9cff; --c-setlisten-soft: #232c4a;
-    --c-buehne: #b394f0;    --c-buehne-soft: #2e2546;
-    --c-metronom: #a9cc5e; --c-metronom-soft: #2a3517;
-    --c-ueben: #4fc4b4;     --c-ueben-soft: #163633;
+    --c-setlists: #7c9cff; --c-setlists-soft: #232c4a;
+    --c-vocals: #b394f0;    --c-vocals-soft: #2e2546;
+    --c-metronome: #a9cc5e; --c-metronome-soft: #2a3517;
+    --c-practice: #4fc4b4;     --c-practice-soft: #163633;
     --c-repertoire: #e5a15c; --c-repertoire-soft: #3a2b1a;
     --c-lyrics: #ee8ab4;    --c-lyrics-soft: #3f202e;
-    --c-noten: #5cc4f2;     --c-noten-soft: #12303f;
+    --c-sheets: #5cc4f2;     --c-sheets-soft: #12303f;
     --c-audio: #f08a7c;     --c-audio-soft: #40211d;
-    --c-personen: #dcc652;  --c-personen-soft: #35300f;
+    --c-people: #dcc652;  --c-people-soft: #35300f;
     --ok: #4cc27e;
     --ok-soft: #12301f;
     --near: #ffe04a;
@@ -89,8 +89,8 @@
 }
 
 :root {
-    --tools-gradient: linear-gradient(90deg, var(--c-setlisten) 0% 11%, var(--c-buehne) 11% 22%, var(--c-metronom) 22% 33%, var(--c-noten) 33% 44%,
-        var(--c-ueben) 44% 56%, var(--c-repertoire) 56% 67%, var(--c-audio) 67% 78%, var(--c-lyrics) 78% 89%, var(--c-personen) 89% 100%);
+    --tools-gradient: linear-gradient(90deg, var(--c-setlists) 0% 11%, var(--c-vocals) 11% 22%, var(--c-metronome) 22% 33%, var(--c-sheets) 33% 44%,
+        var(--c-practice) 44% 56%, var(--c-repertoire) 56% 67%, var(--c-audio) 67% 78%, var(--c-lyrics) 78% 89%, var(--c-people) 89% 100%);
 }
 
 * { box-sizing: border-box; }
@@ -211,17 +211,17 @@ html:not(.on-stage) .button.nav-home:hover {
 /* ---------- Tool colors ----------
    .t-<tool> on an element sets --tool/--tool-soft; html[data-tool] (set by the router) does the same for a whole
    page and draws a thin stripe in the tool's color at the very top. Overview: all tool colors side by side. */
-:root, .t-setlisten { --tool: var(--c-setlisten); --tool-soft: var(--c-setlisten-soft); }
-.t-buehne, html[data-tool="buehne"] { --tool: var(--c-buehne); --tool-soft: var(--c-buehne-soft); }
-.t-metronom, html[data-tool="metronom"] { --tool: var(--c-metronom); --tool-soft: var(--c-metronom-soft); }
-.t-ueben, html[data-tool="ueben"] { --tool: var(--c-ueben); --tool-soft: var(--c-ueben-soft); }
+:root, .t-setlists { --tool: var(--c-setlists); --tool-soft: var(--c-setlists-soft); }
+.t-vocals, html[data-tool="vocals"] { --tool: var(--c-vocals); --tool-soft: var(--c-vocals-soft); }
+.t-metronome, html[data-tool="metronome"] { --tool: var(--c-metronome); --tool-soft: var(--c-metronome-soft); }
+.t-practice, html[data-tool="practice"] { --tool: var(--c-practice); --tool-soft: var(--c-practice-soft); }
 .t-repertoire, html[data-tool="repertoire"] { --tool: var(--c-repertoire); --tool-soft: var(--c-repertoire-soft); }
 .t-lyrics, html[data-tool="lyrics"] { --tool: var(--c-lyrics); --tool-soft: var(--c-lyrics-soft); }
 .t-audio, html[data-tool="audio"] { --tool: var(--c-audio); --tool-soft: var(--c-audio-soft); }
-.t-personen, html[data-tool="personen"] { --tool: var(--c-personen); --tool-soft: var(--c-personen-soft); }
-.t-keyboard, .t-noten, html[data-tool="keyboard"], html[data-tool="noten"] { --tool: var(--c-noten); --tool-soft: var(--c-noten-soft); }
+.t-people, html[data-tool="people"] { --tool: var(--c-people); --tool-soft: var(--c-people-soft); }
+.t-keyboard, .t-sheets, html[data-tool="keyboard"], html[data-tool="sheets"] { --tool: var(--c-sheets); --tool-soft: var(--c-sheets-soft); }
 /* Hover: the tool color pulled toward the text color (darker on light, lighter on dark). */
-:root, .t-setlisten, .t-buehne, .t-metronom, .t-keyboard, .t-ueben, .t-repertoire, .t-audio, .t-lyrics, .t-noten, .t-personen, html[data-tool] {
+:root, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
     --tool-hover: color-mix(in srgb, var(--tool) 72%, var(--text));
 }
 html[data-tool]::before {
@@ -232,14 +232,14 @@ html[data-tool="home"]::before { background: var(--tools-gradient); }
 html.on-stage::before { display: none; }
 /* Inside a tool, focus frames, check boxes, selections and highlights use its color too
    (:root[...] outranks the theme blocks above; overview and Setlisten keep the blue). */
-:root[data-tool="buehne"] { --accent: var(--c-buehne); --accent-soft: var(--c-buehne-soft); --accent-hover: var(--tool-hover); }
-:root[data-tool="metronom"] { --accent: var(--c-metronom); --accent-soft: var(--c-metronom-soft); --accent-hover: var(--tool-hover); }
-:root[data-tool="ueben"] { --accent: var(--c-ueben); --accent-soft: var(--c-ueben-soft); --accent-hover: var(--tool-hover); }
+:root[data-tool="vocals"] { --accent: var(--c-vocals); --accent-soft: var(--c-vocals-soft); --accent-hover: var(--tool-hover); }
+:root[data-tool="metronome"] { --accent: var(--c-metronome); --accent-soft: var(--c-metronome-soft); --accent-hover: var(--tool-hover); }
+:root[data-tool="practice"] { --accent: var(--c-practice); --accent-soft: var(--c-practice-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="repertoire"] { --accent: var(--c-repertoire); --accent-soft: var(--c-repertoire-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="lyrics"] { --accent: var(--c-lyrics); --accent-soft: var(--c-lyrics-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="audio"] { --accent: var(--c-audio); --accent-soft: var(--c-audio-soft); --accent-hover: var(--tool-hover); }
-:root[data-tool="personen"] { --accent: var(--c-personen); --accent-soft: var(--c-personen-soft); --accent-hover: var(--tool-hover); }
-:root:is([data-tool="keyboard"], [data-tool="noten"]) { --accent: var(--c-noten); --accent-soft: var(--c-noten-soft); --accent-hover: var(--tool-hover); }
+:root[data-tool="people"] { --accent: var(--c-people); --accent-soft: var(--c-people-soft); --accent-hover: var(--tool-hover); }
+:root:is([data-tool="keyboard"], [data-tool="sheets"]) { --accent: var(--c-sheets); --accent-soft: var(--c-sheets-soft); --accent-hover: var(--tool-hover); }
 /* Buttons that jump into another tool: tinted in the target's color. */
 .button.tool-link { border-color: var(--tool); background: var(--tool-soft); }
 .button.tool-link:hover:not(:disabled) { background: var(--tool-soft); border-color: var(--tool-hover); filter: brightness(.97); }
@@ -437,7 +437,7 @@ html[data-tool="keyboard"] .col-key, .setlist-list:not(.standard-columns) :is(.c
 .lyrics-doc img { max-width: 100%; height: auto; vertical-align: middle; background: #fff; }
 .lyrics-body .lyrics-doc img { pointer-events: none; }
 .lx-doc img { cursor: pointer; }
-.lx-doc img.selected { outline: 3px solid var(--c-noten); outline-offset: 2px; }
+.lx-doc img.selected { outline: 3px solid var(--c-sheets); outline-offset: 2px; }
 .lyrics-doc p { margin: 0; }
 .lyrics-doc p[data-align="center"] { text-align: center; }
 .lyrics-doc p[data-align="right"] { text-align: right; }
@@ -806,7 +806,7 @@ input.invalid { border-color: var(--danger); }
 .sb-trans input { flex: 1; min-width: 12rem; }
 .sb-pill { display: inline-flex; align-items: center; gap: .2rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: .1rem .2rem .1rem .7rem; }
 .sb-actions { position: sticky; bottom: 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; background: var(--surface); border-top: 1px solid var(--border); padding: .6rem 0; margin-top: auto; }
-/* Persons (#/personen): roles, screen color on black like the stage, print color on white like paper */
+/* Persons (#/people): roles, screen color on black like the stage, print color on white like paper */
 .persons fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .person-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
 .person { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .8rem; display: flex; flex-direction: column; gap: .6rem; }
@@ -983,7 +983,7 @@ input.lx-color-label { border: 1px solid #444; }
 .break-next { font-size: calc(36 * var(--u)); color: var(--st-dim); }
 .print-table tr.break td { text-align: center; font-style: italic; font-weight: bold; border-top: 2px dashed #888; border-bottom: 2px dashed #888; padding: 4px; }
 
-/* ---------------------------------------------------------------- Üben (MP3 player, #/ueben) */
+/* ---------------------------------------------------------------- Practice (MP3 player, #/practice) */
 .media-status { border: 1px solid var(--border); border-left: 4px solid var(--ok); background: var(--surface); border-radius: var(--radius-sm); padding: .6em 1em; margin: 1rem 0; }
 .media-status.error { border-left-color: var(--warn); background: var(--warn-soft); }
 .media-line { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; }
@@ -1175,11 +1175,11 @@ select.sb-in { padding-right: 0; min-width: 5.5rem; }
 .sb-in[data-col="genre"] { min-width: 4.5rem; }
 .sb-open { font-size: 1.3rem; line-height: 1; }
 
-/* ---------------------------------------------------------------- Metronom (drummer, #/metronom/<id>)
+/* ---------------------------------------------------------------- Metronome (drummer, #/metronome/<id>)
    Same stage as the lyrics; the metronome fills the body. --m scales a 1600 x 960 layout to the free space
    (width and height), times the zoom of A- / A+. */
-html[data-tool="metronom"] .col-bpm { width: calc(170 * var(--u)); padding-right: calc(24 * var(--u)); text-align: right; font-size: calc(45 * var(--u)); color: #fff; font-variant-numeric: tabular-nums; }
-html[data-tool="metronom"] .col-bpm.changed { color: #ffc34d; }
+html[data-tool="metronome"] .col-bpm { width: calc(170 * var(--u)); padding-right: calc(24 * var(--u)); text-align: right; font-size: calc(45 * var(--u)); color: #fff; font-variant-numeric: tabular-nums; }
+html[data-tool="metronome"] .col-bpm.changed { color: #ffc34d; }
 .metro-body { container-type: size; }
 .metro {
     --m: calc(min(100cqw / 1600, 100cqh / 960) * var(--z));

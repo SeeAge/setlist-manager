@@ -1,13 +1,13 @@
-// Lyrics editor (#/texte, #/texte/<id>, #/texte/neu). Lyrics are edited
+// Lyrics editor (#/lyrics, #/lyrics/<id>, #/lyrics/new). Lyrics are edited
 // in the app, also on a tablet on the road; DOCX files are only imported once.
 // Formatting: the band's color conventions as buttons, in two modes per
 // text: "Stimmen" (Hauptstimme, Zweitstimme, Duett, Publikum, Anweisungen, …) and "Personen" for
 // songs everyone sings (Mehrstimmig + one color per singer). Colors and labels of the voices are
-// configured under #/texte/farben, the singers' colors under #/personen. Also size, bold, italic, underline, chord font, alignment. The toolbar
+// configured under #/lyrics/colors, the singers' colors under #/people. Also size, bold, italic, underline, chord font, alignment. The toolbar
 // shows the format of the selected text. Changes are saved automatically; a change made
 // elsewhere in the meantime is detected (revision) and not overwritten silently.
 //
-// The sheets of the keyboarder (#/noten) use the same list and editor (SHEETS):
+// The sheets of the keyboarder (#/sheets) use the same list and editor (SHEETS):
 // no voices, but plain text colors, images and the page format; DOCX files are uploaded from the device.
 import { serverError, t, tx } from './i18n.js';
 import { noteText, voiceText, voiceData } from './data-texts.js';
@@ -26,7 +26,7 @@ const VOICE_RE = /^(1|2|bg|duet|all|audience|cue|multi|p[1-9]\d{0,8})$/;
 
 /** What differs between lyrics and sheets. mode = color convention or page format. */
 export const LYRICS = {
-    tool: 'lyrics', route: '#/texte', api: '/api/texts', none: t('No lyrics yet.'),
+    tool: 'lyrics', route: '#/lyrics', api: '/api/texts', none: t('No lyrics yet.'),
     create: t('New lyrics'), remove: t('Delete lyrics'), confirm: t('Really delete these lyrics? Tap Delete again to confirm.'), changed: t('These lyrics have been changed on another device in the meantime.'), assign: t('After saving for the first time you can assign the lyrics to song versions.'),
     modes: { voices: [t('Voices'), t('Colors by voice')], persons: [t('People'), t('Colors by person (when everyone sings)')] },
     modesLabel: t('Color scheme'), pageWidth: () => 595,
@@ -34,7 +34,7 @@ export const LYRICS = {
         t('tap “Update offline copy” there.')],
 };
 export const SHEETS = {
-    tool: 'noten', route: '#/noten', api: '/api/sheets', none: t('No sheet music yet. Upload the DOCX files with “Import DOCX sheet music”.'),
+    tool: 'sheets', route: '#/sheets', api: '/api/sheets', none: t('No sheet music yet. Upload the DOCX files with “Import DOCX sheet music”.'),
     create: t('New sheet'), remove: t('Delete sheet'), confirm: t('Really delete this sheet? Tap Delete again to confirm.'), changed: t('This sheet has been changed on another device in the meantime.'), assign: t('After saving for the first time you can assign the sheet to song versions.'),
     modes: { landscape: [t('Landscape'), t('Landscape page: smaller text, more at a glance')],
         portrait: [t('Portrait'), t('Portrait page: larger on the tablet, but more scrolling')] },
@@ -151,7 +151,7 @@ export function renderTextList(app, kind) {
                     await importSheets(files);
                     input.disabled = false;
                 });
-                actions.replaceChildren(...(canEdit(me) ? [h('a', { class: 'button primary', href: '#/noten/neu' }, kind.create), label] : []),
+                actions.replaceChildren(...(canEdit(me) ? [h('a', { class: 'button primary', href: '#/sheets/new' }, kind.create), label] : []),
                     h('a', { class: 'button tool-link t-keyboard', href: TOOLS.keyboard.href }, `${TOOLS.keyboard.icon} ${TOOLS.keyboard.name}`));
             } else if (canEdit(me)) {
                 const importButton = h('button', { class: 'button' }, t('Import DOCX lyrics'));
@@ -166,10 +166,10 @@ export function renderTextList(app, kind) {
                     } catch (e) { show(e.message, true); }
                     importButton.disabled = false;
                 });
-                actions.replaceChildren(h('a', { class: 'button primary', href: '#/texte/neu' }, t('New lyrics')), importButton,
-                    h('a', { class: 'button', href: '#/texte/farben' }, t('Colors')));
+                actions.replaceChildren(h('a', { class: 'button primary', href: '#/lyrics/new' }, t('New lyrics')), importButton,
+                    h('a', { class: 'button', href: '#/lyrics/colors' }, t('Colors')));
             } else {
-                actions.replaceChildren(h('a', { class: 'button', href: '#/texte/farben' }, t('Colors')));
+                actions.replaceChildren(h('a', { class: 'button', href: '#/lyrics/colors' }, t('Colors')));
             }
             draw();
         } catch (e) {
@@ -185,7 +185,7 @@ export function renderTextList(app, kind) {
     return () => { alive = false; };
 }
 
-// ---------------------------------------------------------------- Colors (#/texte/farben)
+// ---------------------------------------------------------------- Colors (#/lyrics/colors)
 
 /** Settings of the color conventions: voice labels/colors/buttons and the print color of duets.
  *  The singers' colors belong to the persons (persons.js). */
@@ -242,15 +242,15 @@ export function renderColorSettings(app) {
 
     app.replaceChildren(h('div', { class: 'home' },
         h('header', { class: 'home-header' }, homeLink(), h('a', { class: 'button', href: TOOLS.lyrics.href }, `← ${TOOLS.lyrics.name}`),
-            toolButton('personen', TOOLS.personen.href, TOOLS.personen.name),
-            h('h1', {}, TOOLS.farben.name), status, viewButtons()),
+            toolButton('people', TOOLS.people.href, TOOLS.people.name),
+            h('h1', {}, TOOLS.colors.name), status, viewButtons()),
         message,
         h('h2', {}, t('Voices')),
         h('p', { class: 'hint' }, t('Standard: who sings what. In the editor all lyrics have the switch “Voices / People”.')),
         voices,
         h('h2', {}, t('When everyone sings')),
         h('p', { class: 'hint' }, t('With the setting “People” every singer has their own color. Singers with a color get a button in the editor. '),
-            tx('Their colors for screen and print are under {link}.', { link: h('a', { class: 't-personen', href: TOOLS.personen.href }, TOOLS.personen.name) })),
+            tx('Their colors for screen and print are under {link}.', { link: h('a', { class: 't-people', href: TOOLS.people.href }, TOOLS.people.name) })),
         persons,
         h('h2', {}, t('Print color')),
         h('p', { class: 'hint' }, t('Title color in the print versions for songs with several singers.')),
@@ -263,7 +263,7 @@ export function renderColorSettings(app) {
             writable = canEdit(me);
             colors = loaded;
             draw();
-            setTitle(TOOLS.farben.name);
+            setTitle(TOOLS.colors.name);
         } catch (e) { show(e.message, true); }
     })();
     return () => { alive = false; };
@@ -274,7 +274,7 @@ export function renderColorSettings(app) {
 /** Back to the setlist editor or Repertoire when the text was opened there, else to the list. */
 function backLink(own) {
     const prev = window.svPreviousHash || '';
-    const [from, tool] = /^#\/editor\/\d+/.test(prev) ? [t('Setlist'), 'setlisten'] : /^#\/songs/.test(prev) ? [TOOLS.repertoire.name, 'repertoire'] : [];
+    const [from, tool] = /^#\/editor\/\d+/.test(prev) ? [t('Setlist'), 'setlists'] : /^#\/songs/.test(prev) ? [TOOLS.repertoire.name, 'repertoire'] : [];
     return from ? h('a', { class: `button tool-link t-${tool}`, href: prev }, `← ${from}`) : h('a', { class: 'button', href: own.href }, `← ${own.name}`);
 }
 
@@ -501,7 +501,7 @@ export function renderTextEditor(app, kind, idParam) {
             btn(v.label, `${v.label} (${v.color})`, () => format({ voice: v.key, color: '' }),
                 { class: 'lx-btn lx-voice', 'data-voice': v.key, style: { color: v.color, borderColor: v.color } })));
         if (mode === 'persons' && !voiceBar.querySelector('[data-voice^="p"]')) {
-            voiceBar.append(h('a', { class: 'lx-hint', href: TOOLS.personen.href }, t('Give the singers colors')));
+            voiceBar.append(h('a', { class: 'lx-hint', href: TOOLS.people.href }, t('Give the singers colors')));
         }
         updateToolbar();
     }
@@ -897,7 +897,7 @@ export function renderTextEditor(app, kind, idParam) {
         try {
             const [me, loaded, rep, loadedColors] = await Promise.all([
                 api('/api/me'),
-                idParam === 'neu' ? null : api(`${kind.api}/${idParam}`),
+                idParam === 'new' ? null : api(`${kind.api}/${idParam}`),
                 api('/api/repertoire').catch(() => ({ arrangements: [] })),
                 sheets ? colors : api('/api/colors'),
             ]);

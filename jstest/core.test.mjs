@@ -169,10 +169,10 @@ test('transpose is shown with sign, unknown as question mark', () => {
 test('returnSetlist: the Repertoire leads back to the setlist the user came from', () => {
     const walk = (...hashes) => hashes.reduce(returnSetlist, null);
     assert.equal(walk('#/editor/12', '#/songs'), '12');
-    assert.equal(walk('#/editor/12', '#/songs/5', '#/texte/3', '#/personen'), '12');
+    assert.equal(walk('#/editor/12', '#/songs/5', '#/lyrics/3', '#/people'), '12');
     assert.equal(walk('#/editor/12', '#/songs', '#/editor/7', '#/songs'), '7');
     assert.equal(walk('#/songs'), null);
-    for (const elsewhere of ['', '#/', '#/editor', '#/editor?vorlage=12', '#/buehne/e12', '#/druck/12/normal']) {
+    for (const elsewhere of ['', '#/', '#/editor', '#/editor?template=12', '#/vocals/e12', '#/print/12/normal']) {
         assert.equal(walk('#/editor/12', elsewhere, '#/songs'), null, elsewhere);
     }
 });

@@ -69,7 +69,7 @@ function showLogin() {
     return new Promise(resolve => {
         const close = result => { dialog.close(); dialog.remove(); resolve(result); };
         dialog.addEventListener('cancel', e => e.preventDefault()); // Esc
-        offline.addEventListener('click', () => { location.hash = '#/buehne'; close(false); });
+        offline.addEventListener('click', () => { location.hash = '#/vocals'; close(false); });
         form.addEventListener('submit', async e => {
             e.preventDefault();
             submit.disabled = true;

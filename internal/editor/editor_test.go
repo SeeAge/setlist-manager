@@ -197,8 +197,8 @@ func TestPrintSizes(t *testing.T) {
 	if _, err := s.SetPrintSize(ctx, "stage", 140); err != nil {
 		t.Fatal(err)
 	}
-	sizes, err := s.SetPrintSize(ctx, "gross", 80)
-	if err != nil || sizes["stage"] != 140 || sizes["gross"] != 80 {
+	sizes, err := s.SetPrintSize(ctx, "large", 80)
+	if err != nil || sizes["stage"] != 140 || sizes["large"] != 80 {
 		t.Fatalf("sizes: %v %v", sizes, err)
 	}
 	for _, bad := range []struct {
@@ -218,18 +218,18 @@ func TestPrintColumns(t *testing.T) {
 	if c, err := s.PrintColumns(ctx); err != nil || len(c) != 0 {
 		t.Fatalf("empty: %v %v", c, err)
 	}
-	if _, err := s.SetPrintColumns(ctx, "mischer", []string{"title", "nr", "startBy"}); err != nil {
+	if _, err := s.SetPrintColumns(ctx, "mixer", []string{"title", "nr", "startBy"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SetPrintColumns(ctx, "stage", []string{"title"}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.PrintColumns(ctx)
-	if err != nil || strings.Join(c["mischer"], " ") != "title nr startBy" || len(c["stage"]) != 1 {
+	if err != nil || strings.Join(c["mixer"], " ") != "title nr startBy" || len(c["stage"]) != 1 {
 		t.Fatalf("columns: %v %v", c, err)
 	}
 	// No columns = back to the standard, other versions stay.
-	if c, err = s.SetPrintColumns(ctx, "mischer", nil); err != nil || c["mischer"] != nil || len(c["stage"]) != 1 {
+	if c, err = s.SetPrintColumns(ctx, "mixer", nil); err != nil || c["mixer"] != nil || len(c["stage"]) != 1 {
 		t.Fatalf("reset: %v %v", c, err)
 	}
 	for _, bad := range []struct {
@@ -265,7 +265,7 @@ func TestStageColumns(t *testing.T) {
 	if _, err := s.SetStageColumns(ctx, "stage", []string{"title"}); !errors.As(err, &ve) {
 		t.Errorf("unknown view: want ValidationError, got %v", err)
 	}
-	if _, err := s.SetStageColumns(ctx, "buehne", []string{"singer"}); !errors.As(err, &ve) {
+	if _, err := s.SetStageColumns(ctx, "vocals", []string{"singer"}); !errors.As(err, &ve) {
 		t.Errorf("without title: want ValidationError, got %v", err)
 	}
 }
@@ -311,5 +311,33 @@ func TestRepertoireAcousticOK(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("got %d acoustic arrangements, want 1", n)
+	}
+}
+
+// Settings stored when the live views and print versions had their former names stay in use.
+func TestSettingsUnderFormerNames(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	for key, value := range map[string]string{
+		stageColumnsKey: `{"buehne":["title","nr"],"metronom":["title"]}`,
+		printColumnsKey: `{"mischer":["title","solos"],"licht":["title"],"lights":["title","nr"]}`,
+		printSizesKey:   `{"gross":120,"stage":90}`,
+	} {
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)`, key, value, now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c, err := s.StageColumns(ctx); err != nil || len(c) != 2 || len(c["vocals"]) != 2 || len(c["metronome"]) != 1 {
+		t.Errorf("live views: %v %v", c, err)
+	}
+	if c, err := s.PrintColumns(ctx); err != nil || len(c) != 2 || len(c["mixer"]) != 2 || len(c["lights"]) != 2 {
+		t.Errorf("print versions: %v %v", c, err)
+	}
+	if c, err := s.PrintSizes(ctx); err != nil || len(c) != 2 || c["large"] != 120 || c["stage"] != 90 {
+		t.Errorf("print sizes: %v %v", c, err)
+	}
+	// Back to the standard also removes the value under the former name.
+	if c, err := s.SetStageColumns(ctx, "vocals", nil); err != nil || len(c) != 1 || c["vocals"] != nil {
+		t.Errorf("reset: %v %v", c, err)
 	}
 }

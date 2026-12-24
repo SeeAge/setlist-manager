@@ -5,8 +5,8 @@ import { t } from './i18n.js';
  * Pages that work with the copies on this device. They must never be covered by the login during a gig;
  * a small bar offers it instead (none at all on an open setlist).
  */
-export const worksOffline = hash => /^#\/(buehne|metronom|keyboard|ueben)\b/.test(hash);
-export const isOpenSetlist = hash => /^#\/(buehne|metronom|keyboard|ueben)\/[A-Za-z0-9]+/.test(hash);
+export const worksOffline = hash => /^#\/(vocals|metronome|keyboard|practice)\b/.test(hash);
+export const isOpenSetlist = hash => /^#\/(vocals|metronome|keyboard|practice)\/[A-Za-z0-9]+/.test(hash);
 
 export const isAdmin = identity => !!identity?.roles?.includes('admin');
 
@@ -14,7 +14,7 @@ export const isAdmin = identity => !!identity?.roles?.includes('admin');
 export const isSubstitute = identity => !!identity?.roles?.includes('substitute');
 
 /** Pages that exist for substitutes; the others need data the server does not give them. */
-export const openToSubstitutes = hash => /^(#\/?)?$/.test(hash) || /^#\/(buehne|metronom|keyboard|ueben|audio|konto)\b/.test(hash);
+export const openToSubstitutes = hash => /^(#\/?)?$/.test(hash) || /^#\/(vocals|metronome|keyboard|practice|audio|account)\b/.test(hash);
 
 /** What a user may do, in words. user as in GET /api/users, bandName(id) => name, substituteName(user) => name. */
 export function describeRights(user, bandName, substituteName) {

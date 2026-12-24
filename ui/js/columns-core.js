@@ -1,4 +1,4 @@
-// Which columns a print version or a live view (Gesang, Metronom, Keyboard) shows
+// Which columns a print version or a live view (Vocals, Metronome, Keyboard) shows
 // (pure logic, tested in jstest/columns-core.test.mjs).
 // The band stores per version the visible columns in their order; nothing stored = standard.
 

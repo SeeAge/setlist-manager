@@ -56,21 +56,21 @@ func call(t *testing.T, srv *httptest.Server, user, pass, method, path, body str
 
 func TestPrintColumnsAPI(t *testing.T) {
 	srv := newEditorServer(t)
-	body := `{"profile":"mischer","columns":["title","bpm"]}`
+	body := `{"profile":"mixer","columns":["title","bpm"]}`
 	if status, _ := call(t, srv, "buehne", "view", "PUT", "/api/print/columns", body); status != 403 {
 		t.Errorf("viewer: want 403, got %d", status)
 	}
 	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/print/columns", body); status != 200 {
 		t.Fatalf("save: got %d", status)
 	}
-	if status, res := call(t, srv, "buehne", "view", "GET", "/api/print/columns", ""); status != 200 || len(res["mischer"].([]any)) != 2 {
+	if status, res := call(t, srv, "buehne", "view", "GET", "/api/print/columns", ""); status != 200 || len(res["mixer"].([]any)) != 2 {
 		t.Errorf("viewer reads: %d %v", status, res)
 	}
-	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/print/columns", `{"profile":"mischer","columns":["bpm"]}`); status != 400 {
+	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/print/columns", `{"profile":"mixer","columns":["bpm"]}`); status != 400 {
 		t.Errorf("without title: want 400, got %d", status)
 	}
 	// The app translates error messages, so text and parameters arrive apart.
-	_, res := call(t, srv, "band", "pw", "PUT", "/api/print/columns", `{"profile":"mischer","columns":["title","X!"]}`)
+	_, res := call(t, srv, "band", "pw", "PUT", "/api/print/columns", `{"profile":"mixer","columns":["title","X!"]}`)
 	want := `{"details":{"message":"invalid column “{column}”","params":{"column":"X!"}},"error":"invalid column “X!”"}`
 	if got, _ := json.Marshal(res); string(got) != want {
 		t.Errorf("got %s", got)
@@ -79,6 +79,7 @@ func TestPrintColumnsAPI(t *testing.T) {
 
 func TestStageColumnsAPI(t *testing.T) {
 	srv := newEditorServer(t)
+	// A device that has not loaded the new version of the app yet still sends the former name.
 	body := `{"view":"metronom","columns":["title","bpm","startBy"]}`
 	if status, _ := call(t, srv, "buehne", "view", "PUT", "/api/stage/columns", body); status != 403 {
 		t.Errorf("viewer: want 403, got %d", status)
@@ -89,7 +90,7 @@ func TestStageColumnsAPI(t *testing.T) {
 	// Everyone gets them with the settings, which the devices keep for offline use.
 	status, res := call(t, srv, "buehne", "view", "GET", "/api/settings", "")
 	columns, _ := res["columns"].(map[string]any)
-	if status != 200 || len(columns) != 1 || len(columns["metronom"].([]any)) != 3 {
+	if status != 200 || len(columns) != 1 || len(columns["metronome"].([]any)) != 3 {
 		t.Errorf("viewer reads: %d %v", status, res["columns"])
 	}
 	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/stage/columns", `{"view":"x","columns":["title"]}`); status != 400 {

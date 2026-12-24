@@ -38,7 +38,7 @@ type Cast struct {
 	Sheet *CastSheet `json:"sheet,omitempty"`
 }
 
-// SheetRef is a sheet of the keyboarder (#/noten/<id>) with the key it is written in ("" = not set).
+// SheetRef is a sheet of the keyboarder (#/sheets/<id>) with the key it is written in ("" = not set).
 type SheetRef struct {
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
@@ -109,7 +109,7 @@ type Arrangement struct {
 	StartBy     string            `json:"startBy"`    // who counts in
 	StageLight  string            `json:"stageLight"` // notes for the light technician
 	Lyrics      string            `json:"lyrics"`     // lyrics file name without .docx
-	LyricsID    int64             `json:"lyricsId"`   // text in the lyrics editor (#/texte/<id>), 0 = none
+	LyricsID    int64             `json:"lyricsId"`   // text in the lyrics editor (#/lyrics/<id>), 0 = none
 	Sheets      []SheetRef        `json:"sheets"`     // sheets for the keyboarder, one per key
 	Audio       string            `json:"audio"`      // MP3 name or path in Nextcloud
 	AudioLinked bool              `json:"audioLinked"`

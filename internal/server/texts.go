@@ -8,7 +8,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/lyrics"
 )
 
-// registerTexts adds the API of the lyrics editor (#/texte). Reading is open to every
+// registerTexts adds the API of the lyrics editor (#/lyrics). Reading is open to every
 // signed-in user (the stage needs it), writing needs the role repertoire.
 func registerTexts(mux *http.ServeMux, cfg Band) {
 	if cfg.Texts == nil {

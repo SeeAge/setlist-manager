@@ -1,4 +1,4 @@
-// Own account (#/konto) and, for admins, the user administration (#/benutzer).
+// Own account (#/account) and, for admins, the user administration (#/users).
 import { locale, serverError, t } from './i18n.js';
 import { h } from './dom.js';
 import { homeLink, setTitle, viewButtons } from './nav.js';
@@ -95,8 +95,8 @@ export function accountLinks() {
     const box = h('span', { class: 'account-links' });
     const draw = info => box.replaceChildren(...[
         isAdmin(info?.identity) && h('a', { class: 'button small', href: '#/bands', title: t('Create, rename, delete bands') }, t('Bands')),
-        isAdmin(info?.identity) && h('a', { class: 'button small', href: '#/benutzer' }, t('Users')),
-        info?.loginRequired && h('a', { class: 'button small', href: '#/konto', title: t('My account: change password, sign out') }, info.identity.name || info.identity.user),
+        isAdmin(info?.identity) && h('a', { class: 'button small', href: '#/users' }, t('Users')),
+        info?.loginRequired && h('a', { class: 'button small', href: '#/account', title: t('My account: change password, sign out') }, info.identity.name || info.identity.user),
     ].filter(Boolean));
     draw(knownSession());
     fetchSession().then(info => { if (info) draw(info); });
@@ -177,7 +177,7 @@ export function renderUsers(app) {
             !known && h('option', { value: u.band }, bandName(u.band)),
             state.bands.map(b => h('option', { value: b.id }, b.name)));
         band.value = u?.band || '';
-        // Links the account to a substitute of the chosen band (#/personen).
+        // Links the account to a substitute of the chosen band (#/people).
         const substitute = h('select');
         const listSubstitutes = () => {
             const linked = band.value === u?.band ? u.personId : 0;

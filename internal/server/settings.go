@@ -25,12 +25,12 @@ type StageSettings struct {
 	Persons []lyrics.PersonColor `json:"persons,omitempty"`
 	// PrintMulti: print color of titles with several singers (Duett, Alle).
 	PrintMulti string `json:"printMulti,omitempty"`
-	// Columns of the setlist per live view (buehne, metronom, keyboard), chosen by the band; none = standard.
+	// Columns of the setlist per live view (vocals, metronome, keyboard), chosen by the band; none = standard.
 	Columns map[string][]string `json:"columns,omitempty"`
 }
 
 // stageSettings adds the columns of the live views and the colors from the database to the file settings. Persons with a color
-// replace the singer rules of the file, so a color is changed in one place (#/personen).
+// replace the singer rules of the file, so a color is changed in one place (#/people).
 func stageSettings(ctx context.Context, cfg Band) (StageSettings, error) {
 	s := cfg.Settings
 	if cfg.Editor != nil {

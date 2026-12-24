@@ -11,7 +11,7 @@ test('every view offers its standard columns, transposing only for the keyboarde
         assert.ok(v.standard.every(k => v.available.includes(k)));
         assert.ok(v.available.every(k => STAGE_COLUMNS[k]));
     }
-    assert.ok(!STAGE_VIEWS.buehne.available.includes('transpose'));
+    assert.ok(!STAGE_VIEWS.vocals.available.includes('transpose'));
     assert.ok(STAGE_VIEWS.keyboard.available.includes('transpose'));
 });
 

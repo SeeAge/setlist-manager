@@ -10,32 +10,31 @@ import './theme.js';
 export const APP_NAME = 'Setlist-Manager';
 
 export const TOOLS = {
-    setlisten: { name: t('Setlists'), href: '#/editor', icon: '☰',
+    setlists: { name: t('Setlists'), href: '#/editor', icon: '☰',
         text: t('Plan gigs: put songs together by keyboard or drag and drop, attendance, length, print versions.') },
-    // The key and address stay "buehne" (the tool's first name), so bookmarks and home screen links keep working.
-    buehne: { name: t('Vocals'), href: '#/buehne', icon: '▶\uFE0E',
+    vocals: { name: t('Vocals'), href: '#/vocals', icon: '▶\uFE0E',
         text: t('For the singers: setlist with lyrics at the gig, with foot switch. Works offline.') },
-    metronom: { name: t('Metronome'), href: '#/metronom', icon: '◉',
+    metronome: { name: t('Metronome'), href: '#/metronome', icon: '◉',
         text: t('For the drummer: setlist with tempo, a metronome with click and lights for each song. Works offline.') },
     keyboard: { name: t('Keyboard'), href: '#/keyboard', icon: '♬',
         text: t('For the keyboard player: setlist with sheet music and notes, for a tablet in landscape format. Works offline.') },
-    ueben: { name: t('Practice'), href: '#/ueben', icon: '♪',
+    practice: { name: t('Practice'), href: '#/practice', icon: '♪',
         text: t('Listen to the MP3s of a setlist in order, on the phone also with the screen locked and offline.') },
     repertoire: { name: t('Repertoire'), href: '#/songs', icon: '♫',
         text: t('All songs with versions, singers, keys and files.') },
     audio: { name: t('Audio'), href: '#/audio', icon: '≋',
         text: t('Recordings of every song: original, transposed, rehearsal, karaoke and second voice, with a player.') },
-    lyrics: { name: t('Lyrics'), href: '#/texte', icon: '¶',
+    lyrics: { name: t('Lyrics'), href: '#/lyrics', icon: '¶',
         text: t('Edit lyrics and format them in color, DOCX import.') },
-    noten: { name: t('Sheet music'), href: '#/noten', icon: '♩',
+    sheets: { name: t('Sheet music'), href: '#/sheets', icon: '♩',
         text: t('Edit sheet music and notes for the keyboard player, DOCX import.') },
-    personen: { name: t('People'), href: '#/personen', icon: '☺',
+    people: { name: t('People'), href: '#/people', icon: '☺',
         text: t('Band and substitutes with roles and their colors for screen, stage and print.') },
-    farben: { name: t('Lyrics colors'), href: '#/texte/farben', icon: '◐\uFE0E',
+    colors: { name: t('Lyrics colors'), href: '#/lyrics/colors', icon: '◐\uFE0E',
         text: t('Colors for voices such as lead voice, second voice and duet in the lyrics.') },
 };
 
-/** "Übersicht" button that leads back to the overview. onclick may cancel the navigation (e.g. unsaved changes). */
+/** "Overview" button that leads back to the overview. onclick may cancel the navigation (e.g. unsaved changes). */
 export function homeLink({ small = false, onclick } = {}) {
     return h('a', { class: 'button nav-home' + (small ? ' small' : ''), href: '#/', title: t('{app} – overview', { app: APP_NAME }), onclick }, t('⌂ Overview'),
         // With several bands every tool says whose data it shows.
@@ -52,16 +51,16 @@ export function bandSwitch() {
 
 /** Tool whose color a route carries (stripe at the top, html[data-tool]); 'home' for the overview. */
 export function toolForHash(hash) {
-    if (/^#\/(editor|druck)\b/.test(hash)) return 'setlisten';
-    if (/^#\/buehne\b/.test(hash)) return 'buehne';
-    if (/^#\/metronom\b/.test(hash)) return 'metronom';
+    if (/^#\/(editor|print)\b/.test(hash)) return 'setlists';
+    if (/^#\/vocals\b/.test(hash)) return 'vocals';
+    if (/^#\/metronome\b/.test(hash)) return 'metronome';
     if (/^#\/keyboard\b/.test(hash)) return 'keyboard';
-    if (/^#\/ueben\b/.test(hash)) return 'ueben';
+    if (/^#\/practice\b/.test(hash)) return 'practice';
     if (/^#\/songs\b/.test(hash)) return 'repertoire';
     if (/^#\/audio\b/.test(hash)) return 'audio';
-    if (/^#\/personen\b/.test(hash)) return 'personen';
-    if (/^#\/texte\b/.test(hash)) return 'lyrics';
-    if (/^#\/noten\b/.test(hash)) return 'noten';
+    if (/^#\/people\b/.test(hash)) return 'people';
+    if (/^#\/lyrics\b/.test(hash)) return 'lyrics';
+    if (/^#\/sheets\b/.test(hash)) return 'sheets';
     return 'home';
 }
 
@@ -70,7 +69,7 @@ export function toolButton(key, href, label) {
     return h('a', { class: `button tool-link t-${key}`, href }, label);
 }
 
-// Per tab, so it survives "Neu laden" but another tab keeps its own way back.
+// Per tab, so it survives "Reload" but another tab keeps its own way back.
 const RETURN_KEY = 'sv-return-setlist';
 const returnId = () => { try { return sessionStorage.getItem(bandKey(RETURN_KEY)); } catch { return null; } };
 
@@ -86,9 +85,9 @@ export function trackReturn(hash) {
 export function setlistLink({ onclick } = {}) {
     const id = returnId();
     return h('a', {
-        class: 'button tool-link t-setlisten', href: id ? `#/editor/${id}` : TOOLS.setlisten.href, onclick,
+        class: 'button tool-link t-setlists', href: id ? `#/editor/${id}` : TOOLS.setlists.href, onclick,
         title: id ? t('Back to the setlist in the setlist editor') : t('Edit setlists'),
-    }, id ? t('← Setlist') : `${TOOLS.setlisten.icon} ${TOOLS.setlisten.name}`);
+    }, id ? t('← Setlist') : `${TOOLS.setlists.icon} ${TOOLS.setlists.name}`);
 }
 
 /** Button from the setlists to the Repertoire. */

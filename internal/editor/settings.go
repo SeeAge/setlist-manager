@@ -60,6 +60,7 @@ func (s *Store) PrintSizes(ctx context.Context) (map[string]int, error) {
 	if err := json.Unmarshal([]byte(raw), &sizes); err != nil {
 		return map[string]int{}, nil
 	}
+	useCurrentNames(sizes, printNames)
 	return sizes, nil
 }
 
@@ -68,6 +69,7 @@ func (s *Store) SetPrintSize(ctx context.Context, profile string, pct int) (map[
 	if !printProfile.MatchString(profile) {
 		return nil, invalid("unknown print version")
 	}
+	profile = currentName(profile, printNames)
 	if pct < 50 || pct > 300 {
 		return nil, invalid("the text size must be between 50 and 300%")
 	}
@@ -90,7 +92,35 @@ const (
 	stageColumnsKey = "stage.columns"
 )
 
-// PrintColumns returns the chosen columns of each print version (key = profile such as "mischer") in
+// Former names of the live views and print versions. Databases have settings under them, and a device
+// that has not loaded the new version of the app yet still sends them.
+var (
+	viewNames  = map[string]string{"buehne": "vocals", "metronom": "metronome"}
+	printNames = map[string]string{"mischer": "mixer", "licht": "lights", "gross": "large"}
+)
+
+func currentName(name string, names map[string]string) string {
+	if current, ok := names[name]; ok {
+		return current
+	}
+	return name
+}
+
+// useCurrentNames moves the values under former names to the current ones; a value already there wins.
+func useCurrentNames[V any](values map[string]V, names map[string]string) {
+	for former, current := range names {
+		v, ok := values[former]
+		if !ok {
+			continue
+		}
+		if _, taken := values[current]; !taken {
+			values[current] = v
+		}
+		delete(values, former)
+	}
+}
+
+// PrintColumns returns the chosen columns of each print version (key = profile such as "mixer") in
 // print order; versions without an entry print their standard columns. The app knows the columns.
 func (s *Store) PrintColumns(ctx context.Context) (map[string][]string, error) {
 	return s.columns(ctx, printColumnsKey)
@@ -102,7 +132,7 @@ func (s *Store) SetPrintColumns(ctx context.Context, profile string, keys []stri
 	if !printProfile.MatchString(profile) || profile == "gema" {
 		return nil, invalid("the columns of this print version cannot be changed")
 	}
-	return s.setColumns(ctx, printColumnsKey, profile, keys)
+	return s.setColumns(ctx, printColumnsKey, currentName(profile, printNames), keys)
 }
 
 // StageColumns returns the chosen columns of the setlist in each live view (key = view, see
@@ -113,8 +143,8 @@ func (s *Store) StageColumns(ctx context.Context) (map[string][]string, error) {
 
 // SetStageColumns stores the columns of one live view for the whole band; none = back to the standard.
 func (s *Store) SetStageColumns(ctx context.Context, view string, keys []string) (map[string][]string, error) {
-	switch view {
-	case "buehne", "metronom", "keyboard":
+	switch view = currentName(view, viewNames); view {
+	case "vocals", "metronome", "keyboard":
 		return s.setColumns(ctx, stageColumnsKey, view, keys)
 	}
 	return nil, invalid("unknown view")
@@ -132,6 +162,11 @@ func (s *Store) columns(ctx context.Context, setting string) (map[string][]strin
 	}
 	if err := json.Unmarshal([]byte(raw), &columns); err != nil || columns == nil {
 		return map[string][]string{}, nil
+	}
+	if setting == stageColumnsKey {
+		useCurrentNames(columns, viewNames)
+	} else {
+		useCurrentNames(columns, printNames)
 	}
 	return columns, nil
 }

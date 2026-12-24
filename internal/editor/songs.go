@@ -77,9 +77,9 @@ type SongDetail struct {
 	AudioLinked bool       `json:"audioLinked"` // read-only: file found in Nextcloud
 	AudioID     int64      `json:"audioId"`     // read-only: linked file (/api/media/<id>), 0 = none
 	Original    *Recording `json:"original"`    // read-only: the original among the recordings (edited under #/audio), nil = none
-	LyricsID    int64      `json:"lyricsId"`    // read-only: lyrics text in the app (edited under #/texte)
+	LyricsID    int64      `json:"lyricsId"`    // read-only: lyrics text in the app (edited under #/lyrics)
 	LyricsTitle string     `json:"lyricsTitle"` // read-only
-	Sheets      []SheetRef `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/noten)
+	Sheets      []SheetRef `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/sheets)
 	Siblings    []SongRef  `json:"siblings"`    // read-only: other arrangements of the work
 	UsedIn      int        `json:"usedIn"`      // read-only: number of setlists with this arrangement
 	UpdatedAt   string     `json:"updatedAt"`   // must match when saving (concurrent edits)

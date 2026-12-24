@@ -1,4 +1,4 @@
-// Üben: MP3s of a setlist in setlist order (#/ueben, #/ueben/<id>).
+// Practice: MP3s of a setlist in setlist order (#/practice, #/practice/<id>).
 // The MP3s stay in the Nextcloud; the server links and streams them.
 // "Offline speichern" puts setlist, lyrics and MP3s on the phone, so practice works without internet.
 // Lock screen and headphone buttons via the Media Session API.
@@ -37,7 +37,7 @@ export const setIcon = (btn, name) => btn.replaceChildren(icon(name));
 // ---------------------------------------------------------------- List
 
 export function renderPracticeList(app) {
-    setTitle(TOOLS.ueben.name);
+    setTitle(TOOLS.practice.name);
     const status = h('span', { class: 'status' }, t('Loading …'));
     const mediaBox = h('div', { class: 'media-status', hidden: true });
     const message = h('div', { class: 'message', hidden: true });
@@ -46,8 +46,8 @@ export function renderPracticeList(app) {
     let busy = false; // one download at a time
 
     app.replaceChildren(h('div', { class: 'home' },
-        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.ueben.name),
-            !substituteView() && h('a', { class: 'button tool-link t-setlisten', href: TOOLS.setlisten.href, title: t('Edit setlists') }, `${TOOLS.setlisten.icon} ${TOOLS.setlisten.name}`),
+        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.practice.name),
+            !substituteView() && h('a', { class: 'button tool-link t-setlists', href: TOOLS.setlists.href, title: t('Edit setlists') }, `${TOOLS.setlists.icon} ${TOOLS.setlists.name}`),
             status, viewButtons()),
         mediaBox,
         message,
@@ -109,18 +109,18 @@ export function renderPracticeList(app) {
     });
 
     function row(s, onServer, audio) {
-        // Saved under "Gesang" means setlist and lyrics only, so the badge counts the MP3s.
+        // Saved under "Vocals" means setlist and lyrics only, so the badge counts the MP3s.
         const complete = audio && audio.saved === audio.total;
         const saveBtn = onServer && h('button', { class: 'button', onclick: () => save(s, saveBtn) },
             complete ? t('Update offline copy') : t('Save offline'));
         return h('li', {},
             h('div', { class: 'setlist-info' },
-                h('a', { class: 'setlist-name', href: `#/ueben/${s.id}` }, s.name),
+                h('a', { class: 'setlist-name', href: `#/practice/${s.id}` }, s.name),
                 h('span', { class: 'setlist-meta' }, tn(s.songCount, '{n} song', '{n} songs'),
                     audio && (complete ? h('span', { class: 'badge' }, t('available offline'))
                         : ' · ' + t('{saved} of {total} MP3s on this device', { saved: audio.saved, total: audio.total })))),
             h('div', { class: 'setlist-actions' },
-                h('a', { class: 'button primary', href: `#/ueben/${s.id}` }, t('▶\uFE0E Practice')),
+                h('a', { class: 'button primary', href: `#/practice/${s.id}` }, t('▶\uFE0E Practice')),
                 saveBtn,
                 audio && h('button', {
                     class: 'button', onclick: () => action(async () => {
@@ -179,9 +179,9 @@ export function renderPlayer(app, id) {
         if (!alive) return;
         if (!setlist) {
             app.replaceChildren(h('div', { class: 'home' },
-                h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.ueben.name)),
+                h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.practice.name)),
                 h('p', { class: 'message error' }, t('Setlist not found. Without internet there are only setlists saved on this device.')),
-                h('a', { class: 'button', href: TOOLS.ueben.href }, `← ${TOOLS.ueben.name}`)));
+                h('a', { class: 'button', href: TOOLS.practice.href }, `← ${TOOLS.practice.name}`)));
             return;
         }
         applyVoiceColors(settings);
@@ -239,7 +239,7 @@ export function renderPlayer(app, id) {
     }
 
     function build() {
-        setTitle(setlist.name, TOOLS.ueben.name);
+        setTitle(setlist.name, TOOLS.practice.name);
         tracks = buildTracks(setlist.entries, data.recordingChoices());
         const byRow = new Map(tracks.map((t, i) => [t.row, i]));
         const list = h('ol', { class: 'player-list' });
@@ -266,10 +266,10 @@ export function renderPlayer(app, id) {
         const noAudio = !tracks.length;
         app.replaceChildren(h('div', { class: 'home player' },
             h('header', { class: 'home-header' },
-                h('a', { class: 'button', href: TOOLS.ueben.href }, `← ${TOOLS.ueben.name}`), homeLink(),
+                h('a', { class: 'button', href: TOOLS.practice.href }, `← ${TOOLS.practice.name}`), homeLink(),
                 // Editor setlists ("e<id>") open directly in the setlist editor; CSV setlists only have the overview.
-                !substituteView() && h('a', { class: 'button tool-link t-setlisten', href: isEditorSetlist(id) ? `#/editor/${String(id).slice(1)}` : TOOLS.setlisten.href,
-                    title: t('Open this setlist in the setlist editor') }, t('{icon} Edit setlist', { icon: TOOLS.setlisten.icon })),
+                !substituteView() && h('a', { class: 'button tool-link t-setlists', href: isEditorSetlist(id) ? `#/editor/${String(id).slice(1)}` : TOOLS.setlists.href,
+                    title: t('Open this setlist in the setlist editor') }, t('{icon} Edit setlist', { icon: TOOLS.setlists.icon })),
                 h('h1', {}, setlist.name), viewButtons()),
             message,
             noAudio && h('p', { class: 'message error' }, t('This setlist has no songs with an MP3. '),

@@ -1,6 +1,7 @@
 // Loads setlists, lyrics and settings from the server and keeps a copy on the device,
 // so the stage view works without internet. Server first, device copy as fallback.
 
+import { currentViews } from './addresses.js';
 import { serverError, t } from './i18n.js';
 import { bandKey, bandUrl } from './bands.js';
 import { isSetlistKey } from './bands-core.js';
@@ -181,7 +182,8 @@ export async function getSettings() {
         const s = await api('/api/settings');
         if (s) { await localSet('settings', s); return s; }
     } catch { }
-    return (await localGet('settings')) || { singers: [], guitars: [] };
+    const saved = await localGet('settings');
+    return saved ? { ...saved, columns: currentViews(saved.columns) } : { singers: [], guitars: [] };
 }
 
 async function fetchLyrics(fileName) {

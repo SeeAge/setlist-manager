@@ -86,7 +86,7 @@ CREATE INDEX ix_media_legacy ON media_file(kind, legacy_ref);
 --   voices:  1 lead voice (white), 2/bg second voice (blue), duet (green), all (pink),
 --            audience (orange), cue = instructions (yellow)
 --   persons: multi = several voices (white), p<person.id> = color of the person (person.color)
--- The colors of the voices are in app_setting 'lyrics.voices', to be changed under #/texte/farben.
+-- The colors of the voices are in app_setting 'lyrics.voices', to be changed under #/lyrics/colors.
 -- ---------------------------------------------------------------------
 CREATE TABLE lyrics (
     id              INTEGER PRIMARY KEY,

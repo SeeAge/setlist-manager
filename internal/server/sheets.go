@@ -15,7 +15,7 @@ import (
 // maxSheetFile limits one uploaded DOCX file or image (scanned sheets can be large).
 const maxSheetFile = 30 << 20
 
-// registerSheets adds the API for the sheets of the keyboarder (#/noten, #/keyboard). Like the lyrics,
+// registerSheets adds the API for the sheets of the keyboarder (#/sheets, #/keyboard). Like the lyrics,
 // everybody of the band reads, writing needs the role repertoire.
 func registerSheets(mux *http.ServeMux, cfg Band) {
 	if cfg.Sheets == nil {

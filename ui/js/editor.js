@@ -18,7 +18,7 @@ import {
 import { clickSelection, READINESS } from './songbase-core.js';
 import { change as changeRepertoire } from './songbase.js';
 
-const LIB_HIDDEN_KEY = 'sv-editor-songliste-aus'; // '1' = song list hidden on this device
+const LIB_HIDDEN_KEY = 'sv-editor-song-list-hidden', FORMER_LIB_HIDDEN_KEY = 'sv-editor-songliste-aus'; // '1' = song list hidden on this device
 const SECTION_KINDS = { set: t('Set'), encore: t('Encore'), reserve: t('Reserve'), excluded: t('Not today') };
 const SAVE_DELAY_MS = 800;
 const LONG_PRESS_MS = 500;
@@ -70,7 +70,7 @@ export function renderEditorList(app) {
     };
 
     app.replaceChildren(h('div', { class: 'home' },
-        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.setlisten.name), repertoireLink(), viewButtons()),
+        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.setlists.name), repertoireLink(), viewButtons()),
         message, form,
         h('section', {}, h('h2', {}, t('Gigs')), list),
         settingsBox));
@@ -81,9 +81,9 @@ export function renderEditorList(app) {
             [me, setlists] = await Promise.all([api('/api/me'), api('/api/editor/setlists')]);
         } catch (e) { show(e.message, true); return; }
         if (!alive) return;
-        setTitle(TOOLS.setlisten.name);
+        setTitle(TOOLS.setlists.name);
 
-        // "Neue Setliste aus einer alten": #/editor?vorlage=<id> (from the editor) or "Als Vorlage" in the list.
+        // New setlist from an old one: #/editor?template=<id> (from the editor) or "Use as template" in the list.
         let useTemplate = () => { };
         if (canEdit(me)) {
             const date = h('input', { type: 'date', required: true, value: today() });
@@ -127,7 +127,7 @@ export function renderEditorList(app) {
                     location.hash = `#/editor/${created.id}`;
                 } catch (e) { show(e.message, true); }
             });
-            const from = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('vorlage'));
+            const from = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('template'));
             if (from && setlists.some(s => s.id === from)) useTemplate(from);
         }
 
@@ -161,11 +161,11 @@ export function renderEditorList(app) {
                 h('div', { class: 'setlist-actions' },
                     h('a', { class: 'button primary', href: `#/editor/${s.id}` }, canEdit(me) ? t('Edit') : t('View')),
                     canEdit(me) && h('button', { class: 'button', title: t('Create a new gig with the songs of this setlist'), onclick: () => useTemplate(s.id) }, t('Use as template')),
-                    h('a', { class: 'button', href: `#/druck/${s.id}/normal` }, t('Print')),
-                    h('a', { class: 'button tool-link t-buehne', href: `#/buehne/e${s.id}` }, TOOLS.buehne.name),
-                    h('a', { class: 'button tool-link t-metronom', href: `#/metronom/e${s.id}`, title: t('Metronome for the drummer') }, TOOLS.metronom.name),
+                    h('a', { class: 'button', href: `#/print/${s.id}/normal` }, t('Print')),
+                    h('a', { class: 'button tool-link t-vocals', href: `#/vocals/e${s.id}` }, TOOLS.vocals.name),
+                    h('a', { class: 'button tool-link t-metronome', href: `#/metronome/e${s.id}`, title: t('Metronome for the drummer') }, TOOLS.metronome.name),
                     h('a', { class: 'button tool-link t-keyboard', href: `#/keyboard/e${s.id}`, title: t('Sheet music for the keyboard player') }, TOOLS.keyboard.name),
-                    h('a', { class: 'button tool-link t-ueben', href: `#/ueben/e${s.id}`, title: t('Practice with the MP3s of the setlist') }, TOOLS.ueben.name),
+                    h('a', { class: 'button tool-link t-practice', href: `#/practice/e${s.id}`, title: t('Practice with the MP3s of the setlist') }, TOOLS.practice.name),
                     canEdit(me) && h('button', {
                         class: 'button danger', onclick: async () => {
                             if (pendingDelete !== s.id) {
@@ -203,7 +203,7 @@ export function renderEditor(app, id) {
             if (!ctx.alive) return;
             app.replaceChildren(h('div', { class: 'home' },
                 h('div', { class: 'message error' }, e.status === 404 ? t('Setlist not found.') : e.message),
-                h('a', { class: 'button', href: TOOLS.setlisten.href }, `← ${TOOLS.setlisten.name}`), ' ', homeLink()));
+                h('a', { class: 'button', href: TOOLS.setlists.href }, `← ${TOOLS.setlists.name}`), ' ', homeLink()));
         }
     })();
     return () => { ctx.alive = false; ctx.cleanups.forEach(fn => fn()); };
@@ -218,7 +218,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     const undoStack = [], redoStack = [];
     let selection = new Set(), anchor = null; // entries to move as a block, see "selection" below
     let saveTimer = null, saving = false, dirty = false, conflict = false;
-    setTitle(sl.name, TOOLS.setlisten.name);
+    setTitle(sl.name, TOOLS.setlists.name);
 
     const members = [...rep.persons.values()].filter(p => p.isMember && p.isSinger);
     const helpers = [...rep.persons.values()].filter(p => !p.isMember);
@@ -362,7 +362,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         inputs.title.value = sl.gig.title;
         inputs.target.value = sl.gig.targetDurationSec ? formatHours(sl.gig.targetDurationSec).padStart(5, '0') : '';
         inputs.padding.value = sl.paddingPct || 0;
-        setTitle(sl.name, TOOLS.setlisten.name);
+        setTitle(sl.name, TOOLS.setlists.name);
     }
     const bind = (input, apply) => input.addEventListener('change', () => commit(s => apply(s, input.value)));
     bind(inputs.name, (s, v) => { s.name = v.trim() || s.name; });
@@ -563,7 +563,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         const hint = n === 0 ? t('Open the sheet music for the keyboard player') : n == null
             ? t('Transposition unknown: {reason}', { reason: !sheet.key ? t('The key of the sheet music is missing') : !cast.key ? t('The key in the repertoire is missing') : t('Sheet music in {sheet}, played in {key}', { sheet: sheet.key, key: cast.key }) })
             : t('Sheet music in {sheet}, played in {key}: transpose the keyboard by {n}', { sheet: sheet.key, key: cast.key, n: formatTranspose(n) });
-        return h('a', { class: 'lyrics-link t-noten', href: `#/noten/${sheet.id}`, title: hint, onclick: () => save() },
+        return h('a', { class: 'lyrics-link t-sheets', href: `#/sheets/${sheet.id}`, title: hint, onclick: () => save() },
             n === 0 ? t('Sheet music') : t('Sheet music {n}', { n: formatTranspose(n) }));
     }
 
@@ -612,7 +612,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
             editable ? h('input', { type: 'checkbox', class: 'ed-box', tabindex: -1, title: t('Select to move several songs together'), 'aria-label': t('Select {title}', { title: a.title }) }) : h('span', { class: 'ed-box' }),
             h('span', { class: 'nr' }, nr),
             h('span', { class: 'title' }, h('span', { class: 'name' }, a.title), a.artist && h('span', { class: 'artist' }, a.artist),
-                a.lyricsId ? h('a', { class: 'lyrics-link t-lyrics', href: `#/texte/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: () => save() }, t('Lyrics')) : null,
+                a.lyricsId ? h('a', { class: 'lyrics-link t-lyrics', href: `#/lyrics/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: () => save() }, t('Lyrics')) : null,
                 sheetLink(a, cast),
                 warn.length ? h('span', { class: 'tags' }, warn) : null),
             h('span', { class: 'who' }, singerEl),
@@ -1121,7 +1121,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     const narrow = matchMedia('(max-width: 900px)');
     const libToggle = h('button', { class: 'button small lib-toggle', onclick: () => showLibrary(!libraryShown()) }, t('Song list'));
     let libHidden = false;
-    try { libHidden = localStorage.getItem(LIB_HIDDEN_KEY) === '1'; } catch { /* private mode */ }
+    try { libHidden = (localStorage.getItem(LIB_HIDDEN_KEY) ?? localStorage.getItem(FORMER_LIB_HIDDEN_KEY)) === '1'; } catch { /* private mode */ }
 
     function libraryShown() {
         return narrow.matches ? document.body.classList.contains('lib-open') : !libHidden;
@@ -1264,15 +1264,15 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     app.replaceChildren(h('div', { class: 'editor' + (editable ? '' : ' readonly') },
         h('header', { class: 'ed-top' },
             homeLink({ small: true, onclick: () => save() }),
-            h('a', { class: 'button small', href: TOOLS.setlisten.href, onclick: () => save() }, `← ${TOOLS.setlisten.name}`),
+            h('a', { class: 'button small', href: TOOLS.setlists.href, onclick: () => save() }, `← ${TOOLS.setlists.name}`),
             repertoireLink({ small: true, onclick: () => save() }),
             h('h1', {}, sl.name),
             editable ? saveStatus : h('span', { class: 'ed-save' }, t('View only')),
             editable && undoButton,
             editable && redoButton,
             libToggle,
-            editable && h('a', { class: 'button small', href: `${TOOLS.setlisten.href}?vorlage=${sl.id}`, title: t('Create a new gig with the songs of this setlist'), onclick: () => save() }, t('New setlist from this')),
-            h('a', { class: 'button small', href: `#/druck/${sl.id}/normal`, onclick: () => save() }, t('Print')),
+            editable && h('a', { class: 'button small', href: `${TOOLS.setlists.href}?template=${sl.id}`, title: t('Create a new gig with the songs of this setlist'), onclick: () => save() }, t('New setlist from this')),
+            h('a', { class: 'button small', href: `#/print/${sl.id}/normal`, onclick: () => save() }, t('Print')),
             viewButtons()),
         conflictBox,
         h('div', { class: 'ed-body' },

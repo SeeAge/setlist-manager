@@ -1,4 +1,4 @@
-// Metronome for the drummer (#/metronom/<id>): sound engine and the panel shown instead of the lyrics.
+// Metronome for the drummer (#/metronome/<id>): sound engine and the panel shown instead of the lyrics.
 // The clicks are scheduled ahead on the clock of the sound card (Web Audio), not with timers, so they do not
 // drift or jitter when the page is busy; the lights follow the same clock. Needs no files, works offline.
 import { t, tn } from './i18n.js';

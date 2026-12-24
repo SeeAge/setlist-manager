@@ -449,7 +449,7 @@ export function renderAudio(app) {
     // ------------------------------------------------------------ page
 
     app.replaceChildren(h('div', { class: 'home audio-page' },
-        h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('ueben', TOOLS.ueben.href, `${TOOLS.ueben.icon} ${TOOLS.ueben.name}`),
+        h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('practice', TOOLS.practice.href, `${TOOLS.practice.icon} ${TOOLS.practice.name}`),
             h('h1', {}, TOOLS.audio.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message, unassigned,
         h('div', { class: 'au-tools' }, search, count, uploadBtn, picker),

@@ -1,13 +1,13 @@
 // Registers the service worker and tells the user when a new version of the app is ready.
 // The service worker installs a new deployment in the background and takes over at once
 // (skipWaiting + clients.claim), but the page keeps running the old code until it is reloaded.
-// So instead of "press Ctrl+F5" the user gets a bar with "Neu laden". Never reloads by itself,
+// So instead of "press Ctrl+F5" the user gets a bar with "Reload". Never reloads by itself,
 // and stays hidden on the stage, so nothing jumps during a gig.
 import { t } from './i18n.js';
 import { h } from './dom.js';
 
 const CHECK_EVERY_MS = 30 * 60 * 1000;
-const onStage = () => /^#\/(?:buehne|metronom|keyboard)\/[A-Za-z0-9]+/.test(location.hash);
+const onStage = () => /^#\/(?:vocals|metronome|keyboard)\/[A-Za-z0-9]+/.test(location.hash);
 
 export function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;

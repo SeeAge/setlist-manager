@@ -3,11 +3,14 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/SeeAge/setlist-manager/internal/accounts"
+	"github.com/SeeAge/setlist-manager/internal/editor"
 )
 
 // createSetlist enters a gig with one song and the given substitutes (JSON) and returns the ID of its setlist.
@@ -71,19 +74,25 @@ func TestSubstituteSeesOnlyOwnSetlists(t *testing.T) {
 		{"GET", "/api/lyrics/Black%20Velvet,%20Alannah%20Myles", 404},
 		{"GET", "/api/me", 200},
 		{"GET", "/api/settings", 200},
+		// The setlist itself in the editor and in print.
+		{"GET", fmt.Sprintf("/api/editor/setlists/%d", own), 200},
+		{"GET", fmt.Sprintf("/api/editor/setlists/%d", other), 404},
+		{"GET", "/api/repertoire", 200},
+		{"GET", "/api/print/sizes", 200},
+		{"GET", "/api/print/columns", 200},
+		{"PUT", "/api/print/sizes", 403},
+		{"PUT", "/api/print/columns", 403},
 		// All recordings, also of songs in other setlists.
 		{"GET", "/api/recordings", 200},
 		{"GET", "/api/recordings/unassigned", 200},
 		{"GET", "/api/media", 200},
 		{"GET", "/api/media/100", 200},
 		// Nothing else.
-		{"GET", fmt.Sprintf("/api/editor/setlists/%d", own), 403},
-		{"GET", "/api/repertoire", 403},
+		{"GET", "/api/editor/settings", 403},
 		{"GET", "/api/persons", 403},
 		{"GET", "/api/songs/1", 403},
 		{"GET", "/api/texts", 403},
 		{"GET", "/api/texts/1", 403},
-		{"GET", "/api/print/sizes", 403},
 		{"POST", "/api/setlists", 403},
 		{"POST", "/api/editor/setlists", 403},
 		{"PUT", fmt.Sprintf("/api/editor/setlists/%d", own), 403},
@@ -100,6 +109,27 @@ func TestSubstituteSeesOnlyOwnSetlists(t *testing.T) {
 		}
 	}
 
+	// Of the repertoire only the songs of the own setlists and the people in them, without the notes on other substitutes.
+	repertoire := func() *editor.Repertoire {
+		t.Helper()
+		var rep editor.Repertoire
+		if err := json.Unmarshal(send(h, tim, "GET", "/api/repertoire", "").Body.Bytes(), &rep); err != nil {
+			t.Fatal(err)
+		}
+		return &rep
+	}
+	if rec := send(h, admin, "POST", "/api/songs/bulk", `{"ids":[1],"set":{"readiness":{"5":"no","7":"prep"}}}`); rec.Code != 200 {
+		t.Fatalf("readiness: %d %s", rec.Code, rec.Body)
+	}
+	rep := repertoire()
+	if len(rep.Arrangements) != 1 || rep.Arrangements[0].ID != 1 || !maps.Equal(rep.Arrangements[0].Readiness, map[string]string{"7": "prep"}) {
+		t.Errorf("songs: %+v", rep.Arrangements)
+	}
+	if !slices.ContainsFunc(rep.Persons, func(p editor.Person) bool { return p.ID == 7 }) ||
+		slices.ContainsFunc(rep.Persons, func(p editor.Person) bool { return p.ID == 5 || p.ID == 6 }) {
+		t.Errorf("people: %+v", rep.Persons)
+	}
+
 	// Entering or removing the substitute counts at once.
 	version := 1
 	enter := func(substitutes string) {
@@ -114,6 +144,9 @@ func TestSubstituteSeesOnlyOwnSetlists(t *testing.T) {
 	enter(`{"personId":7,"role":"drums"}`)
 	if rec := send(h, tim, "GET", stage(other), ""); rec.Code != 200 {
 		t.Errorf("entered: %d", rec.Code)
+	}
+	if rep := repertoire(); len(rep.Arrangements) != 2 {
+		t.Errorf("songs of both setlists: %+v", rep.Arrangements)
 	}
 	enter("")
 	if rec := send(h, tim, "GET", stage(other), ""); rec.Code != 404 {

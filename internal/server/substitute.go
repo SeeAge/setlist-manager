@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -19,7 +21,7 @@ import (
 func substituteAPI(cfg Band, full http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
-		"GET /api/me", "GET /api/settings",
+		"GET /api/me", "GET /api/settings", "GET /api/print/sizes", "GET /api/print/columns",
 		"GET /api/recordings", "GET /api/recordings/unassigned", "GET /api/transpose", "GET /api/media", "GET /api/media/{id}",
 	} {
 		mux.Handle(pattern, full)
@@ -72,7 +74,6 @@ func substituteAPI(cfg Band, full http.Handler) http.Handler {
 		id, ok := parseStageID(r.PathValue("id")) // uploaded CSV setlists know no substitutes
 		return ok && ids[id], nil
 	}))
-	// Only the overview of the gigs; the editor itself needs the whole repertoire.
 	mux.HandleFunc("GET /api/editor/setlists", own(func(w http.ResponseWriter, r *http.Request, ids map[int64]bool) {
 		list, err := cfg.Editor.List(r.Context())
 		if err != nil {
@@ -80,6 +81,29 @@ func substituteAPI(cfg Band, full http.Handler) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, slices.DeleteFunc(list, func(s editor.Summary) bool { return !ids[s.ID] }))
+	}))
+	mux.HandleFunc("GET /api/editor/setlists/{id}", own(func(w http.ResponseWriter, r *http.Request, ids map[int64]bool) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || !ids[id] {
+			http.NotFound(w, r)
+			return
+		}
+		sl, err := cfg.Editor.Get(r.Context(), id)
+		if err != nil {
+			editorError(w, r, err)
+			return
+		}
+		sl.Gig.Notes = "" // internal, the editor does not show them
+		writeJSON(w, http.StatusOK, sl)
+	}))
+	// What the editor and the print versions need to show these setlists, not the whole repertoire.
+	mux.HandleFunc("GET /api/repertoire", own(func(w http.ResponseWriter, r *http.Request, ids map[int64]bool) {
+		rep, err := substituteRepertoire(r.Context(), cfg.Editor, ids, identityOf(r).person)
+		if err != nil {
+			editorError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, rep)
 	}))
 	mux.HandleFunc("GET /api/lyrics/{name}", onlyIf(func(r *http.Request, ids map[int64]bool) (bool, error) {
 		name := strings.TrimSpace(r.PathValue("name"))
@@ -97,6 +121,47 @@ func substituteAPI(cfg Band, full http.Handler) http.Handler {
 		})
 	}))
 	return mux
+}
+
+// substituteRepertoire is the repertoire cut down to the songs of the setlists and the people who appear in them.
+// How well other substitutes know a song is left out.
+func substituteRepertoire(ctx context.Context, store *editor.Store, setlists map[int64]bool, person int64) (*editor.Repertoire, error) {
+	songs, persons := map[int64]bool{}, map[int64]bool{}
+	for id := range setlists {
+		sl, err := store.Get(ctx, id)
+		if errors.Is(err, editor.ErrNotFound) {
+			continue // deleted a moment ago
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range sl.Substitutes {
+			persons[s.PersonID] = true
+		}
+		for _, sec := range sl.Sections {
+			for _, e := range sec.Entries {
+				songs[e.ArrangementID] = true
+			}
+		}
+	}
+	rep, err := editor.LoadRepertoire(ctx, store.DB())
+	if err != nil {
+		return nil, err
+	}
+	rep.Arrangements = slices.DeleteFunc(rep.Arrangements, func(a editor.Arrangement) bool { return !songs[a.ID] })
+	own := strconv.FormatInt(person, 10)
+	for i := range rep.Arrangements {
+		a := &rep.Arrangements[i]
+		for _, c := range a.Casts {
+			for _, p := range c.Singers {
+				persons[p] = true
+			}
+		}
+		maps.DeleteFunc(a.Readiness, func(id, _ string) bool { return id != own })
+	}
+	rep.Persons = slices.DeleteFunc(rep.Persons, func(p editor.Person) bool { return !p.IsMember && !persons[p.ID] })
+	rep.Transitions = slices.DeleteFunc(rep.Transitions, func(t [2]int64) bool { return !songs[t[0]] || !songs[t[1]] })
+	return rep, nil
 }
 
 // anySong reports whether match is true for a song on stage in one of the setlists.

@@ -5,7 +5,7 @@ import { locale, serverError, t, tn, tnx, tx } from './i18n.js';
 import { sectionText, sectionData } from './data-texts.js';
 import { durationInput, h } from './dom.js';
 import { bandUrl } from './bands.js';
-import { serverFetch } from './session.js';
+import { serverFetch, substituteView } from './session.js';
 import { singerColor, guitarColor, formatTranspose } from './core.js';
 import { getSettings } from './data.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, viewButtons } from './nav.js';
@@ -15,6 +15,7 @@ import {
     insertSectionAfter, tidySections, nextSectionKind, GUITAR_CHANGE_TITLE, GUITAR_CHANGE_SEC,
     substituteRoleOptions, parseSubstituteRole, substituteRoleKey, helpersFor, substituteIssues, songsToLearn,
 } from './editor-core.js';
+import { isSubstitute } from './session-core.js';
 import { clickSelection, READINESS } from './songbase-core.js';
 import { change as changeRepertoire } from './songbase.js';
 
@@ -70,7 +71,7 @@ export function renderEditorList(app) {
     };
 
     app.replaceChildren(h('div', { class: 'home' },
-        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.setlists.name), repertoireLink(), viewButtons()),
+        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.setlists.name), !substituteView() && repertoireLink(), viewButtons()),
         message, form,
         h('section', {}, h('h2', {}, t('Gigs')), list),
         settingsBox));
@@ -132,7 +133,7 @@ export function renderEditorList(app) {
         }
 
         // General setting: padding on song durations (old sheet: AB7), default for new setlists.
-        try {
+        if (!substituteView()) try {
             const settings = await api('/api/editor/settings');
             const pct = h('input', { type: 'number', min: 0, max: 100, step: 0.5, value: settings.paddingPct, disabled: !isAdmin(me), 'aria-label': t('Padding in percent') });
             const status = h('span', { class: 'hint' });
@@ -182,7 +183,7 @@ export function renderEditorList(app) {
                             } catch (e) { show(e.message, true); }
                         },
                     }, t('Delete'))))));
-            if (!setlists.length) list.append(h('li', { class: 'hint' }, t('No gigs yet.')));
+            if (!setlists.length) list.append(h('li', { class: 'hint' }, substituteView() ? t('No setlists with you as a substitute yet.') : t('No gigs yet.')));
         };
         draw();
     })();
@@ -211,6 +212,8 @@ export function renderEditor(app, id) {
 
 function mountEditor(app, ctx, { me, rep, sl, settings }) {
     const editable = canEdit(me);
+    // The server gives substitutes only the songs of their setlists: no song list, and no way into the other tools.
+    const substitute = isSubstitute(me.identity);
     tidySections(sl.sections); // older setlists may have "Heute nicht" above "Reserve"; saved with the next change
     let analysis = null, timeline = null;
     let activeSection = Math.max(0, sl.sections.findIndex(s => s.kind === 'set'));
@@ -558,7 +561,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     /** Link to the sheet for this cast, with what the keyboarder has to transpose (not shown for 0). */
     function sheetLink(a, cast) {
         const sheet = cast?.sheet || a.sheets?.[0];
-        if (!sheet) return null;
+        if (!sheet || substitute) return null;
         const n = cast?.sheet ? cast.sheet.transpose : 0;
         const hint = n === 0 ? t('Open the sheet music for the keyboard player') : n == null
             ? t('Transposition unknown: {reason}', { reason: !sheet.key ? t('The key of the sheet music is missing') : !cast.key ? t('The key in the repertoire is missing') : t('Sheet music in {sheet}, played in {key}', { sheet: sheet.key, key: cast.key }) })
@@ -612,7 +615,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
             editable ? h('input', { type: 'checkbox', class: 'ed-box', tabindex: -1, title: t('Select to move several songs together'), 'aria-label': t('Select {title}', { title: a.title }) }) : h('span', { class: 'ed-box' }),
             h('span', { class: 'nr' }, nr),
             h('span', { class: 'title' }, h('span', { class: 'name' }, a.title), a.artist && h('span', { class: 'artist' }, a.artist),
-                a.lyricsId ? h('a', { class: 'lyrics-link t-lyrics', href: `#/lyrics/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: () => save() }, t('Lyrics')) : null,
+                a.lyricsId && !substitute ? h('a', { class: 'lyrics-link t-lyrics', href: `#/lyrics/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: () => save() }, t('Lyrics')) : null,
                 sheetLink(a, cast),
                 warn.length ? h('span', { class: 'tags' }, warn) : null),
             h('span', { class: 'who' }, singerEl),
@@ -1037,7 +1040,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
                         s.sections.splice(at < 0 ? s.sections.length : at, 0, { kind: 'reserve', name: 'Reserve', entries: [] });
                     }),
                 }, t('+ Reserve block')),
-                h('span', { class: 'hint' }, t('Keyboard: ↑/↓ move the focus, Enter/Ins = insert below, space or Shift+↑/↓ = select, Ctrl+A = select all, Alt+↑/↓ move the song, R = reserve, Del = remove, Ctrl+Z = undo, Ctrl+Y = redo'))) : null);
+                h('span', { class: 'hint' }, t('Keyboard: ↑/↓ move the focus, Enter/Ins = insert below, space or Shift+↑/↓ = select, Ctrl+A = select all, Alt+↑/↓ move the song, R = reserve, Del = remove, Ctrl+Z = undo, Ctrl+Y = redo'))) : '');
         markSelection();
         if (focusAfterRender) {
             const f = focusAfterRender;
@@ -1120,8 +1123,8 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     // Narrow screens: overlay that always starts closed (body.lib-open).
     const narrow = matchMedia('(max-width: 900px)');
     const libToggle = h('button', { class: 'button small lib-toggle', onclick: () => showLibrary(!libraryShown()) }, t('Song list'));
-    let libHidden = false;
-    try { libHidden = (localStorage.getItem(LIB_HIDDEN_KEY) ?? localStorage.getItem(FORMER_LIB_HIDDEN_KEY)) === '1'; } catch { /* private mode */ }
+    let libHidden = substitute;
+    if (!substitute) try { libHidden = (localStorage.getItem(LIB_HIDDEN_KEY) ?? localStorage.getItem(FORMER_LIB_HIDDEN_KEY)) === '1'; } catch { /* private mode */ }
 
     function libraryShown() {
         return narrow.matches ? document.body.classList.contains('lib-open') : !libHidden;
@@ -1265,19 +1268,19 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         h('header', { class: 'ed-top' },
             homeLink({ small: true, onclick: () => save() }),
             h('a', { class: 'button small', href: TOOLS.setlists.href, onclick: () => save() }, `← ${TOOLS.setlists.name}`),
-            repertoireLink({ small: true, onclick: () => save() }),
+            !substitute && repertoireLink({ small: true, onclick: () => save() }),
             h('h1', {}, sl.name),
             editable ? saveStatus : h('span', { class: 'ed-save' }, t('View only')),
             editable && undoButton,
             editable && redoButton,
-            libToggle,
+            !substitute && libToggle,
             editable && h('a', { class: 'button small', href: `${TOOLS.setlists.href}?template=${sl.id}`, title: t('Create a new gig with the songs of this setlist'), onclick: () => save() }, t('New setlist from this')),
             h('a', { class: 'button small', href: `#/print/${sl.id}/normal`, onclick: () => save() }, t('Print')),
             viewButtons()),
         conflictBox,
         h('div', { class: 'ed-body' },
             h('main', { class: 'ed-main' }, header, summary, sectionsBox, selBar),
-            library)));
+            !substitute && library)));
     updateLibrary();
     renderDynamic();
     ctx.cleanups.push(() => document.body.classList.remove('lib-open', 'is-dragging'));

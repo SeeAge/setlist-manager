@@ -126,10 +126,10 @@ function themeToggle() {
     return btn;
 }
 
-/** Language of the app on this device. A change reloads the page: only for pages without unsaved changes. */
+/** Language of the app on this device, shown as its code (DE, EN). A change reloads the page: only for pages without unsaved changes. */
 export function languageSelect() {
     return h('select', { class: 'language', title: t('Language'), 'aria-label': t('Language'), onchange: e => setLanguage(e.target.value) },
-        LANGUAGES.map(([code, name]) => h('option', { value: code, lang: code, selected: code === language }, name)));
+        LANGUAGES.map(([code, name]) => h('option', { value: code, lang: code, title: name, 'aria-label': name, selected: code === language }, code.toUpperCase())));
 }
 
 /** Right end of every tool's header: fullscreen and light/dark. */

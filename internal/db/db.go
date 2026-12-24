@@ -261,6 +261,23 @@ func SetBandName(ctx context.Context, db *sql.DB, name string) error {
 	return err
 }
 
+// MediaFolder is the MP3 folder of the band, relative to the music folder (app_setting 'media.folder');
+// "." is the music folder itself, "" none. chosen is false as long as nobody has decided.
+func MediaFolder(ctx context.Context, db *sql.DB) (folder string, chosen bool, err error) {
+	err = db.QueryRowContext(ctx, `SELECT value FROM app_setting WHERE key = 'media.folder'`).Scan(&folder)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return folder, err == nil, err
+}
+
+// SetMediaFolder chooses the MP3 folder of the band.
+func SetMediaFolder(ctx context.Context, db *sql.DB, folder string) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO app_setting (key, value) VALUES ('media.folder', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`, folder)
+	return err
+}
+
 // InitBand prepares the empty database of a band created in the app. The seeds are for data imported from
 // the Songbase; here they would only overwrite what people enter before the next start.
 func InitBand(ctx context.Context, db *sql.DB, name string) error {

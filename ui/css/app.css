@@ -177,6 +177,7 @@ a.setlist-name:hover { color: var(--tool-hover); }
 .setlist-gaps { color: var(--warn); font-size: .85rem; }
 .setlist-gaps.ok { color: var(--muted); }
 .setlist-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.ed-new .setlist-actions + .setlist-actions { margin-top: 1rem; }
 .home footer { margin-top: 2rem; }
 
 /* ---------- Overview of all tools (#/) and the way back ---------- */

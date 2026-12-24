@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SeeAge/setlist-manager/internal/msg"
@@ -36,8 +37,8 @@ var ErrNotFound = msg.New("audio file not found")
 // Library is the MP3 folder, the folder of the uploaded files and the media_file table.
 type Library struct {
 	db   *sql.DB
-	root string // MP3 folder, only read
-	own  string // uploaded files
+	root atomic.Pointer[string] // MP3 folder, only read
+	own  string                 // uploaded files
 
 	files sync.Mutex // one change in own at a time
 
@@ -61,14 +62,19 @@ type Report struct {
 // New returns a library for the MP3 folder root (may be "" = none) and the folder own for uploaded files
 // (made with the first upload; "" = no uploads).
 func New(db *sql.DB, root, own string) *Library {
-	return &Library{db: db, root: root, own: own}
+	l := &Library{db: db, own: own}
+	l.SetRoot(root)
+	return l
 }
 
 // CanUpload reports whether there is a place for uploaded files.
 func (l *Library) CanUpload() bool { return l.own != "" }
 
-// Root is the configured media folder.
-func (l *Library) Root() string { return l.root }
+// Root is the MP3 folder, "" = none.
+func (l *Library) Root() string { return *l.root.Load() }
+
+// SetRoot changes the MP3 folder. The next scan links the files in it.
+func (l *Library) SetRoot(root string) { l.root.Store(&root) }
 
 // LastReport is the result of the last scan (zero before the first one).
 func (l *Library) LastReport() Report {
@@ -89,11 +95,11 @@ type file struct {
 
 // list returns the files of the MP3 folder and the uploaded ones. rootErr: the MP3 folder is not readable,
 // then only the uploaded files are listed.
-func (l *Library) list() (files []file, rootErr, err error) {
-	if l.root == "" {
-		rootErr = msg.New("no MP3 folder set (SV_MEDIA_DIR)")
+func (l *Library) list(root string) (files []file, rootErr, err error) {
+	if root == "" {
+		rootErr = msg.New("no MP3 folder chosen for this band")
 	} else {
-		files, rootErr = walk(l.root)
+		files, rootErr = walk(root)
 	}
 	if l.own == "" {
 		return files, rootErr, nil
@@ -109,6 +115,16 @@ func (l *Library) list() (files []file, rootErr, err error) {
 	return files, rootErr, nil
 }
 
+// SkipFolder reports the metadata folders of Nextcloud and operating systems.
+func SkipFolder(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "@eaDir" || name == "#recycle"
+}
+
+// IsAudio reports whether d is a file the player offers.
+func IsAudio(d fs.DirEntry) bool {
+	return isFile(d.Type()) && AudioExt[strings.ToLower(filepath.Ext(d.Name()))] != ""
+}
+
 // walk returns all audio files below root, shallow paths first, then by name.
 func walk(root string) ([]file, error) {
 	var files []file
@@ -120,13 +136,12 @@ func walk(root string) ([]file, error) {
 			return nil // unreadable subfolder: skip
 		}
 		if d.IsDir() {
-			// Nextcloud and OS metadata folders.
-			if n := d.Name(); p != root && (strings.HasPrefix(n, ".") || n == "@eaDir" || n == "#recycle") {
+			if p != root && SkipFolder(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !isFile(d.Type()) || AudioExt[strings.ToLower(filepath.Ext(p))] == "" {
+		if !IsAudio(d) {
 			return nil
 		}
 		info, err := d.Info()
@@ -152,7 +167,7 @@ func walk(root string) ([]file, error) {
 
 // Files lists the audio files (relative paths, uploaded ones with ownPrefix) for choosing one.
 func (l *Library) Files() ([]string, error) {
-	files, rootErr, err := l.list()
+	files, rootErr, err := l.list(l.Root())
 	if err == nil && l.own == "" {
 		err = rootErr // otherwise uploaded files can be used without the MP3 folder
 	}
@@ -245,8 +260,9 @@ func (l *Library) Scan(ctx context.Context) (Report, error) {
 }
 
 func (l *Library) scan(ctx context.Context) (Report, error) {
-	rep := Report{Root: l.root, Missing: []string{}, ScannedAt: time.Now()}
-	files, rootErr, err := l.list()
+	root := l.Root()
+	rep := Report{Root: root, Missing: []string{}, ScannedAt: time.Now()}
+	files, rootErr, err := l.list(root)
 	if err != nil {
 		return rep, err
 	}
@@ -336,7 +352,7 @@ func (l *Library) scan(ctx context.Context) (Report, error) {
 		return rep, err
 	}
 	// Without a Nextcloud there need not be an MP3 folder.
-	if rootErr != nil && (rootNeeded || l.root != "" && !errors.Is(rootErr, fs.ErrNotExist)) {
+	if rootErr != nil && (rootNeeded || root != "" && !errors.Is(rootErr, fs.ErrNotExist)) {
 		return rep, rootErr
 	}
 	rep.RootOK = true
@@ -392,7 +408,7 @@ func (l *Library) Open(ctx context.Context, id int64) (*Audio, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir := l.root
+	dir := l.Root()
 	if IsOwn(rel) {
 		dir, rel = l.own, DisplayPath(rel)
 	}

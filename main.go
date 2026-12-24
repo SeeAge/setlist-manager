@@ -3,7 +3,6 @@
 // Configuration via environment variables:
 //
 //	SV_ADDR           listen address (default ":8080"); without a password only this computer gets in
-//	SV_LYRICS_DIR     folder with the lyrics DOCX files (default "data/lyrics")
 //	SV_SETTINGS       JSON file with singer/guitar colors (optional)
 //	SV_AUTH_USER      admin account (default "band"), created on the first start
 //	SV_AUTH_PASSWORD  its password; without it there is no login: everybody on this computer is admin.
@@ -11,14 +10,11 @@
 //	SV_VIEWER_USER    optional read-only account for the first band (default "buehne")
 //	SV_VIEWER_PASSWORD  its password; no such account when empty
 //	SV_USERS_DB       SQLite database with users and sessions (default "users.sqlite" in the data folder)
-//	SV_MEDIA_DIR      folder with the MP3s, e.g. the Nextcloud folder mounted read-only (default "data/media")
-//	SV_BANDS_DIR      the bands, one folder each: <id>/setlist.sqlite (repertoire, gigs, setlists), optional
-//	                  <id>/lyrics, <id>/media, <id>/setlists, <id>/audio (uploaded MP3s) (default "data/bands"; its parent is the data folder).
-//	                  The folder of the first band is first-band in new installations; SV_LYRICS_DIR and SV_MEDIA_DIR belong to it.
-//	SV_DB             former place of the first band's database (default "setlist.sqlite" in the data folder).
-//	                  A database found there is moved into the band folder; if set, its folder is the data folder.
-//	SV_DATA_DIR       former place of the first band's uploaded setlists, moved as well (default "setlists" in the data folder)
-//	SV_MEDIA_DIR_<ID> MP3 folder of a further band, e.g. SV_MEDIA_DIR_SECOND_BAND (default <id>/media)
+//	SV_MUSIC_DIR      folder with the MP3s of all bands, only read, e.g. in a Nextcloud. Which of its subfolders
+//	                  belongs to a band is chosen in the app under "Bands" (default: only MP3s uploaded in the app)
+//	SV_BANDS_DIR      the bands, one folder each: <id>/setlist.sqlite (repertoire, gigs, setlists), <id>/setlists,
+//	                  <id>/audio (uploaded MP3s), optional <id>/lyrics (DOCX files for the import)
+//	                  (default "data/bands"; its parent is the data folder)
 package main
 
 import (
@@ -70,38 +66,40 @@ func run(demo bool) error {
 		return err
 	}
 	ctx := context.Background()
-	dataDir, bandsDir, old := dataPlaces()
-	firstID, err := firstBandID(dataDir)
+	bandsDir := env("SV_BANDS_DIR", filepath.Join("data", "bands"))
+	dataDir := filepath.Dir(bandsDir)
+	if err := checkFormerSettings(bandsDir); err != nil {
+		return err
+	}
+	users, err := accounts.Open(ctx, env("SV_USERS_DB", filepath.Join(dataDir, "users.sqlite")))
 	if err != nil {
 		return err
 	}
-	dbFile, setlists, err := moveFirstBand(ctx, old, filepath.Join(bandsDir, firstID), dataDir)
+	music := musicFolder{os.Getenv("SV_MUSIC_DIR")}
+	var bands []server.Band
+	firstID, err := openFirstBand(ctx, func(id string) error {
+		f := filesOf(bandsDir, id)
+		if f.former.value == "" {
+			f.former = formerFirst(dataDir)
+		}
+		b, err := openBand(ctx, f, music, settings, demo)
+		bands = append(bands, b)
+		return err
+	}, users, dataDir, bandsDir)
 	if err != nil {
 		return err
 	}
-	first, err := openBand(ctx, bandFiles{
-		id: firstID, name: nameFromID(firstID), db: dbFile,
-		setlists: setlists,
-		audio:    filepath.Join(bandsDir, firstID, "audio"),
-		lyrics:   env("SV_LYRICS_DIR", "data/lyrics"),
-		media:    env("SV_MEDIA_DIR", "data/media"),
-	}, settings, demo)
-	if err != nil {
-		return err
-	}
-	bands := []server.Band{first}
-	for _, f := range findBands(bandsDir, firstID) {
+	for _, f := range findBands(bandsDir) {
+		if f.id == firstID {
+			continue
+		}
 		// A damaged database of one band must not take the others down.
-		b, err := openBand(ctx, f, settings, false)
+		b, err := openBand(ctx, f, music, settings, false)
 		if err != nil {
 			slog.Error("band skipped", "band", f.id, "err", err)
 			continue
 		}
 		bands = append(bands, b)
-	}
-	users, err := accounts.Open(ctx, env("SV_USERS_DB", filepath.Join(dataDir, "users.sqlite")))
-	if err != nil {
-		return err
 	}
 	password := os.Getenv("SV_AUTH_PASSWORD")
 	if password != "" {
@@ -111,7 +109,7 @@ func run(demo bool) error {
 	}
 	handler, err := server.New(server.Config{
 		Bands:        bands,
-		BandFiles:    &bandFolders{ctx: ctx, dir: bandsDir, first: firstID, settings: settings},
+		BandFiles:    &bandFolders{ctx: ctx, dir: bandsDir, first: firstID, music: music, settings: settings},
 		UI:           ui.Files,
 		Accounts:     users,
 		RequireLogin: password != "",
@@ -135,19 +133,25 @@ func run(demo bool) error {
 	return serve(srv, listeners)
 }
 
-// dataPlaces returns the data folder (users.sqlite), the folder of the bands and where the first band lay before.
-func dataPlaces() (dataDir, bandsDir string, old oldPlace) {
+// checkFormerSettings looks for settings that are gone. The data folder must not change unnoticed: the app
+// would start with an empty database.
+func checkFormerSettings(bandsDir string) error {
 	if file := os.Getenv("SV_DB"); file != "" {
-		dataDir = filepath.Dir(file)
-		bandsDir = env("SV_BANDS_DIR", filepath.Join(dataDir, "bands"))
-	} else {
-		bandsDir = env("SV_BANDS_DIR", filepath.Join("data", "bands"))
-		dataDir = filepath.Dir(bandsDir)
+		want, err1 := filepath.Abs(filepath.Join(filepath.Dir(file), "bands"))
+		got, err2 := filepath.Abs(bandsDir)
+		if err := errors.Join(err1, err2); err != nil {
+			return err
+		}
+		if want != got {
+			return fmt.Errorf("SV_DB is no longer used: remove it and set SV_BANDS_DIR=%s", want)
+		}
 	}
-	return dataDir, bandsDir, oldPlace{
-		db:       env("SV_DB", filepath.Join(dataDir, "setlist.sqlite")),
-		setlists: env("SV_DATA_DIR", filepath.Join(dataDir, "setlists")),
+	for _, key := range []string{"SV_DB", "SV_DATA_DIR", "SV_LYRICS_DIR"} {
+		if os.Getenv(key) != "" {
+			slog.Warn("setting no longer used, please remove it (lyrics to import: folder lyrics of the band)", "setting", key)
+		}
 	}
+	return nil
 }
 
 // envUsers takes over the accounts from the environment, so nobody is locked out by the change from

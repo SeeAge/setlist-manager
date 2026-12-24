@@ -11,7 +11,7 @@ Folders on the Synology:
 | `/docker/setlist-manager/data` | all data, **back this up** |
 | `/docker/setlist-manager/data/bands/<id>` | one folder per band with its own `setlist.sqlite`; the first band of a new installation is in `first-band` |
 | `/docker/setlist-manager/data/users.sqlite` | users and rights, created by the server |
-| e.g. `/docker/nextcloud/data/<user>/files/Music/Repertoire` | MP3s, mounted read-only (`SV_HOST_MEDIA` in `.env`) |
+| e.g. `/docker/nextcloud/data/<user>/files/Music` | MP3s of all bands, mounted read-only (`SV_HOST_MUSIC` in `.env`) |
 
 ## 1. Preparation
 
@@ -41,21 +41,16 @@ Skip this step for a new installation: the server creates an empty database.
 From now on the database on the Synology is the one that counts. Changes made on the PC
 are not transferred automatically.
 
-Older installations had the first band directly in `data/setlist.sqlite`. On the first start after the update the server moves the
-file to `data/bands/first-band` by itself; there is nothing to do by hand. Users, rights and setlists
-saved offline on the devices stay valid.
-
 ### More bands
 
 Only copy the folders of the new bands from the PC, **not `bands/first-band`**: otherwise the version from the PC overwrites
-the database that counts on the Synology. Keep the file `data/first-band-umgezogen.txt`: its name tells the server which band is the first one.
+the database that counts on the Synology.
 
 A new, empty band is created in the app (**Overview → Bands**). To take over an existing database, create
 one folder per band under `/docker/setlist-manager/data/bands/` and put its `setlist.sqlite` there,
 e.g. `bands/acoustic-duo/setlist.sqlite` and `bands/second-band/setlist.sqlite`. Then restart the container,
-and the choice of bands appears on the overview. Where their MP3s are is set in `.env`: `SV_HOST_MUSIC`
-is the common music folder on the Synology (mounted read-only), `SV_MEDIA_DIR_<ID>` the subfolder of the band,
-e.g. `SV_MEDIA_DIR_SECOND_BAND=/data/musik/Second Band/Songs`.
+and the choice of bands appears on the overview. The MP3 folder of every band
+is chosen there too, with the button **MP3 folder**; `.env` stays as it is.
 
 ## 4. Setting the password and creating the project
 
@@ -65,7 +60,8 @@ e.g. `SV_MEDIA_DIR_SECOND_BAND=/data/musik/Second Band/Songs`.
      random words). With it the server creates the administrator on the first start. You can choose any username.
    - Optional `SV_VIEWER_PASSWORD`: a view-only account for stage devices. All other users are created later in the app.
    - `SV_PORT`, if not 8080.
-   - `SV_HOST_MEDIA` → the folder with the MP3s, e.g. in a Nextcloud on the same Synology. Without a custom
+   - `SV_HOST_MUSIC` → the music folder with the MP3s of all bands, e.g. in a Nextcloud on the same Synology. After the first
+     sign-in, choose the subfolder of your band under **Overview → Bands → MP3 folder**. Without a custom
      `NEXTCLOUD_DATADIR`, the data of Nextcloud AIO is under
      `/volume1/@docker/volumes/nextcloud_aio_nextcloud_data/_data/<user>/files/…`. Without this entry only MP3s uploaded in the app are there.
 2. **Container Manager** → **Project** → **Create**.
@@ -198,7 +194,7 @@ The program in the container runs as root by default. It does not need that; ano
 is ever a security hole in it. That user must be able to write to the data folder and to read the MP3 folders.
 
 1. By SSH as root (`sudo -i`), find the numbers of your DSM user: `id <your DSM user>` shows e.g. `uid=1026(…) gid=100(users)`.
-2. Check that this user can read the MP3s, with the path from `SV_HOST_MEDIA` (and `SV_HOST_MUSIC`): `ls -ln <path>`.
+2. Check that this user can read the MP3s, with the path from `SV_HOST_MUSIC`: `ls -ln <path>`.
    The files need an `r` for others (`-rw-r--r--`) and the folders `r` and `x` (`drwxr-xr-x`). If only their group may read them, use the
    number of that group (4th column) as `SV_GID`. Do not change the permissions inside the Nextcloud.
 3. Back up the data folder (step 9), then stop the container and give the data to the user:

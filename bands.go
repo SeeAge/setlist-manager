@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -20,43 +19,17 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/transpose"
 )
 
-// defaultBandID is the folder and ID of the first band in a new installation, see firstBandID.
-// The first band keeps the API without prefix, so setlists saved on devices before there were
-// several bands stay valid.
-const defaultBandID = "first-band"
-
 // bandFiles is where the data of one band lies.
 type bandFiles struct {
 	id, name                    string // name: used until the database has one (app_setting 'band.name')
 	db, setlists, lyrics, media string
 	audio                       string // files uploaded in the app
+	former                      formerSetting
 }
 
 var bandID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// firstBandID returns the ID of the first band. An installation that already has data tells it by the
-// name of its note (see movedSuffix), so the band keeps its folder and its users.
-func firstBandID(dataDir string) (string, error) {
-	notes, err := filepath.Glob(filepath.Join(dataDir, "*"+movedSuffix))
-	if err != nil {
-		return "", err
-	}
-	var ids []string
-	for _, n := range notes {
-		if id := strings.TrimSuffix(filepath.Base(n), movedSuffix); bandID.MatchString(id) {
-			ids = append(ids, id)
-		}
-	}
-	switch len(ids) {
-	case 0:
-		return defaultBandID, nil
-	case 1:
-		return ids[0], nil
-	}
-	return "", fmt.Errorf("several files *%s in %s, keep only the one of the first band: %s", movedSuffix, dataDir, strings.Join(ids, ", "))
-}
-
-// nameFromID is shown until the first band gets a name in the app: "first-band" → "First Band".
+// nameFromID is shown until the band gets a name in the app: "first-band" → "First Band".
 func nameFromID(id string) string {
 	words := strings.Split(id, "-")
 	for i, w := range words {
@@ -67,8 +40,8 @@ func nameFromID(id string) string {
 	return strings.Join(words, " ")
 }
 
-// findBands returns the further bands in dir: every folder with a setlist.sqlite except the band first, by ID.
-func findBands(dir, first string) []bandFiles {
+// findBands returns the bands in dir: every folder with a setlist.sqlite, by ID.
+func findBands(dir string) []bandFiles {
 	folders, err := os.ReadDir(dir)
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -79,16 +52,11 @@ func findBands(dir, first string) []bandFiles {
 	var bands []bandFiles
 	for _, f := range folders {
 		id := f.Name()
-		root := filepath.Join(dir, id)
-		file := filepath.Join(root, "setlist.sqlite")
-		if st, err := os.Stat(file); err != nil || !st.Mode().IsRegular() {
+		if !isFile(filepath.Join(dir, id, "setlist.sqlite")) {
 			continue
 		}
-		if id == first {
-			continue // opened on its own, see moveFirstBand
-		}
 		if !bandID.MatchString(id) {
-			slog.Warn("band skipped: folder name must be an ID of a-z, 0-9 and '-'", "folder", root)
+			slog.Warn("band skipped: folder name must be an ID of a-z, 0-9 and '-'", "folder", filepath.Join(dir, id))
 			continue
 		}
 		bands = append(bands, filesOf(dir, id))
@@ -96,21 +64,40 @@ func findBands(dir, first string) []bandFiles {
 	return bands
 }
 
-// filesOf returns where the data of the further band id lies in the bands folder dir.
+// filesOf returns where the data of the band id lies in the bands folder dir.
 func filesOf(dir, id string) bandFiles {
 	root := filepath.Join(dir, id)
+	old := "SV_MEDIA_DIR_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_"))
 	return bandFiles{
-		id: id, name: id, db: filepath.Join(root, "setlist.sqlite"),
+		id: id, name: nameFromID(id), db: filepath.Join(root, "setlist.sqlite"),
 		setlists: filepath.Join(root, "setlists"),
 		audio:    filepath.Join(root, "audio"),
 		lyrics:   filepath.Join(root, "lyrics"),
-		media:    env("SV_MEDIA_DIR_"+strings.ToUpper(strings.ReplaceAll(id, "-", "_")), filepath.Join(root, "media")),
+		media:    filepath.Join(root, "media"),
+		former:   formerSetting{old, os.Getenv(old)},
 	}
+}
+
+// formerSetting is the variable that gave the MP3 folder of a band before it was chosen in the app.
+type formerSetting struct{ name, value string }
+
+// formerFirst returns the setting of the first band, which had variables of its own.
+func formerFirst(dataDir string) formerSetting {
+	if v := os.Getenv("SV_MEDIA_DIR"); v != "" {
+		return formerSetting{"SV_MEDIA_DIR", v}
+	}
+	if os.Getenv("SV_HOST_MEDIA") != "" {
+		return formerSetting{"SV_HOST_MEDIA", formerMediaMount}
+	}
+	if dir := filepath.Join(dataDir, "media"); filled(dir) { // the default
+		return formerSetting{"folder data/media", dir}
+	}
+	return formerSetting{}
 }
 
 // openBand opens the database of a band and starts linking its MP3s. Both end
 // with Band.Close.
-func openBand(ctx context.Context, f bandFiles, settings server.StageSettings, demo bool) (server.Band, error) {
+func openBand(ctx context.Context, f bandFiles, music musicFolder, settings server.StageSettings, demo bool) (server.Band, error) {
 	log := slog.With("band", f.id)
 	store, err := setlist.NewStore(f.setlists)
 	if err != nil {
@@ -141,7 +128,7 @@ func openBand(ctx context.Context, f bandFiles, settings server.StageSettings, d
 	// Later imports run from the lyrics page; existing texts are never overwritten.
 	if list, err := texts.List(ctx); err == nil && len(list) == 0 {
 		if _, err := os.Stat(f.lyrics); err != nil {
-			log.Warn("lyrics folder not found", "dir", f.lyrics)
+			log.Info("no lyrics to import", "dir", f.lyrics)
 		} else if report, err := texts.ImportDocx(ctx, f.lyrics); err != nil {
 			log.Warn("lyrics import failed", "err", err)
 		} else if report.Imported > 0 {
@@ -159,7 +146,12 @@ func openBand(ctx context.Context, f bandFiles, settings server.StageSettings, d
 		log.Warn("removing unused sheet images failed", "err", err)
 	}
 	// The MP3 folder is only linked, uploads go to the audio folder of the band (scan at start, every 10 minutes, on demand).
-	library := media.New(database, f.media, f.audio)
+	mp3s, err := music.rootOf(ctx, database, f, log)
+	if err != nil {
+		database.Close()
+		return server.Band{}, err
+	}
+	library := media.New(database, mp3s, f.audio)
 	lastMediaErr := ""
 	ctx, stop := context.WithCancel(ctx)
 	stopped := make(chan struct{})
@@ -171,7 +163,7 @@ func openBand(ctx context.Context, f bandFiles, settings server.StageSettings, d
 			case err != nil && err.Error() == lastMediaErr: // already reported
 			case err != nil:
 				lastMediaErr = err.Error()
-				log.Warn("MP3 folder not readable", "dir", f.media, "err", err)
+				log.Warn("MP3 folder not readable", "dir", library.Root(), "err", err)
 			case rep.NewlyFound > 0 || rep.Lost > 0 || lastMediaErr != "":
 				lastMediaErr = ""
 				log.Info("MP3s linked", "files", rep.Files, "linked", rep.Linked, "new", rep.NewlyFound, "lost", rep.Lost, "missing", len(rep.Missing))
@@ -183,7 +175,7 @@ func openBand(ctx context.Context, f bandFiles, settings server.StageSettings, d
 	if tools, ok := transpose.FindTools(); ok {
 		transposer = transpose.NewQueue(tools, library, songs)
 	}
-	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", f.media, "transpose", transposer != nil)
+	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", mp3s, "transpose", transposer != nil)
 	return server.Band{
 		ID: f.id, Name: name,
 		Store:     store,

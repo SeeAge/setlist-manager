@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS session (
 CREATE INDEX IF NOT EXISTS ix_session_user ON session(user_id);
 -- Credentials from the environment that were already taken over (hash), see EnsureEnvUser.
 CREATE TABLE IF NOT EXISTS env_user (key TEXT PRIMARY KEY, hash TEXT NOT NULL);
+-- What concerns all bands: first_band (ID).
+CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
 // User is an account. Everybody may view the data of their band; the Edit flags allow changes.
@@ -116,6 +118,23 @@ func addPersonColumn(ctx context.Context, d *sql.DB) error {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+// FirstBand is the ID of the first band, "" if not set yet.
+func (s *Store) FirstBand(ctx context.Context) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM setting WHERE key = 'first_band'`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+// SetFirstBand remembers which band is the first one.
+func (s *Store) SetFirstBand(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO setting (key, value) VALUES ('first_band', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, id)
+	return err
+}
 
 const userColumns = `u.id, u.login, u.name, u.is_active, u.is_admin, u.band, u.edit_setlists, u.edit_repertoire, u.person_id, u.last_login_at`
 

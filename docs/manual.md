@@ -203,7 +203,7 @@ tile on the overview; buttons in the repertoire and in the lyrics colors lead he
 The lyrics are stored in the database (table `lyrics`) and edited in the app, also on a tablet.
 DOCX files are only a source for the import.
 
-- **Import:** on the first start with an empty lyrics table, all `*.docx` files from `SV_LYRICS_DIR` are imported
+- **Import:** on the first start with an empty lyrics table, all `*.docx` files from the folder `lyrics` of the band are imported
   and assigned to the versions by the file name in the repertoire. Later: button “Import DOCX lyrics”.
   Existing lyrics are never overwritten.
 - **Color conventions:** in the editor all lyrics have the switch “Voices / People”.
@@ -252,7 +252,8 @@ controls as “Vocals”, but with sheet music instead of lyrics. It only stops 
 ## Practice: MP3s of the setlist (`#/practice`)
 
 The MP3s are uploaded in the app (see [Audio](#audio-recordings-of-the-songs-audio)) or stay where they are, for example in a Nextcloud: the container
-mounts that MP3 folder read-only (`SV_MEDIA_DIR`), nothing is copied.
+mounts the music folder read-only (`SV_MUSIC_DIR`), nothing is copied. Which of its subfolders is the MP3 folder of the band
+is chosen by an administrator under “Bands”.
 
 - **Linking:** at startup, every 10 minutes and with a button on the page, the server looks for the file of every song
   by the MP3 name from the repertoire (`media_file.legacy_ref`): first as a path in the MP3 folder
@@ -281,7 +282,7 @@ A table of the repertoire with one column per kind of recording: **original**, *
 The files come from two places, one of them is enough:
 
 - **Uploaded in the app:** stored in the folder `audio` of the band (`data/bands/<id>/audio`). They can be renamed and deleted on this page.
-- **MP3 folder** (`SV_MEDIA_DIR`), for example in a Nextcloud: the app only reads it. Rename and delete those files where they are.
+- **MP3 folder** (chosen under “Bands”), for example in a Nextcloud: the app only reads it. Rename and delete those files where they are.
 
 - **Listening:** tap a recording to play it in the bar at the bottom. Another recording of the same song goes on at the same place, to compare them.
 - **Assigning** (repertoire/admin): “+” in a cell chooses a file, “⋯” changes kind, name and default or removes the recording from the song.
@@ -371,13 +372,12 @@ It stops at every song, also without lyrics, and at breaks; fillers (“!…”)
 ## Several bands
 
 Every band has its own database with repertoire, people, lyrics, colors, gigs and setlists.
-Every band is a folder under `data/bands`. The first band is in `first-band`. The file `data/first-band-umgezogen.txt` marks it as the first one; keep that file.
+Every band is a folder under `data/bands`. The first band of a new installation is in `first-band`.
 
 ```
 data/bands/first-band/setlist.sqlite  first band
 data/bands/second-band/setlist.sqlite   another band
 data/bands/second-band/audio            MP3s uploaded in the app
-data/bands/second-band/media            optional: existing MP3s, only read (or SV_MEDIA_DIR_SECOND_BAND)
 data/bands/second-band/lyrics           optional: DOCX files for the first import
 data/users.sqlite                       users of all bands
 ```
@@ -388,10 +388,13 @@ data/users.sqlite                       users of all bands
   - **Create** makes a folder with an empty database. The ID is formed from the name (“Die Ärzte” → `die-aerzte`)
     and is never used twice, not even after deleting.
   - **Rename** only changes the displayed name; folder, address, users and setlists saved offline stay valid.
+  - **MP3 folder** chooses a subfolder of the common music folder (`SV_MUSIC_DIR`), without a restart. Several bands may use the same one.
+    It is stored in `app_setting` as `media.folder`, relative to the music folder. Without one the band only has the MP3s uploaded in the app
+    (and files put into `<band folder>/media` by hand).
   - **Delete** asks for the name as confirmation and moves the folder to `data/bands/_geloescht/<id>_<time>`.
     It can be restored under “Deleted bands”. The data is only gone for good once this folder is deleted
-    by hand. MP3s outside the band folder (`SV_MEDIA_DIR_…`) are not touched.
-  - The first band can be renamed but not deleted.
+    by hand. MP3s in the music folder are not touched.
+  - The first band can be renamed but not deleted. Which one it is, is stored in `users.sqlite`; apart from its address (see API) it is a band like the others.
 - If there is more than one band, the overview shows a choice at the top, and every tool names the band in the “Overview” button.
   The band is part of the address (`/?band=second-band#/songs`); without it the last one used is opened.
 - API: `/api/…` is the first band, `/bands/<id>/api/…` another one, `/api/bands` returns the bands of the user.
@@ -433,18 +436,18 @@ Lyrics are looked up as `<LyricsFileName>.docx` in the lyrics folder.
 | Variable | Default | Meaning |
 |---|---|---|
 | `SV_ADDR` | `:8080` | address and port. Without `SV_AUTH_PASSWORD` only the port counts: the app is then only available on the computer itself |
-| `SV_LYRICS_DIR` | `/data/lyrics` | lyrics DOCX files for the import (may be read-only) |
 | `SV_SETTINGS` | – | JSON with colors of singers and guitar tunings, see `settings.example.json` |
-| `SV_MEDIA_DIR` | `/data/media` | MP3 folder of the first band (read-only) |
+| `SV_MUSIC_DIR` | `/music` | music folder of all bands (read-only); the subfolder of each band is chosen in the app. Without Docker there is no default |
 | `SV_BANDS_DIR` | `/data/bands` | the bands, one folder each, see [Several bands](#several-bands). The folder above it is the data folder |
-| `SV_DB` | `setlist.sqlite` in the data folder | former place of the database of the first band, moved from there into the band folder. If set, its folder is the data folder |
-| `SV_DATA_DIR` | `setlists` in the data folder | former place of the uploaded setlists of the first band, moved as well |
-| `SV_MEDIA_DIR_<ID>` | `<band folder>/media` | MP3 folder of another band, e.g. `SV_MEDIA_DIR_SECOND_BAND` |
 | `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything, but only on the computer itself (`http://localhost:8080`), not from the network |
 | `SV_VIEWER_USER` / `SV_VIEWER_PASSWORD` | `buehne` / empty | optional view-only account for the first band, e.g. for stage devices; also created on the first start |
 | `SV_USERS_DB` | `users.sqlite` in the data folder | database with users, rights and logins |
 | `SV_UID` / `SV_GID` | `0` / `0` | only for `docker-compose.yml`: user and group the container runs as, see [Synology, step 10](synology.md#10-optional-running-without-root) |
 | `SV_REQUIRE_AUTH` | – | `1` = do not start without `SV_AUTH_PASSWORD` (set in `docker-compose.yml`) |
+
+Older versions had a variable for the MP3 folder of each band (`SV_MEDIA_DIR`, `SV_MEDIA_DIR_<ID>`, `SV_HOST_MEDIA`). If its folder lies in the
+music folder, the app takes it over at the first start and says so in the log; then the variable can be removed. Set `SV_HOST_MUSIC` (without Docker `SV_MUSIC_DIR`)
+to a folder that contains the MP3 folders of all bands. `SV_DB`, `SV_DATA_DIR` and `SV_LYRICS_DIR` are no longer used.
 
 The defaults are those of the Docker image; without Docker the paths start with `data/` in the current folder.
 
@@ -453,7 +456,7 @@ The defaults are those of the Docker image; without Docker the paths start with 
 ```sh
 go test ./...                     # server
 node --test jstest/*.mjs          # logic of the web app, translations
-SV_LYRICS_DIR=/path/to/lyrics SV_MEDIA_DIR=/path/to/mp3s go run . -demo
+SV_MUSIC_DIR=/path/to/music go run . -demo
 ```
 
 ### Updating the Go version

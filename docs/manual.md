@@ -62,7 +62,7 @@ Under “Upcoming gigs” the overview shows the next three planned setlists, wi
 ## Setlists (`#/editor`)
 
 Repertoire, gigs and setlists are stored in SQLite
-(one database per band, schema in `datenmodell/schema.sql`).
+(one database per band, schema in `datamodel/schema.sql`).
 
 - **Create a gig** with date and venue, optionally with the songs of an earlier setlist as a template.
 - **New setlist from an old one:** “Use as template” in the list or “New setlist from this” in the editor.

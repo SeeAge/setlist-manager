@@ -1,6 +1,6 @@
 // Package richtext defines the stored format of the lyrics and cleans HTML into it.
 //
-// Lyrics are stored as a small, semantic subset of HTML (datenmodell/schema.sql, table lyrics):
+// Lyrics are stored as a small, semantic subset of HTML (datamodel/schema.sql, table lyrics):
 //
 //		<p data-align="center" data-size="20"><span data-voice="2" data-size="20" data-font="mono" data-b="1">Text</span><br></p>
 //

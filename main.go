@@ -2,11 +2,11 @@
 //
 // Configuration via environment variables:
 //
-//	SV_ADDR           listen address (default ":8080")
+//	SV_ADDR           listen address (default ":8080"); without a password only this computer gets in
 //	SV_LYRICS_DIR     folder with the lyrics DOCX files (default "data/lyrics")
 //	SV_SETTINGS       JSON file with singer/guitar colors (optional)
 //	SV_AUTH_USER      admin account (default "band"), created on the first start
-//	SV_AUTH_PASSWORD  its password; without it there is no login and everybody is admin.
+//	SV_AUTH_PASSWORD  its password; without it there is no login: everybody on this computer is admin.
 //	                  Changing user or password here later resets the account (see accounts.EnsureEnvUser)
 //	SV_VIEWER_USER    optional read-only account for the first band (default "buehne")
 //	SV_VIEWER_PASSWORD  its password; no such account when empty
@@ -63,7 +63,7 @@ func run(demo bool) error {
 		if os.Getenv("SV_REQUIRE_AUTH") == "1" {
 			return errors.New("SV_AUTH_PASSWORD is empty: the server does not start without a password (SV_REQUIRE_AUTH=1)")
 		}
-		slog.Warn("no password set (SV_AUTH_PASSWORD): everyone who reaches the server can edit everything")
+		slog.Warn("no password set (SV_AUTH_PASSWORD): no login, only available on this computer")
 	}
 	settings, err := server.LoadSettings(os.Getenv("SV_SETTINGS"))
 	if err != nil {
@@ -120,13 +120,19 @@ func run(demo bool) error {
 		return err
 	}
 	addr := env("SV_ADDR", ":8080")
+	if password == "" {
+		handler = localHostOnly(handler)
+	}
+	listeners, err := listen(addr, password != "")
+	if err != nil {
+		return err
+	}
 	slog.Info("Setlist-Manager listening", "addr", addr, "bands", len(bands), "auth", password != "")
 	srv := &http.Server{
-		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	return srv.ListenAndServe()
+	return serve(srv, listeners)
 }
 
 // dataPlaces returns the data folder (users.sqlite), the folder of the bands and where the first band lay before.

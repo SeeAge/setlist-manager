@@ -15,6 +15,8 @@ services:
       - "${SV_PORT:-8080}:8080"
     # Passes further settings from .env on, e.g. SV_MEDIA_DIR_<ID>.
     env_file: .env
+    # User and group the app runs as, by number; root unless set. Check the file permissions first: docs/synology.md, step 10.
+    user: "${SV_UID:-0}:${SV_GID:-0}"
     environment:
       # Required: the container does not start without a password.
       SV_REQUIRE_AUTH: "1"

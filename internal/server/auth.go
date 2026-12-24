@@ -194,7 +194,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 		}
 		var user accounts.User
 		var token string
-		err := checked(w, r, clientIP(r), func() (err error) {
+		err := checked(w, r, guardKey(r), func() (err error) {
 			user, token, err = store.Login(r.Context(), req.Login, req.Password)
 			return err
 		})

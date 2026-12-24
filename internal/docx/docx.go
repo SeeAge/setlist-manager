@@ -53,10 +53,20 @@ func (n *node) attr(name string) (string, bool) {
 	return v, ok
 }
 
+// Limits for the XML of a document, far above real ones. Everything here walks the tree recursively, and Go ends the
+// whole server when a stack gets too large.
+const (
+	maxDepth    = 1000
+	maxElements = 1_000_000
+)
+
+var errTooComplex = errors.New("the XML is nested too deeply or has too many elements")
+
 func parseXML(r io.Reader) (*node, error) {
 	dec := xml.NewDecoder(r)
 	root := &node{}
 	stack := []*node{root}
+	elements := 0
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -67,6 +77,9 @@ func parseXML(r io.Reader) (*node, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if elements++; elements > maxElements || len(stack) > maxDepth {
+				return nil, errTooComplex
+			}
 			n := &node{attrs: map[string]string{}}
 			if t.Name.Space == wNS {
 				n.name = t.Name.Local

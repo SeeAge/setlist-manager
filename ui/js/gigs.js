@@ -9,7 +9,7 @@ import { serverFetch, substituteView } from './session.js';
 import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
 import { ROLES } from './songbase-core.js';
 import {
-    AUDIENCES, STATES, extraChoices, extraSubstitutes, fieldsOf, gigsOfYear, hoursText, lineup, nextAttendance,
+    AUDIENCES, STATES, extraChoices, extraSubstitutes, fieldsOf, gigsOfYear, hoursText, lineup, memberRole, nextAttendance,
     replacementsFor, setAttendance, setReplacement, substituteOf, suggestions, yearsOf,
 } from './gigs-core.js';
 
@@ -469,7 +469,7 @@ export function renderGigs(app, startId) {
                 h('option', { value: '' }, choices.length ? t('nobody') : t('no matching substitute')), h('option', { value: 'sought' }, t('wanted')),
                 choices.map(c => h('option', { value: c.id }, c.name)));
             el.value = substituteOf(gig, p.id)?.personId ?? (a.state === 'sought' ? 'sought' : '');
-            return h('label', { class: 'gig-sub' }, h('span', {}, tx('Substitute for {name}', { name: h('b', {}, p.name) })), el);
+            return h('label', { class: 'gig-sub' }, h('span', {}, tx('Substitute for {name}', { name: h('span', {}, h('b', {}, p.name), !p.instrumentalist && memberRole(p) !== 'vocal' && ` (${roleName(memberRole(p))})`) })), el);
         });
     }
 

@@ -42,6 +42,10 @@ test('line-up: only who fits replaces a missing member', () => {
     assert.deepEqual(names(8), ['Tim']);
     assert.deepEqual(names(1), ['Paula']);
     assert.deepEqual(names(4), ['Paula', 'Karl']); // no kind of voice entered: all singers
+    // Somebody who sings and plays is replaced at the instrument only.
+    const both = person(11, 'Finn', ['vocal_m', 'bass']);
+    assert.deepEqual(replacementsFor(g, both, persons).map(p => p.name), ['Tim']);
+    assert.deepEqual(setReplacement(g, both, '7').substitutes, [{ personId: 7, role: 'bass', replacesPersonId: 11 }]);
     apply(setReplacement(g, persons.get(8), 'sought'));
     assert.deepEqual(lineup(g, persons), { missing: ['Hugo'], open: [], sought: ['Hugo'], substitutes: [] });
     apply(setReplacement(g, persons.get(8), '7'));

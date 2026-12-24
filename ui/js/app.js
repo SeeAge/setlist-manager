@@ -31,7 +31,7 @@ import { accountLinks, renderAccount, renderUsers } from './users.js';
 import { renderBands } from './band-admin.js';
 import { registerServiceWorker } from './update.js';
 import { fullscreenToggle } from './fullscreen.js';
-import { APP_NAME, TOOLS, bandSwitch, homeLink, languageSelect, setTitle, viewButtons, toolForHash, toolButton, trackReturn } from './nav.js';
+import { APP_NAME, TOOLS, appLogo, bandSwitch, homeLink, languageSelect, setTitle, viewButtons, toolForHash, toolButton, trackReturn } from './nav.js';
 
 const app = document.getElementById('app');
 
@@ -100,7 +100,7 @@ function renderHome() {
             h('span', { class: 'tile-text' }, tool.text));
     };
     app.replaceChildren(h('div', { class: 'home' },
-        h('header', { class: 'home-header' }, h('h1', {}, APP_NAME), status, accountLinks(), languageSelect(), viewButtons()),
+        h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), status, accountLinks(), languageSelect(), viewButtons()),
         bandSwitch(),
         h('h2', {}, t('Gig##overview')),
         h('nav', { class: 'tiles' }, !substitute && tile('setlists'), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),

@@ -9,7 +9,7 @@ const APP_FILES = [
     '/js/songbase.js', '/js/songbase-core.js', '/js/persons.js', '/js/audio.js',
     '/js/lyrics-view.js', '/js/lyrics-editor.js', '/js/player.js', '/js/player-core.js',
     '/js/metronome.js', '/js/metronome-core.js', '/js/metronome-sounds.js',
-    '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
+    '/manifest.webmanifest', '/icons/favicon.ico', '/icons/icon-128.png', '/icons/icon-192.png', '/icons/icon-512.png',
 ];
 
 self.addEventListener('install', event => {

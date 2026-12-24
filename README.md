@@ -1,5 +1,7 @@
 # Setlist-Manager
 
+<p align="center"><img src="docs/images/logo.png" alt="Setlist-Manager logo: a jack cable in the shape of an S" width="480"></p>
+
 [![Tests](https://github.com/SeeAge/setlist-manager/actions/workflows/test.yml/badge.svg)](https://github.com/SeeAge/setlist-manager/actions/workflows/test.yml)
 
 **Repertoire, setlists and stage view for cover bands, in one self-hosted web app.**

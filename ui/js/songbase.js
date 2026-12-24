@@ -14,7 +14,7 @@ import {
     KINDS, CAST_MODES, READINESS, ROLES, parseLength, formatLength, stageTitle, castText, countHint, filterSongs, sortSongs,
     emptySong, newCast, asNewVariant, toggleSinger, toPayload, clickSelection, readinessCounts, valueCounts, bulkChange,
     COLUMN_VALUES, filterColumns, activeColumnFilters, columnValues, menuToHidden,
-    startNotes, singerChoices, cellValue, applyCell, lengthToTime, ROW_FIELDS, WORK_FIELDS,
+    startNotes, singerChoices, onlyPlays, cellValue, applyCell, lengthToTime, ROW_FIELDS, WORK_FIELDS,
 } from './songbase-core.js';
 import { displayPath } from './player-core.js';
 
@@ -1078,7 +1078,7 @@ export function renderSongbase(app, sel) {
         // Casts
         const castsBox = h('div', { class: 'sb-casts' });
         // Band members first; substitute singers behind "Aushilfen". Chosen singers are always shown.
-        const bandSingers = c => persons.filter(p => (p.active && p.isMember) || c.singers.includes(p.id));
+        const bandSingers = c => persons.filter(p => (p.active && p.isMember && !onlyPlays(p)) || c.singers.includes(p.id));
         const subSingers = c => persons.filter(p => p.active && !p.isMember && p.roles.some(r => r.startsWith('vocal')) && !c.singers.includes(p.id));
         const subsOpen = new Set(); // casts (objects) with the substitutes unfolded
         const singerChip = (c, p) => {

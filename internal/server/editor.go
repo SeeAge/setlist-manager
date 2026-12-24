@@ -37,6 +37,7 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 	}
 	store := cfg.Editor
 	registerSongs(mux, store, cfg.Media)
+	registerGigs(mux, store)
 	registerRecordings(mux, store, cfg.Media)
 	registerTranspose(mux, cfg.Transpose)
 
@@ -373,7 +374,7 @@ func editorError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, editor.ErrNotFound):
 		httpError(w, http.StatusNotFound, err)
-	case errors.Is(err, editor.ErrConflict), errors.Is(err, editor.ErrSongConflict), errors.Is(err, editor.ErrStepConflict):
+	case errors.Is(err, editor.ErrConflict), errors.Is(err, editor.ErrGigConflict), errors.Is(err, editor.ErrSongConflict), errors.Is(err, editor.ErrStepConflict):
 		httpError(w, http.StatusConflict, err)
 	case errors.As(err, &ve):
 		httpError(w, http.StatusBadRequest, err)

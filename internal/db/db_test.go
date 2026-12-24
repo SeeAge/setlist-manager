@@ -60,3 +60,36 @@ func TestFixNumberedTitles(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 }
+
+// Before the page for gigs, a gig only stored who was present. Active singers of the band who are missing were absent.
+func TestAddAbsentSingers(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	d, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`ALTER TABLE gig_participant DROP COLUMN attendance; ALTER TABLE gig DROP COLUMN state; ALTER TABLE gig DROP COLUMN version;
+		ALTER TABLE gig DROP COLUMN pa; ALTER TABLE gig DROP COLUMN approx;
+		INSERT INTO person (id, name, is_member, is_active) VALUES (1, 'Mia', 1, 1), (2, 'Lena', 1, 1), (3, 'Hugo', 1, 1), (4, 'Paula', 0, 1), (5, 'Nora', 1, 0);
+		INSERT INTO song (id, title) VALUES (1, 'Angels');
+		INSERT INTO arrangement (id, song_id, stage_title) VALUES (1, 1, 'Angels');
+		INSERT INTO arrangement_cast (id, arrangement_id, priority) VALUES (1, 1, 1);
+		INSERT INTO arrangement_cast_singer (cast_id, person_id, position) VALUES (1, 1, 1), (1, 2, 2), (1, 4, 3), (1, 5, 4);
+		INSERT INTO gig (id, date) VALUES (1, '2026-01-01');
+		INSERT INTO gig_participant (gig_id, person_id) VALUES (1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	for range 2 { // the second start changes nothing
+		if d, err = Open(ctx, path); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := d.QueryRow(`SELECT group_concat(person_id || COALESCE(attendance, ''), ' ') || ' ' || (SELECT state || version FROM gig)
+			FROM (SELECT * FROM gig_participant ORDER BY person_id)`).Scan(&got); err != nil || got != "1 2absent confirmed1" {
+			t.Errorf("%q %v", got, err)
+		}
+		d.Close()
+	}
+}

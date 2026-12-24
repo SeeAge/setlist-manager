@@ -14,7 +14,7 @@ export const isAdmin = identity => !!identity?.roles?.includes('admin');
 export const isSubstitute = identity => !!identity?.roles?.includes('substitute');
 
 /** Pages that exist for substitutes; the others need data the server does not give them. */
-export const openToSubstitutes = hash => /^(#\/?)?$/.test(hash) || /^#\/(vocals|metronome|keyboard|practice|editor|print|audio|account)\b/.test(hash);
+export const openToSubstitutes = hash => /^(#\/?)?$/.test(hash) || /^#\/(gigs|vocals|metronome|keyboard|practice|editor|print|audio|account)\b/.test(hash);
 
 /** What a user may do, in words. user as in GET /api/users, bandName(id) => name, substituteName(user) => name. */
 export function describeRights(user, bandName, substituteName) {

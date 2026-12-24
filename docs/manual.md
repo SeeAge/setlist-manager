@@ -12,7 +12,8 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 
 | Name | Address | Purpose |
 |---|---|---|
-| **Setlists** | `#/editor` | plan gigs, put songs together, print versions |
+| **Gigs** | `#/gigs` | the gigs of the year with times, venue, line-up, technology |
+| **Setlists** | `#/editor` | put songs together, print versions |
 | **Vocals** | `#/vocals` | setlist and lyrics at the gig for the singers, offline, foot switch |
 | **Metronome** | `#/metronome` | setlist with tempo and a metronome for each song for the drummer, offline |
 | **Keyboard** | `#/keyboard` | setlist with sheet music for the keyboard player, offline |
@@ -29,7 +30,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 
 The former German addresses (`#/buehne`, `#/texte` …) lead to the current ones, so old bookmarks keep working (`ui/js/addresses.js`).
 
-Under “Upcoming gigs” the overview shows the next three planned setlists, with buttons for the editor, printing and the live views.
+Under “Upcoming gigs” the overview shows the next three gigs that are not cancelled, with buttons for the gig and, if there is a setlist, for the editor, printing and the live views.
 
 ## Appearance (light, dark, stage) and language
 
@@ -61,12 +62,30 @@ Under “Upcoming gigs” the overview shows the next three planned setlists, wi
 - **Docker image:** about 140 MB (Ubuntu with Rubber Band and LAME for transposing, plus the static Go binary of about 11 MB, SQLite without CGO), amd64 and arm64.
 - **Texts:** the texts in the code are English, translations are in `ui/js/lang/`. `ui/js/i18n.js` describes how to add a language.
 
+## Gigs (`#/gigs`)
+
+The gigs of a year in a table, on the phone as a list. A click opens a gig next to it. Every band has its own gigs.
+
+- **Status:** application, inquiry, confirmed, cancelled. A gig may have no date yet; it then appears at the end of the current and later years.
+- **Times:** on site, soundcheck, start and the length with breaks. “approx.” marks what is not certain.
+- **Line-up:** in a new gig the whole band is there. A click on a name changes between there, missing and not known yet. For somebody who
+  is missing, choose the substitute who stands in, or “wanted” as long as nobody is found; the table then points it out. Only substitutes whose roles
+  under “People” fit are offered. Further substitutes who replace nobody can be added.
+- **Musicians who only play** are entered under “People” as “Band” with their instrument. They belong to the line-up but are no choice as a singer.
+- **Technology, organizer, notes** and more are free text, with suggestions from earlier gigs. **Fee and admission** are visible to administrators only;
+  the server does not send them to anybody else.
+- **Setlist:** “Create” leads to a new setlist for this gig, empty or from a template. Gig and setlist share date, start, venue, occasion, length and
+  line-up: a change on one side is there on the other. For the setlist, “not known yet” counts as not present. A default name of the setlist follows date and venue.
+- **Saving** happens at once after every change, with undo and redo for your own changes on this page.
+- **Deleting:** deleting a setlist keeps its gig. A gig can only be deleted when it has no setlist.
+- Everyone signed in may view the gigs, only the roles setlist and admin may edit. Substitutes see only their own gigs: times, venue, address and line-up.
+
 ## Setlists (`#/editor`)
 
 Repertoire, gigs and setlists are stored in SQLite
 (one database per band, schema in `datamodel/schema.sql`).
 
-- **Create a gig** with date and venue, optionally with the songs of an earlier setlist as a template.
+- **Create a setlist** for a planned gig, or with date and venue for a new one, optionally with the songs of an earlier setlist as a template.
 - **New setlist from an old one:** “Use as template” in the list or “New setlist from this” in the editor.
   Copies all sets with songs, order, reserve, fixed singers, target length and start time;
   attendance and substitutes are entered anew for the new gig, and the padding comes from the general setting.
@@ -188,7 +207,7 @@ To try it out: `go run . -demo` fills an empty database with a small demo repert
 
 ## People (`#/people`)
 
-Singers of the band and substitutes with roles and colors. The page applies to the whole app and has its own
+The band and its substitutes with roles and colors. Members with a role but none for vocals only play: they appear in the line-up of the gigs, not as singers. The page applies to the whole app and has its own
 tile on the overview; buttons in the repertoire and in the lyrics colors lead here.
 
 - **Band/substitute, active, roles:** if someone has left, switch “active” off so that the history is kept.
@@ -413,7 +432,7 @@ Administrators manage them under `#/users` (button “Users” on the overview).
 | **Edit setlists** | gigs and setlists of their own band |
 | **Edit repertoire, lyrics and sheet music** | songs, people, lyrics, sheet music, colors of their own band |
 | no tick | view their own band, Vocals, Metronome, Keyboard, Practice |
-| **Substitute** | the setlists they are entered in as a substitute (Setlists, print versions, Vocals, Metronome, Keyboard, Practice) and all recordings (Audio), view only |
+| **Substitute** | the gigs and setlists they are entered in as a substitute (Setlists, print versions, Vocals, Metronome, Keyboard, Practice) and all recordings (Audio), view only |
 
 - Every user except the administrators belongs to exactly one band. Changed rights apply at once.
 - For a substitute, create a user and choose the person under “Substitute (from “People”)”. As soon as this person is entered as a substitute

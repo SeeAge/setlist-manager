@@ -136,8 +136,8 @@ func TestStoreRoundTripAndConflict(t *testing.T) {
 	}
 	var gigs int
 	s.DB().QueryRow(`SELECT count(*) FROM gig`).Scan(&gigs)
-	if gigs != 0 {
-		t.Errorf("gig not deleted")
+	if gigs != 1 {
+		t.Errorf("the gig is gone with its setlist")
 	}
 }
 

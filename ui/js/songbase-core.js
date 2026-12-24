@@ -8,6 +8,9 @@ export const CAST_MODES = { persons: t('Singer'), all: t('All'), unknown: '?', n
 export const READINESS = { '': '–', yes: t('Yes'), no: t('No'), prep: t('With preparation'), partial: t('Partly') };
 export const ROLES = { vocal_f: t('Vocals (f)'), vocal_m: t('Vocals (m)'), guitar: t('Guitar'), bass: t('Bass'), keys: t('Keys'), drums: t('Drums'), other: t('Other') };
 
+/** Somebody with roles but none for vocals: part of the band, but no choice as a singer. */
+export const onlyPlays = p => !!p.roles?.length && !p.roles.some(r => r.startsWith('vocal'));
+
 /** "4:25" → 265, "265" → 265 (seconds), "" → 0, invalid → null. */
 export function parseLength(text) {
     const t = String(text ?? '').trim();
@@ -277,7 +280,7 @@ export function singerChoices(arrangements, persons, current = []) {
     const singles = new Map();
     const combos = new Map();
     for (const p of persons.values()) {
-        if (p.active && p.isMember) singles.set(`p:${p.id}`, p.name);
+        if (p.active && p.isMember && !onlyPlays(p)) singles.set(`p:${p.id}`, p.name);
     }
     const band = id => persons.get(id)?.active && persons.get(id)?.isMember;
     const add = (key, always) => {

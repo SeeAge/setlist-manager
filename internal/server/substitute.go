@@ -74,6 +74,14 @@ func substituteAPI(cfg Band, full http.Handler) http.Handler {
 		id, ok := parseStageID(r.PathValue("id")) // uploaded CSV setlists know no substitutes
 		return ok && ids[id], nil
 	}))
+	mux.HandleFunc("GET /api/gigs", func(w http.ResponseWriter, r *http.Request) {
+		data, err := substituteGigs(r.Context(), cfg.Editor, identityOf(r).person)
+		if err != nil {
+			editorError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, data)
+	})
 	mux.HandleFunc("GET /api/editor/setlists", own(func(w http.ResponseWriter, r *http.Request, ids map[int64]bool) {
 		list, err := cfg.Editor.List(r.Context())
 		if err != nil {

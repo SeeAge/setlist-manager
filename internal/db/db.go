@@ -87,6 +87,16 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		{"arrangement_cast", "is_duet", "INTEGER NOT NULL DEFAULT 0 CHECK (is_duet IN (0,1))"},
 		{"sheet", "song_key", "TEXT"},
 		{"setlist_entry", "skip_change", "INTEGER NOT NULL DEFAULT 0"},
+		{"gig", "state", "TEXT NOT NULL DEFAULT 'confirmed' CHECK (state IN ('application','inquiry','confirmed','cancelled'))"},
+		{"gig", "version", "INTEGER NOT NULL DEFAULT 1"},
+		{"gig_participant", "attendance", "TEXT CHECK (attendance IN ('open','absent','sought'))"},
+	}
+	for _, c := range []string{"arrive_time", "soundcheck_time", "approx", "kind", "audience", "overnight", "pa", "equipment", "backline", "mixer", "fx", "fee", "admission"} {
+		columns = append(columns, struct{ table, column, def string }{"gig", c, "TEXT"})
+	}
+	hadAttendance, err := HasColumn(ctx, db, "gig_participant", "attendance")
+	if err != nil {
+		return err
 	}
 	for _, c := range columns {
 		has, err := HasColumn(ctx, db, c.table, c.column)
@@ -97,6 +107,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			if _, err := db.ExecContext(ctx, `ALTER TABLE `+c.table+` ADD COLUMN `+c.column+` `+c.def); err != nil {
 				return err
 			}
+		}
+	}
+	if !hadAttendance {
+		if err := addAbsentSingers(ctx, db); err != nil {
+			return err
 		}
 	}
 	if err := moveSheetLinks(ctx, db); err != nil {
@@ -113,6 +128,15 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	return seedDuetFlags(ctx, db)
+}
+
+// addAbsentSingers enters who was not ticked as present before absence was stored: the setlist editor offered every
+// active singer of the band, so whoever is missing in a gig was not there.
+func addAbsentSingers(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO gig_participant(gig_id, person_id, is_substitute, attendance)
+		SELECT g.id, p.id, 0, 'absent' FROM gig g JOIN person p ON p.is_member = 1 AND p.is_active = 1
+		WHERE EXISTS (SELECT 1 FROM arrangement_cast_singer cs WHERE cs.person_id = p.id)`)
+	return err
 }
 
 // moveSheetLinks takes over the links of the first version with sheets, where a song had at most one

@@ -209,6 +209,7 @@ test('editing a table cell', async () => {
         [3, { id: 3, name: 'Nora', active: true, isMember: true, roles: [] }],
         [4, { id: 4, name: 'Ben', active: true, isMember: true, roles: [] }],
         [7, { id: 7, name: 'Tom', active: true, isMember: false, roles: ['guitar'] }],
+        [10, { id: 10, name: 'Hugo', active: true, isMember: true, roles: ['bass'] }], // only plays: no choice
     ]);
     const withSub = [...list, song(9, 'Aushilfe', '', { casts: [cast([8, 1])] })];
     const choices = singerChoices(withSub, people, ['p:7']).map(c => c.label);

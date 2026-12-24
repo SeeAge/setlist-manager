@@ -27,6 +27,7 @@
     --accent-text: #ffffff;
     --accent-soft: #e6ecff;
     /* One subdued color per tool: tile, buttons that lead there, stripe at the top of its pages. */
+    --c-gigs: #4a5f78;     --c-gigs-soft: #e5ebf1;
     --c-setlists: #3457d5; --c-setlists-soft: #e6ecff;
     --c-vocals: #7b4cc4;    --c-vocals-soft: #efe7fb;
     --c-metronome: #557a1d; --c-metronome-soft: #ecf4dc;
@@ -64,6 +65,7 @@
     --accent-hover: #9bb3ff;
     --accent-text: #0d1020;
     --accent-soft: #232c4a;
+    --c-gigs: #a3b8d0;     --c-gigs-soft: #27313d;
     --c-setlists: #7c9cff; --c-setlists-soft: #232c4a;
     --c-vocals: #b394f0;    --c-vocals-soft: #2e2546;
     --c-metronome: #a9cc5e; --c-metronome-soft: #2a3517;
@@ -89,8 +91,8 @@
 }
 
 :root {
-    --tools-gradient: linear-gradient(90deg, var(--c-setlists) 0% 11%, var(--c-vocals) 11% 22%, var(--c-metronome) 22% 33%, var(--c-sheets) 33% 44%,
-        var(--c-practice) 44% 56%, var(--c-repertoire) 56% 67%, var(--c-audio) 67% 78%, var(--c-lyrics) 78% 89%, var(--c-people) 89% 100%);
+    --tools-gradient: linear-gradient(90deg, var(--c-gigs) 0% 10%, var(--c-setlists) 10% 20%, var(--c-vocals) 20% 30%, var(--c-metronome) 30% 40%, var(--c-sheets) 40% 50%,
+        var(--c-practice) 50% 60%, var(--c-repertoire) 60% 70%, var(--c-audio) 70% 80%, var(--c-lyrics) 80% 90%, var(--c-people) 90% 100%);
 }
 
 * { box-sizing: border-box; }
@@ -216,6 +218,7 @@ html:not(.on-stage) .button.nav-home:hover {
    .t-<tool> on an element sets --tool/--tool-soft; html[data-tool] (set by the router) does the same for a whole
    page and draws a thin stripe in the tool's color at the very top. Overview: all tool colors side by side. */
 :root, .t-setlists { --tool: var(--c-setlists); --tool-soft: var(--c-setlists-soft); }
+.t-gigs, html[data-tool="gigs"] { --tool: var(--c-gigs); --tool-soft: var(--c-gigs-soft); }
 .t-vocals, html[data-tool="vocals"] { --tool: var(--c-vocals); --tool-soft: var(--c-vocals-soft); }
 .t-metronome, html[data-tool="metronome"] { --tool: var(--c-metronome); --tool-soft: var(--c-metronome-soft); }
 .t-practice, html[data-tool="practice"] { --tool: var(--c-practice); --tool-soft: var(--c-practice-soft); }
@@ -225,7 +228,7 @@ html:not(.on-stage) .button.nav-home:hover {
 .t-people, html[data-tool="people"] { --tool: var(--c-people); --tool-soft: var(--c-people-soft); }
 .t-keyboard, .t-sheets, html[data-tool="keyboard"], html[data-tool="sheets"] { --tool: var(--c-sheets); --tool-soft: var(--c-sheets-soft); }
 /* Hover: the tool color pulled toward the text color (darker on light, lighter on dark). */
-:root, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
+:root, .t-gigs, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
     --tool-hover: color-mix(in srgb, var(--tool) 72%, var(--text));
 }
 html[data-tool]::before {
@@ -236,6 +239,7 @@ html[data-tool="home"]::before { background: var(--tools-gradient); }
 html.on-stage::before { display: none; }
 /* Inside a tool, focus frames, check boxes, selections and highlights use its color too
    (:root[...] outranks the theme blocks above; overview and Setlisten keep the blue). */
+:root[data-tool="gigs"] { --accent: var(--c-gigs); --accent-soft: var(--c-gigs-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="vocals"] { --accent: var(--c-vocals); --accent-soft: var(--c-vocals-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="metronome"] { --accent: var(--c-metronome); --accent-soft: var(--c-metronome-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="practice"] { --accent: var(--c-practice); --accent-soft: var(--c-practice-soft); --accent-hover: var(--tool-hover); }
@@ -858,6 +862,53 @@ input.invalid { border-color: var(--danger); }
     .sb-list { overflow-x: auto; }
     .sb-head { position: static; }
     .sb-table th { position: static; }
+}
+
+/* ---------- Gigs (#/gigs): table and panel of the Songbase ---------- */
+.gigs { --panel: clamp(340px, 34vw, 480px); }
+.gig-years { display: inline-flex; align-items: center; gap: .4rem; }
+.gig-year { min-width: 2.8rem; text-align: center; font-variant-numeric: tabular-nums; }
+.gig-table td { vertical-align: middle; padding-block: .5rem; }
+.gig-date, .gig-title { font-weight: 600; }
+.gig-date, .gig-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gig-past td { color: var(--muted); }
+.gig-lineup .tag { display: inline-block; margin-left: .4rem; }
+.gig-lineup .tag:first-child { margin-left: 0; }
+.gig-setlist { width: 1%; white-space: nowrap; }
+.gig-state { display: inline-block; border-radius: 999px; padding: .05em .6em; font-size: .8rem; font-weight: 600; white-space: nowrap; background: var(--warn-soft); color: var(--warn); }
+.gig-state.confirmed { background: var(--ok-soft); color: var(--ok); }
+.gig-state.cancelled { background: var(--danger-soft); color: var(--danger); }
+.gig-state.application { background: var(--surface-3); color: var(--text-2); }
+.with-panel .gig-opt { display: none; }
+.gigs .sb-form section:first-child { border-top: 0; }
+.gig-clock label:first-child { display: flex; flex-direction: column; gap: .2rem; }
+.gig-clock .check { font-weight: normal; }
+.gig-clock .check input { width: auto; }
+.gig-members { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.gig-member { border-width: 1px; border-radius: 999px; text-decoration: none; padding: .3em .8em; }
+.gig-member.present { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.gig-member:is(.absent, .sought) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.gig-member.open { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); border-style: dashed; }
+.gig-sub { display: flex; align-items: center; gap: .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .4rem .6rem; margin: .4rem 0; }
+.gig-sub select { flex: 1; min-width: 0; }
+.gig-sub .icon { margin-left: auto; }
+.gig-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid var(--border); padding: .8rem 0 1.5rem; }
+@media (max-width: 700px) {
+    /* Phone: one card per gig instead of a table that would have to be scrolled sideways. */
+    .gig-table thead { display: none; }
+    .gig-table, .gig-table tbody { display: block; }
+    .gig-table tr { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) auto; gap: .15rem .6rem; align-items: center; padding: .6rem .7rem; border-bottom: 1px solid var(--border); }
+    .gig-table tr:last-child { border-bottom: 0; }
+    .gig-table td { display: block; border: 0; padding: 0; }
+    .gig-table td:empty { display: none; }
+    .gig-table td:nth-child(1) { grid-area: 1 / 1; }
+    .gig-table td:nth-child(2) { grid-area: 2 / 1; }
+    .gig-table td:nth-child(3) { grid-area: 1 / 2 / 2 / 4; }
+    .gig-table td:nth-child(4) { grid-area: 2 / 2; }
+    .gig-table td:nth-child(5) { grid-area: 3 / 1; }
+    .gig-table td:nth-child(6) { display: none; }
+    .gig-table td:nth-child(7) { grid-area: 3 / 2 / 4 / 4; font-size: .85rem; }
+    .gig-table td:nth-child(8) { grid-area: 2 / 3; }
 }
 
 /* ---------- Print versions ---------- */

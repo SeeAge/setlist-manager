@@ -4,6 +4,7 @@ package recording
 import (
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -39,6 +40,21 @@ var (
 	// Words that describe the recording, not the song.
 	noiseRE = regexp.MustCompile(`(?i)karaoke\s?version(en)?|karaoke|zoom|playback|backing (track|vocals)|einzelstimmen?|zweitstimmen?|\bwith\b|\b(fe)?male part only\b|\b[a-h](is|es|s)?[- ](dur|moll|major|minor)\b`)
 )
+
+var pitchRE = regexp.MustCompile(`(?i)^\s*([+-]\s?\d{1,2})\s?HT\s*$`)
+
+// Semitones reads the pitch of a cast ("-1HT"); 0 if it says something else ("Capo 1", "?") or is out of range.
+func Semitones(pitch string) int {
+	m := pitchRE.FindStringSubmatch(strings.ReplaceAll(pitch, "−", "-"))
+	if m == nil {
+		return 0
+	}
+	n, err := strconv.Atoi(strings.ReplaceAll(m[1], " ", ""))
+	if err != nil || n < -12 || n > 12 {
+		return 0
+	}
+	return n
+}
 
 // Guess tells from the path of a file which kind of recording it is, and a label ("-1HT") that tells several
 // of the same kind apart. A "(live)" in the name does not count: that is usually a published live version.

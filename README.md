@@ -52,7 +52,7 @@ Print versions for band, stage, mixer, lights and drums, plus a list of titles f
 ### And also
 
 - **Practice:** listen to the MP3s of a setlist in the right order, also offline and with the phone locked
-- **Audio:** several recordings per song, such as original, transposed, rehearsal, karaoke and second voice; upload the MP3s in the app or use an existing folder
+- **Audio:** several recordings per song, such as original, transposed, rehearsal, karaoke and second voice; upload the MP3s in the app or use an existing folder, and let the server transpose the original
 - **Several bands:** each with its own database
 - **Users and rights:** administrators, editors and view-only users
 - **English and German**, switchable per device; more languages are easy to add (`ui/js/i18n.js`)
@@ -96,7 +96,7 @@ docker run -d --name setlist-manager -p 8080:8080 \
 
 - **Server:** Go with SQLite, a single program without further services
 - **Web app:** HTML, CSS and JavaScript without a framework or build step, works offline as a PWA
-- **Docker image:** based on `scratch`, for amd64 and arm64
+- **Docker image:** based on Ubuntu, for amd64 and arm64; [Rubber Band](https://breakfastquay.com/rubberband/) and [LAME](https://lame.sourceforge.io/) transpose recordings
 
 ```sh
 go test ./...               # server

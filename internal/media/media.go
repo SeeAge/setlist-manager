@@ -177,14 +177,18 @@ func key(name string) string {
 }
 
 type index struct {
+	byPath map[string]*file // relative path with extension
 	byRel  map[string]*file // relative path without extension
 	byName map[string]*file // file name without extension, shallowest path wins
 }
 
 func newIndex(files []file) index {
-	ix := index{byRel: map[string]*file{}, byName: map[string]*file{}}
+	ix := index{byPath: map[string]*file{}, byRel: map[string]*file{}, byName: map[string]*file{}}
 	for i := range files {
 		f := &files[i]
+		if p := strings.ToLower(f.rel); ix.byPath[p] == nil {
+			ix.byPath[p] = f
+		}
 		k := key(f.rel)
 		if _, ok := ix.byRel[k]; !ok {
 			ix.byRel[k] = f
@@ -201,6 +205,11 @@ func newIndex(files []file) index {
 // then by file name anywhere below it (the folder nearest to the root wins, uploaded files come last).
 // An uploaded file is only found by its own path: deleted, no other one takes its place.
 func (ix index) find(names ...string) *file {
+	for _, n := range names {
+		if f := ix.byPath[strings.ToLower(n)]; f != nil { // "Angels.mp3" next to "Angels.wav"
+			return f
+		}
+	}
 	for _, n := range names {
 		if k := key(n); k != "" {
 			if f := ix.byRel[k]; f != nil {

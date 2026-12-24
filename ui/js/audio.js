@@ -36,7 +36,8 @@ const fileName = path => path.replace(/^.*\//, '').replace(/\.\w{3,4}$/, '');
 
 export function renderAudio(app) {
     let alive = true;
-    let editable = false, canUpload = false;
+    let editable = false, canUpload = false, canTranspose = false;
+    let jobs = [], timer = 0;           // recordings the server is transposing, see internal/transpose
     let songs = [], files = null;       // files: not assigned to any song; null = not loaded
     const undo = [], redo = [];         // own changes on this page: { id, label }, see internal/editor/undo.go
     let busy = false;
@@ -179,6 +180,56 @@ export function renderAudio(app) {
         h('div', { class: 'au-remove' }, confirm, remove));
     }
 
+    // ------------------------------------------------------------ transposing
+
+    const inWork = job => job.state === 'waiting' || job.state === 'running';
+
+    /** Looks how far the server is, as long as there is something to wait for. */
+    async function followJobs() {
+        clearTimeout(timer);
+        const before = jobs.filter(inWork).map(j => j.id);
+        let wait = 3000;
+        try {
+            const now = (await api('/api/transpose')).data;
+            if (!alive) return;
+            const ended = now.filter(j => before.includes(j.id) && !inWork(j));
+            if (ended.length && !busy) await load();
+            else if (ended.length) wait = 500; // a change is being saved, look again after it
+            if (!alive) return;
+            if (!ended.length || wait === 3000) {
+                jobs = now;
+                for (const job of ended) {
+                    const name = `${songs.find(s => s.id === job.arrangementId)?.title || ''} ${job.label}`;
+                    if (job.state === 'failed') show(t('{name} could not be made: {error}', { name, error: serverError({ details: job.error }) }), true);
+                    else status.textContent = t('{name} is ready', { name });
+                }
+                draw();
+            }
+        } catch { wait = 10000; } // the server may be starting anew
+        clearTimeout(timer);
+        if (alive && jobs.some(inWork)) timer = setTimeout(followJobs, wait);
+    }
+
+    const semitones = n => `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
+    function transposeDialog(song, rec) {
+        const wanted = song.shifts || [];
+        const choices = Array.from({ length: 25 }, (_, i) => 12 - i).filter(Boolean);
+        const steps = h('select', {}, choices.map(n => h('option', { value: n, selected: n === (wanted[0] || -1) }, tn(Math.abs(n), '{by} semitone', '{by} semitones', { by: semitones(n) }))));
+        const def = h('input', { type: 'checkbox', checked: rec.default });
+        openDialog(t('Transpose {song}', { song: song.title }), t('Transpose'), async () => {
+            const ok = await change(async () => {
+                const { data: job } = await api(`/api/recordings/${song.id}/${rec.mediaId}/transpose`, { method: 'POST', body: { semitones: Number(steps.value), default: def.checked } });
+                if (!jobs.some(j => j.id === job.id)) jobs.push(job);
+                return t('The server is transposing …');
+            });
+            if (ok) followJobs();
+            return ok;
+        }, h('p', { class: 'hint au-path' }, displayPath(rec.path)), field(t('Higher or lower'), steps),
+        wanted.length > 0 && h('p', { class: 'hint' }, t('In the repertoire: {pitches}', { pitches: wanted.map(n => `${semitones(n)}HT`).join(', ') })),
+        h('label', { class: 'check' }, def, t('Default in Practice')),
+        h('p', { class: 'hint' }, t('This takes a few minutes. You can leave the page meanwhile. The recording it is made from stays as it is.')));
+    }
+
     // ------------------------------------------------------------ table
 
     const isPlaying = (song, rec) => playing?.song.id === song.id && playing.rec.mediaId === rec.mediaId;
@@ -204,6 +255,8 @@ export function renderAudio(app) {
             h('th', { scope: 'row', title: song.artist }, song.title),
             Object.keys(KINDS).map(kind => {
                 const recs = song.recordings.filter(r => r.kind === kind).map(r => recording(song, r));
+                recs.push(...jobs.filter(j => inWork(j) && j.arrangementId === song.id && j.kind === kind)
+                    .map(j => h('div', { class: 'au-rec au-job' }, h('span', { class: 'au-name' }, t('{label} in progress …', { label: j.label })))));
                 const add = editable && files && h('button', {
                     type: 'button', class: 'au-add', title: t('Add recording: {kind}', { kind: KINDS[kind] }),
                     'aria-label': t('Add recording: {kind}', { kind: KINDS[kind] }), onclick: () => addDialog({ song, kind }),
@@ -278,6 +331,8 @@ export function renderAudio(app) {
             h('p', {}, h('button', {
                 type: 'button', class: 'button small danger', onclick: async () => { if (await send(song.title, path, { method: 'DELETE' })) close(); },
             }, t('Remove from song')), ' ', h('span', { class: 'hint' }, t('The file itself stays.'))),
+            canTranspose && rec.linked && rec.kind !== 'transposed' && h('p', {}, h('button', {
+                type: 'button', class: 'button small', onclick: () => { close(); transposeDialog(song, rec); } }, t('Transpose …'))),
             isOwnFile(rec.path) && canUpload && rec.linked
                 ? h('p', {}, h('button', { type: 'button', class: 'button small', onclick: () => { close(); fileDialog(rec.path); } }, t('Rename or delete file …')))
                 : !isOwnFile(rec.path) && h('p', { class: 'hint' }, t('This file is in the MP3 folder. The app only reads it; rename or delete it there.')));
@@ -308,7 +363,8 @@ export function renderAudio(app) {
             if (hits.length > MAX_FILES) list.append(h('p', { class: 'hint' }, t('More files: please search.')));
         }
         if (song) { choose.append(field(fresh ? t('or choose one that is there') : t('File'), filter), list); drawFiles(); }
-        openDialog(song ? song.title : fileName(file.path), t('Assign'), () => {
+        const original = song && kind === 'transposed' && canTranspose && song.recordings.find(r => r.kind === 'original' && r.linked);
+        const close = openDialog(song ? song.title : fileName(file.path), t('Assign'), () => {
             const target = song || songs.find(s => s.id === Number(songSelect.value));
             if (fresh && fresh.files.length) {
                 const file = fresh.files[0];
@@ -320,6 +376,7 @@ export function renderAudio(app) {
             if (!chosen) { show(''); filter.focus(); return false; }
             return assign(target.title, [{ arrangementId: target.id, path: chosen.path, kind: kinds.value, label: label.value }]);
         },
+        original && h('p', {}, h('button', { type: 'button', class: 'button', onclick: () => { close(); transposeDialog(song, original); } }, t('Make it from the original …'))),
         song ? [fresh && field(t('Upload a new file'), fresh), choose] : [h('p', { class: 'hint au-path' }, displayPath(file.path)), field(t('Song'), songSelect)],
         field(t('Type'), kinds), field(t('Name (optional)'), label));
     }
@@ -416,14 +473,18 @@ export function renderAudio(app) {
             await load();
             if (!alive) return;
             editable = me.identity.roles.some(r => r === 'admin' || r === 'repertoire');
-            canUpload = editable && !!(await api('/api/media')).data.canUpload;
+            const media = (await api('/api/media')).data;
+            canUpload = editable && !!media.canUpload;
+            canTranspose = editable && !!media.canTranspose;
             if (!alive) return;
             draw();
             updateSteps();
+            followJobs();
         } catch (e) { if (alive) show(e.message, true); }
     })();
     return () => {
         alive = false;
+        clearTimeout(timer);
         audio.pause();
         audio.removeAttribute('src');
         audio.load();

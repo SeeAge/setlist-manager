@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -157,4 +158,20 @@ func jsonTime(t *testing.T, song string) string {
 		t.Fatal(err)
 	}
 	return x.UpdatedAt
+}
+
+// Without the programs for transposing the app does not offer it.
+func TestTransposeMissing(t *testing.T) {
+	mux := http.NewServeMux()
+	registerTranspose(mux, nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/transpose", nil))
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/recordings/1/1/transpose", strings.NewReader(`{"semitones":1}`)))
+	if w.Code < 400 {
+		t.Fatalf("%d", w.Code)
+	}
 }

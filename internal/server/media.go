@@ -22,7 +22,8 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "report": lib.LastReport(),
-			"canScan": identityOf(r).Can(RoleRepertoire), "canUpload": cfg.Editor != nil && lib.CanUpload() && identityOf(r).Can(RoleRepertoire)})
+			"canScan": identityOf(r).Can(RoleRepertoire), "canTranspose": cfg.Transpose != nil && identityOf(r).Can(RoleRepertoire),
+			"canUpload": cfg.Editor != nil && lib.CanUpload() && identityOf(r).Can(RoleRepertoire)})
 	})
 	if lib == nil {
 		return

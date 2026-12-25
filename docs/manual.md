@@ -247,6 +247,7 @@ DOCX files are only a source for the import.
 - **Saving:** automatically after every change. If another device has changed the lyrics in the meantime, the editor asks
   which version should apply. Pasting from other apps only takes the text.
 - **Assignment:** lyrics can belong to several versions (“Angels” and “Angels (L)”).
+- **Deleting:** “Delete” in the list or at the bottom of the editor, after a confirmation. This cannot be undone; the song versions stay.
 - **Access:** tile “Lyrics” on the overview; in setlists and repertoire every song with lyrics
   has a “Lyrics” link. The back button of the lyrics editor then leads back to the setlist or the repertoire.
 - **Vocals** looks for lyrics by title (“Title, Artist”), first in the database, then as DOCX.
@@ -264,6 +265,7 @@ controls as “Vocals”, but with sheet music instead of lyrics. It only stops 
   lines; drawn shapes and EMF/WMF images are missing. After the import the app says what is affected. Dark text is lightened for the black background.
 - **Editor:** as for lyrics, without voices and people, but with text color and images (button, paste or drop;
   tap an image, then A−/A+ for its size).
+- **Deleting:** as for lyrics, in the list or in the editor.
 - **Page format** “Landscape” or “Portrait” per sheet: the page is scaled to the width of the screen; landscape shows more at a glance on a tablet.
   The import uses the format of the DOCX file.
 - **Key and transposing:** every sheet has the key it is written in. It is played in the (sounding) key of the singers

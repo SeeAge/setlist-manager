@@ -87,6 +87,7 @@ export function renderTextList(app, kind) {
     const search = h('input', { type: 'search', class: 'lx-search', placeholder: t('Search (title, artist, song)') });
     const actions = h('div', { class: 'upload' });
     let texts = [];
+    let writable = false;
     const show = (lines, isError) => {
         message.replaceChildren(...[].concat(lines).flatMap((l, i) => i ? [h('br'), l] : [l]));
         message.className = 'message' + (isError ? ' error' : '');
@@ -103,10 +104,25 @@ export function renderTextList(app, kind) {
                 h('span', { class: 'setlist-meta' },
                     text.songs.length ? t('Versions: {titles}', { titles: text.songs.map(s => s.title).join(', ') }) : t('not assigned to any version'),
                     sheets && (text.key ? ' · ' + t('key {key}', { key: text.key }) : h('span', { class: 'tag warn' }, t('Key missing'))))),
-            h('div', { class: 'setlist-actions' }, h('a', { class: 'button', href: `${kind.route}/${text.id}` }, t('Open'))))));
+            h('div', { class: 'setlist-actions' },
+                h('a', { class: 'button', href: `${kind.route}/${text.id}` }, t('Open')),
+                writable && h('button', { type: 'button', class: 'button danger', onclick: () => remove(text) }, t('Delete'))))));
         if (shown.length === 0) list.append(h('li', { class: 'hint' }, texts.length ? t('Nothing found.') : kind.none));
     }
     search.addEventListener('input', draw);
+
+    async function remove(text) {
+        if (!await confirmDelete(kind.confirm, t('“{name}” is deleted. This cannot be undone.', { name: text.title }))) return;
+        try {
+            await api(`${kind.api}/${text.id}`, { method: 'DELETE' });
+            texts = texts.filter(x => x.id !== text.id);
+            show(t('“{name}” deleted.', { name: text.title }), false);
+            draw();
+        } catch (e) {
+            show(e.message, true);
+            message.scrollIntoView({ block: 'nearest' }); // the list can be long
+        }
+    }
 
     /** Uploads the chosen DOCX files one by one and links the new sheets to the songs of the same name. */
     async function importSheets(files) {
@@ -142,6 +158,7 @@ export function renderTextList(app, kind) {
             const [me, list] = await Promise.all([api('/api/me'), api(kind.api)]);
             if (!alive) return;
             texts = list;
+            writable = canEdit(me);
             if (sheets) {
                 const input = h('input', { type: 'file', multiple: true, accept: '.docx' });
                 const label = h('label', { class: 'button' }, t('Import DOCX sheet music'), input);
@@ -153,9 +170,9 @@ export function renderTextList(app, kind) {
                     await importSheets(files);
                     input.disabled = false;
                 });
-                actions.replaceChildren(...(canEdit(me) ? [h('a', { class: 'button primary', href: '#/sheets/new' }, kind.create), label] : []),
+                actions.replaceChildren(...(writable ? [h('a', { class: 'button primary', href: '#/sheets/new' }, kind.create), label] : []),
                     h('a', { class: 'button tool-link t-keyboard', href: TOOLS.keyboard.href }, `${TOOLS.keyboard.icon} ${TOOLS.keyboard.name}`));
-            } else if (canEdit(me)) {
+            } else if (writable) {
                 const importButton = h('button', { class: 'button' }, t('Import DOCX lyrics'));
                 importButton.addEventListener('click', async () => {
                     importButton.disabled = true;

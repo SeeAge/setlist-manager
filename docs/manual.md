@@ -322,6 +322,9 @@ is chosen by an administrator under “Bands”.
 
 ### Player apps and Android Auto
 
+The Setlist-Manager has its own [Android app](android.md): it can switch between recordings and repeat passages, on the phone and in Android Auto.
+Everybody can download it under **My account → Android app** once an administrator has uploaded it there.
+
 Apps for Subsonic servers can play the setlists, for example [Tempus](https://github.com/eddyizm/tempus) with Android Auto. The server
 speaks the read-only part of that protocol under `/rest/` (`internal/server/player.go`), JSON only.
 
@@ -481,6 +484,7 @@ data/bands/second-band/setlist.sqlite   another band
 data/bands/second-band/audio            MP3s in the app
 data/bands/second-band/lyrics           optional: DOCX files for the first import
 data/users.sqlite                       users of all bands
+data/android/setlist-manager.apk        optional: the Android app, see docs/android.md
 ```
 
 - The folder name is the fixed ID (`a-z`, `0-9`, `-`), the displayed name is stored in `app_setting` as `band.name`.

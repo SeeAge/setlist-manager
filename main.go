@@ -111,6 +111,7 @@ func run(demo bool) error {
 		UI:           ui.Files,
 		Accounts:     users,
 		RequireLogin: password != "",
+		AndroidApp:   filepath.Join(dataDir, "android", "setlist-manager.apk"),
 	})
 	if err != nil {
 		return err

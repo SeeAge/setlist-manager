@@ -48,3 +48,15 @@ jobs:
       - run: docker build -t setlist-manager .
       # Without them the app trusts no HTTPS server, and the sync with a Nextcloud fails.
       - run: docker run --rm --entrypoint test setlist-manager -s /etc/ssl/certs/ca-certificates.crt
+
+  android:
+    name: Android app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      # JDK and Android SDK are part of the runner; Gradle loads the platform that is missing.
+      - run: JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain

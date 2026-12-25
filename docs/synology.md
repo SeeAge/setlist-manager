@@ -117,6 +117,8 @@ the account and signs it out everywhere. If `.env` stays unchanged, the password
 Built in:
 - The container does not start without a password (`SV_REQUIRE_AUTH=1`).
 - Passwords and logins are only stored as hashes in `data/users.sqlite`.
+- Exception: the password a user creates for a player app (**My account**) is stored readable, because the protocol of these apps
+  requires it. It is random and only opens setlist names and recordings. The apps send a code derived from it in the address, so the log of the reverse proxy may contain it.
 - A device stays signed in for 180 days after its last connection. Blocking, deleting or a new password ends
   the logins of the user at once; changed rights apply at once.
 - After 10 wrong passwords within 15 minutes the sender's IP is blocked for new logins for up to 15 minutes;

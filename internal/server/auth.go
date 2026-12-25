@@ -253,6 +253,8 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
+	registerPlayerPassword(mux, store)
+
 	admin := func(next http.HandlerFunc) http.HandlerFunc { return signedIn(requireRole(RoleAdmin, next)) }
 
 	mux.HandleFunc("GET /api/users", admin(func(w http.ResponseWriter, r *http.Request) {

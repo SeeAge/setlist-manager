@@ -26,7 +26,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 | **Lyrics colors** | `#/lyrics/colors` | colors for voices |
 | **Bands** | `#/bands` | create, rename and delete bands, administrators only |
 | **Users** | `#/users` | users and rights, administrators only |
-| **My account** | `#/account` | change your own password, sign out |
+| **My account** | `#/account` | change your own password, access for a player app, sign out |
 
 The former German addresses (`#/buehne`, `#/texte` …) lead to the current ones, so old bookmarks keep working (`ui/js/addresses.js`).
 
@@ -314,6 +314,28 @@ is chosen by an administrator under “Bands”.
   (the URL contains the file version), “Remove from device” deletes MP3s that no other saved setlist needs.
 - API: `GET /api/media/<id>` (with range requests for seeking, everyone signed in), `GET /api/media` (status),
   `POST /api/media/scan` (repertoire/admin), `GET /api/media/files` (files to choose from).
+
+### Player apps and Android Auto
+
+Apps for Subsonic servers can play the setlists, for example [Tempus](https://github.com/eddyizm/tempus) with Android Auto. The server
+speaks the read-only part of that protocol under `/rest/` (`internal/server/player.go`), JSON only.
+
+1. **My account → Player app and Android Auto → Create password.** The page shows server, username and password for the app.
+   The password is random, separate from your own and only opens the recordings.
+2. Install Tempus from its [releases on GitHub](https://github.com/eddyizm/tempus/releases): the file `app-tempus`, because the version
+   on F-Droid has no Android Auto. Sign in there with the three values.
+3. In the settings of Android Auto tap “Version” ten times, then in the menu “Developer settings” allow **Unknown sources**. This is
+   needed for every app that does not come from the Play Store.
+
+| In the app | is |
+|---|---|
+| Playlist | a setlist in its order, reserve included, with the default recording of each song; without songs that have no MP3 |
+| Album | all recordings of one kind (original, transposed, karaoke …) of the songs in use |
+| Artist | the band |
+
+- Everyone hears what they may open in Setlist-Manager: administrators all bands (the band is then in front of the name), substitutes only their own setlists.
+- Setlists cannot be changed in the app. A recording chosen for a song under “Practice” only applies in the browser.
+- For playing without a network, download the setlist in the app. If a file is replaced later under the same name, download it again there.
 
 ## Audio: recordings of the songs (`#/audio`)
 

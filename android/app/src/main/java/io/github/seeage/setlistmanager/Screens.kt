@@ -140,7 +140,10 @@ fun SetlistsScreen(library: Library, player: PlayerState?, open: (SetlistInfo) -
             for ((band, setlists) in lists.orEmpty()) {
                 if (lists!!.size > 1 && setlists.isNotEmpty()) item { Heading(band.name) }
                 items(setlists) { s ->
-                    Text(s.name, Modifier.fillMaxWidth().clickable { open(s) }.padding(16.dp))
+                    Column(Modifier.fillMaxWidth().clickable { open(s) }.padding(16.dp, 12.dp)) {
+                        Text(s.name)
+                        s.dateText()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                     HorizontalDivider()
                 }
             }

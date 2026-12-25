@@ -2,11 +2,16 @@ package io.github.seeage.setlistmanager
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.FormatStyle
 
 /** A band the user may open. base is the prefix of its API, "" for the first one. */
 data class Band(val id: String, val name: String, val base: String)
 
-data class SetlistInfo(val band: Band, val id: String, val name: String)
+/** date: of the gig, null = none or unknown. */
+data class SetlistInfo(val band: Band, val id: String, val name: String, val date: LocalDate? = null)
 
 /** A playable file. path starts with "/" and contains the file version, so a changed file has a new one. */
 data class Recording(val path: String, val size: Long, val kind: String, val label: String, val name: String) {
@@ -42,9 +47,21 @@ fun <T> JSONArray.map(f: (JSONObject) -> T): List<T> = (0 until length()).map { 
 
 fun parseBands(json: String) = JSONArray(json).map { Band(it.getString("id"), it.getString("name"), it.optString("base")) }
 
-/** Newest first, like under Practice in the web app. */
-fun parseSetlists(json: String, band: Band) = JSONArray(json).map { it.optString("uploaded") to SetlistInfo(band, it.getString("id"), it.getString("name")) }
-    .sortedByDescending { it.first }.map { it.second }
+/**
+ * As in the web app: the next gig first (today is one, too), then the later ones, then the past ones from the latest on, and those without
+ * a date at the end. An older server sends no dates, then the newest setlist comes first.
+ */
+fun parseSetlists(json: String, band: Band, today: LocalDate = LocalDate.now()): List<SetlistInfo> {
+    val all = JSONArray(json).map {
+        val date = try { LocalDate.parse(it.optString("date")) } catch (_: DateTimeParseException) { null }
+        it.optString("uploaded") to SetlistInfo(band, it.getString("id"), it.getString("name"), date)
+    }.sortedByDescending { it.first }.map { it.second }
+    val (dated, undated) = all.partition { it.date != null }
+    val (coming, past) = dated.partition { it.date!! >= today }
+    return coming.sortedBy { it.date } + past.sortedByDescending { it.date } + undated
+}
+
+fun SetlistInfo.dateText(): String? = date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
 private fun recording(o: JSONObject) = Recording(o.getString("url"), o.optLong("size"), o.optString("kind"), o.optString("label"), o.optString("name"))
 

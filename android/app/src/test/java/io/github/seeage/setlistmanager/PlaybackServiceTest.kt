@@ -138,19 +138,24 @@ class PlaybackServiceTest {
     }
 
     @Test
-    fun `a passage up to the end does not go on to the next song`() {
-        play(1)
+    fun `a passage up to the end does not go on to the next song`() = passageUpToTheEnd(1)
+
+    @Test
+    fun `a passage up to the end of the last song goes on, too`() = passageUpToTheEnd(2)
+
+    private fun passageUpToTheEnd(row: Int) {
+        play(row)
         browser.sendCustomCommand(Commands.SET_LOOP, Commands.toBundle(Loop(5_000, 6_000)))
         browser.seekTo(5_000)
-        // The simulated sound card is done with the last second at once, so the jumps are counted, not timed.
+        // Counted at the player itself: the browser is not told about a jump that is exactly like the one before.
         var jumps = 0
-        browser.addListener(object : Player.Listener {
+        service.get().session.player.addListener(object : Player.Listener {
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK && new.positionMs == 5_000L) jumps++
             }
         })
         until("three rounds") {
-            assertEquals(0, browser.currentMediaItemIndex)
+            assertEquals(row - 1, browser.currentMediaItemIndex)
             jumps >= 4
         }
     }

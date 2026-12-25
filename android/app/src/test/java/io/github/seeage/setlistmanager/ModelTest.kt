@@ -7,6 +7,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = android.app.Application::class)
@@ -23,7 +24,14 @@ class ModelTest {
     }
 
     @Test
-    fun `setlists come newest first`() =
+    fun `setlists come by gig date, the next one first`() {
+        val list = listOf("none" to null, "past" to "2026-01-01", "later" to "2026-03-01", "today" to "2026-02-10", "last" to "2026-02-09")
+            .joinToString(",", "[", "]") { (id, date) -> """{"id":"$id","name":"$id","uploaded":"2026-01-01"${if (date == null) "" else ""","date":"$date""""}}""" }
+        assertEquals(listOf("today", "later", "last", "past", "none"), parseSetlists(list, BAND, LocalDate.of(2026, 2, 10)).map { it.id })
+    }
+
+    @Test
+    fun `without dates from the server the newest setlist comes first`() =
         assertEquals(listOf("New", "Old"), parseSetlists("""[{"id":"a","name":"Old","uploaded":"2026-01-01"},{"id":"b","name":"New","uploaded":"2026-02-01"}]""", BAND).map { it.name })
 
     @Test

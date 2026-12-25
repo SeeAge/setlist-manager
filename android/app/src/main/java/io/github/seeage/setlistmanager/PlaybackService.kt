@@ -76,7 +76,8 @@ class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var player: ExoPlayer
     private lateinit var loop: PassageLoop
-    private lateinit var session: MediaLibrarySession
+    internal lateinit var session: MediaLibrarySession
+        private set
     private val tracks = HashMap<String, Track>() // of the queue
     private val handler = Handler(Looper.getMainLooper())
 
@@ -312,14 +313,14 @@ class PlaybackService : MediaLibraryService() {
         return when {
             parent == ROOT && band == null -> bands.map { folder("$BAND|${it.id}", it.name) }
             band == null -> null
-            parent == ROOT || part[0] == BAND -> library.setlists(band).map { folder("$SETLIST|${band.id}|${it.id}", it.name) }
+            parent == ROOT || part[0] == BAND -> library.setlists(band).map { folder("$SETLIST|${band.id}|${it.id}", it.name, it.dateText()) }
             part[0] == SETLIST && part.size == 3 -> library.setlist(band, part[2]).tracks.map { item(it) }
             else -> null
         }
     }
 
-    private fun folder(id: String, name: String) = MediaItem.Builder().setMediaId(id).setMediaMetadata(
-        MediaMetadata.Builder().setTitle(name).setIsBrowsable(true).setIsPlayable(false).setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS).build(),
+    private fun folder(id: String, name: String, line2: String? = null) = MediaItem.Builder().setMediaId(id).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(name).setSubtitle(line2).setIsBrowsable(true).setIsPlayable(false).setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS).build(),
     ).build()
 
     private suspend fun <T : Any> answer(f: suspend () -> LibraryResult<T>?): LibraryResult<T> = try {

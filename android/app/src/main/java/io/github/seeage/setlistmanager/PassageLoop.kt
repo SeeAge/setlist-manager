@@ -24,9 +24,12 @@ class PassageLoop(private val player: ExoPlayer, private val changed: () -> Unit
     private fun arm() {
         message?.cancel()
         message = null
-        val end = loop?.endMs ?: return
+        val end = loop?.endMs
+        // On a busy phone the message can come too late for a passage up to the end of the song: then the player stops there instead of
+        // going on to the next one, and onPlayWhenReadyChanged continues.
+        player.pauseAtEndOfMediaItems = end != null
+        if (end == null) return
         val duration = player.duration
-        // At the very end the next song would start first.
         val at = if (duration == C.TIME_UNSET) end else end.coerceAtMost(duration - LAST_MS)
         message = player.createMessage { _, _ -> back() }
             .setLooper(player.applicationLooper)
@@ -42,6 +45,12 @@ class PassageLoop(private val player: ExoPlayer, private val changed: () -> Unit
     override fun onEvents(player: Player, events: Player.Events) {
         // The length is known now, or another recording of the song is another item for the player.
         if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION) && loop != null) arm()
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (playWhenReady || reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM || loop?.endMs == null) return
+        back()
+        player.play()
     }
 
     override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {

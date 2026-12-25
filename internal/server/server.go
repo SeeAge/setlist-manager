@@ -73,8 +73,16 @@ type Config struct {
 	Accounts *accounts.Store
 	// RequireLogin: without a session only the app files are served. When off (local use), everybody is admin.
 	RequireLogin bool
+	// Version is shown on the overview.
+	Version Version
 	// AndroidApp is the path of the installation file of the Android app, which need not exist; "" = not offered.
 	AndroidApp string
+}
+
+// Version is what is running: a release or, without one, a dev version.
+type Version struct {
+	Release string `json:"release,omitempty"` // tag, e.g. v1.2.0
+	Commit  string `json:"commit,omitempty"`  // full hash
 }
 
 // New returns the HTTP handler.

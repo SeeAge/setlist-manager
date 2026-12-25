@@ -111,6 +111,7 @@ func run(demo bool) error {
 		UI:           ui.Files,
 		Accounts:     users,
 		RequireLogin: password != "",
+		Version:      appVersion(),
 		AndroidApp:   filepath.Join(dataDir, "android", "setlist-manager.apk"),
 	})
 	if err != nil {
@@ -124,7 +125,8 @@ func run(demo bool) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("Setlist-Manager listening", "addr", addr, "bands", len(bands), "auth", password != "")
+	v := appVersion()
+	slog.Info("Setlist-Manager listening", "version", v.Release, "commit", v.Commit, "addr", addr, "bands", len(bands), "auth", password != "")
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,

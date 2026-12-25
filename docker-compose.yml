@@ -6,7 +6,11 @@ name: setlist-manager
 services:
   setlist-manager:
     # Built from the source code in this folder, or with SV_IMAGE in .env the ready-made image from ghcr.io.
-    build: .
+    build:
+      context: .
+      args:
+        # Shown in the app, set by synology/update.sh.
+        COMMIT: "${SV_COMMIT:-}"
     image: "${SV_IMAGE:-setlist-manager:latest}"
     container_name: setlist-manager
     restart: unless-stopped

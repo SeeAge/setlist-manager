@@ -161,13 +161,13 @@ function playerAccess(say) {
 }
 
 /** Entries of the overview for the signed-in user: own account and, for admins, bands and users. */
-export function accountLinks() {
+export function accountLinks(onSession = () => { }) {
     const box = h('span', { class: 'account-links' });
-    const draw = info => box.replaceChildren(...[
+    const draw = info => { onSession(info); box.replaceChildren(...[
         isAdmin(info?.identity) && h('a', { class: 'button small', href: '#/bands', title: t('Create, rename, delete bands') }, t('Bands')),
         isAdmin(info?.identity) && h('a', { class: 'button small', href: '#/users' }, t('Users')),
         info?.loginRequired && h('a', { class: 'button small', href: '#/account', title: t('My account: change password, sign out') }, info.identity.name || info.identity.user),
-    ].filter(Boolean));
+    ].filter(Boolean)); };
     draw(knownSession());
     fetchSession().then(info => { if (info) draw(info); });
     return box;

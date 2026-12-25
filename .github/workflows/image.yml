@@ -40,11 +40,14 @@ jobs:
         id: build
         env:
           ARCH: ${{ matrix.arch }}
+          VERSION: ${{ github.event.release.tag_name }} # empty for dev
         run: |
           docker buildx create --use
           docker buildx build . \
             --platform "linux/$ARCH" \
             --provenance=false \
+            --build-arg "VERSION=$VERSION" \
+            --build-arg "COMMIT=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \

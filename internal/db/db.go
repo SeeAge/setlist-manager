@@ -313,8 +313,10 @@ func MediaFolder(ctx context.Context, db *sql.DB) (folder string, chosen bool, e
 	return folder, err == nil, err
 }
 
-// SetMediaFolder chooses the MP3 folder of the band.
-func SetMediaFolder(ctx context.Context, db *sql.DB, folder string) error {
+// SetMediaFolder chooses the MP3 folder of the band. db is the database or a transaction.
+func SetMediaFolder(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, folder string) error {
 	_, err := db.ExecContext(ctx, `INSERT INTO app_setting (key, value) VALUES ('media.folder', ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`, folder)
 	return err

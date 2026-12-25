@@ -42,6 +42,8 @@ type Library struct {
 
 	files sync.Mutex // one change in own at a time
 
+	importing importer // taking over the MP3 folder, see import.go
+
 	mu   sync.Mutex // one scan at a time
 	last Report
 }
@@ -63,6 +65,7 @@ type Report struct {
 // (made with the first upload; "" = no uploads).
 func New(db *sql.DB, root, own string) *Library {
 	l := &Library{db: db, own: own}
+	l.importing.ctx, l.importing.cancel = context.WithCancel(context.Background())
 	l.SetRoot(root)
 	return l
 }
@@ -126,12 +129,18 @@ func IsAudio(d fs.DirEntry) bool {
 }
 
 // walk returns all audio files below root, shallow paths first, then by name.
-func walk(root string) ([]file, error) {
+func walk(root string) ([]file, error) { return walkAll(root, func(string) {}) }
+
+// walkAll is walk that reports what it had to leave out.
+func walkAll(root string, unread func(rel string)) ([]file, error) {
 	var files []file
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if p == root {
 				return err
+			}
+			if rel, err := filepath.Rel(root, p); err == nil {
+				unread(filepath.ToSlash(rel))
 			}
 			return nil // unreadable subfolder: skip
 		}
@@ -144,12 +153,13 @@ func walk(root string) ([]file, error) {
 		if !IsAudio(d) {
 			return nil
 		}
-		info, err := d.Info()
+		rel, err := filepath.Rel(root, p)
 		if err != nil {
 			return nil
 		}
-		rel, err := filepath.Rel(root, p)
+		info, err := d.Info()
 		if err != nil {
+			unread(filepath.ToSlash(rel))
 			return nil
 		}
 		files = append(files, file{rel: filepath.ToSlash(rel), size: info.Size(), mod: info.ModTime()})

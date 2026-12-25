@@ -218,3 +218,5 @@ func (b *bandFolders) Folder(folder string) (server.MusicFolder, error) {
 func (b *bandFolders) Choose(ctx context.Context, band server.Band, folder string) error {
 	return b.music.Choose(ctx, band, folder)
 }
+
+func (b *bandFolders) Music() string { return b.music.dir }

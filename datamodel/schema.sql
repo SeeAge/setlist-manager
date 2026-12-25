@@ -57,7 +57,7 @@ CREATE TABLE song (
 -- the app only links them and plays them directly (no copying or syncing by hand).
 -- storage = 'nextcloud': the file is in the Nextcloud, source_path is relative to the configured
 --   base folder, which is mounted read-only.
--- storage = 'local': optionally uploaded file in the data volume of the app.
+-- storage = 'local': file in the data volume of the app, uploaded or taken over from the MP3 folder.
 -- Offline (stage/phone): the browser caches the file; etag/sha256 show whether it has changed.
 -- ---------------------------------------------------------------------
 CREATE TABLE media_file (

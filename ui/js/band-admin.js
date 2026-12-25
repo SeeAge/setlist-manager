@@ -1,16 +1,18 @@
-// Administration of the bands (#/bands), for admins: create, rename, delete, restore, choose the MP3 folder.
-import { locale, t, tn } from './i18n.js';
+// Administration of the bands (#/bands), for admins: create, rename, delete, restore, choose or take over the MP3 folder.
+import { locale, serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
 import { setTitle } from './nav.js';
 import { currentBand, refreshBands, switchBand } from './bands.js';
 import { api, messageBox, page } from './users.js';
 
+const IMPORT_KEY = 'sv-band-import'; // band whose MP3s this device has started to take over
 const MAX_NAME = 60; // as in internal/server/bandadmin.go
 
 const contents = b => [tn(b.songs, '{n} song', '{n} songs'), tn(b.setlists, '{n} setlist', '{n} setlists'), tn(b.users, '{n} user', '{n} users')].join(' · ');
 
 /** The MP3 folder of a band as shown in the list. */
-const folderText = b => b.folder === '.' ? t('the whole music folder') : b.folder || b.otherFolder || t('none, only uploaded MP3s');
+const folderText = b => b.folder === '.' ? t('the whole music folder') : b.folder || b.otherFolder || t('none, all MP3s are in the app');
+const megabytes = bytes => Math.ceil(bytes / 2 ** 20).toLocaleString(locale);
 
 export function renderBands(app) {
     const [box, say] = messageBox();
@@ -35,7 +37,11 @@ export function renderBands(app) {
             return;
         }
         add.hidden = false;
-        list.replaceChildren(...state.bands.map(row));
+        const busy = state.bands.find(b => b.importing);
+        list.replaceChildren(...state.bands.map(b => row(b, busy)));
+        // Started here, but the page was left before the end: show what came of it.
+        const started = state.bands.find(b => b.id === localStorage.getItem(IMPORT_KEY));
+        if (busy || started) followImport(busy || started);
         deletedList.replaceChildren(...state.deleted.map(deletedRow));
         deleted.hidden = !state.deleted.length;
     }
@@ -63,7 +69,8 @@ export function renderBands(app) {
         }
     }
 
-    function row(b) {
+    /** busy: a band is taking over its MP3s, the others wait so that its result stays in view. */
+    function row(b, busy) {
         const current = b.id === currentBand().id;
         return h('li', {},
             h('div', { class: 'setlist-info' },
@@ -74,6 +81,7 @@ export function renderBands(app) {
                 !current && h('button', { type: 'button', class: 'button', onclick: () => switchBand(b.id) }, t('Open')),
                 h('button', { type: 'button', class: 'button', onclick: () => openNameForm(b) }, t('Rename')),
                 h('button', { type: 'button', class: 'button', onclick: () => openFolderForm(b) }, t('MP3 folder')),
+                (b.folder || b.otherFolder) && h('button', { type: 'button', class: 'button', disabled: Boolean(busy), onclick: () => openImportForm(b) }, t('Take over MP3s')),
                 b.first ? h('button', { type: 'button', class: 'button danger', disabled: true, title: t('The first band cannot be deleted.') }, t('Delete'))
                     : h('button', { type: 'button', class: 'button danger', onclick: () => openDeleteForm(b) }, t('Delete'))));
     }
@@ -121,7 +129,7 @@ export function renderBands(app) {
         let open = null;
         const choose = folder => change(`/api/bands/${b.id}/folder`, { method: 'PUT', body: { folder } }, r => folder
             ? t('MP3 folder of “{name}” chosen: {files} files, {linked} songs linked.', { name: b.name, files: r.files, linked: r.linked })
-            : t('“{name}” now only uses uploaded MP3s.', { name: b.name }));
+            : t('“{name}” now only uses the MP3s in the app.', { name: b.name }));
         const go = async folder => {
             let found;
             try { found = await api(`/api/bands/folders?in=${encodeURIComponent(folder)}`); } catch (e) {
@@ -146,6 +154,59 @@ export function renderBands(app) {
             h('div', { class: 'setlist-actions' }, use,
                 (b.folder || b.otherFolder) && h('button', { type: 'button', class: 'button', onclick: () => choose('') }, t('No folder')), cancel())), use);
         await go(b.folder || '.');
+    }
+
+    function openImportForm(b) {
+        const submit = h('button', { type: 'submit', class: 'button primary' }, t('Take over'));
+        showForm(h('form', {
+            class: 'ed-new', onsubmit: async e => {
+                e.preventDefault();
+                submit.disabled = true;
+                try { await api(`/api/bands/${b.id}/import`, { method: 'POST' }); } catch (err) {
+                    submit.disabled = false;
+                    say(err.message, true);
+                    return;
+                }
+                localStorage.setItem(IMPORT_KEY, b.id);
+                formSlot.replaceChildren();
+                await reload(); // follows it
+            },
+        }, h('h2', {}, t('Take over the MP3s of {name}', { name: b.name })),
+            h('p', {}, t('All files of the MP3 folder “{folder}” are copied into the app, including its subfolders. After that the band only uses the copies, and they can be renamed and deleted under “Audio”.', { folder: folderText(b) })),
+            h('p', {}, t('MP3s that songs use and that now lie elsewhere in the music folder are looked for by name and copied too.')),
+            h('p', { class: 'hint' }, t('The MP3 folder itself is only read and stays as it is. The files need the same space on the server once more.')),
+            h('div', { class: 'setlist-actions' }, submit, cancel())), submit);
+    }
+
+    /** Shows how far taking over the MP3s of a band is, and what came of it. */
+    let following = '';
+    async function followImport(b) {
+        if (following) return;
+        following = b.id;
+        let state = null;
+        while (root.isConnected) {
+            try { state = await api(`/api/bands/${b.id}/import`); } catch { state = null; } // the connection may come back
+            if (!root.isConnected) return;
+            if (state && !state.running) break;
+            if (state) {
+                say(state.files ? t('Taking over the MP3s of “{name}”: {copied} of {files} ({size} MB in total). You can leave this page meanwhile.',
+                    { name: b.name, copied: state.copied, files: state.files, size: megabytes(state.bytes) })
+                    : t('Looking for the MP3s of “{name}” …', { name: b.name }));
+            }
+            await new Promise(resolve => { setTimeout(resolve, 1000); });
+        }
+        following = '';
+        if (!root.isConnected) return;
+        if (localStorage.getItem(IMPORT_KEY) === b.id) localStorage.removeItem(IMPORT_KEY);
+        if (state.done) {
+            say([t('MP3s of “{name}” taken over: {files} files, {linked} linked with songs.', { name: b.name, files: state.files, linked: state.linked }),
+                state.found.length > 0 && t('From elsewhere in the music folder: {files}', { files: state.found.join(' · ') }),
+                state.missing.length > 0 && t('Songs still without a file: {files}', { files: state.missing.join(' · ') })].filter(Boolean));
+        } else {
+            say([state.error ? serverError({ details: state.error }) : t('Taking over the MP3s was interrupted. Please start it again.'),
+                state.failed.length > 0 && t('Not readable: {files}', { files: state.failed.join(' · ') })].filter(Boolean), true);
+        }
+        reload();
     }
 
     function openDeleteForm(b) {

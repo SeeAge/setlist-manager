@@ -187,7 +187,7 @@ Download a new ZIP from GitHub, replace the contents of `/docker/setlist-manager
 
 ## 9. Backup
 
-Back up `/docker/setlist-manager/data` with **Hyper Backup**; the MP3s uploaded in the app are in there too. For a copy that is guaranteed to be consistent,
+Back up `/docker/setlist-manager/data` with **Hyper Backup**; the MP3s in the app are in there too. For a copy that is guaranteed to be consistent,
 stop the container briefly (or back up at night when nobody is editing).
 
 ## 10. Optional: running without root

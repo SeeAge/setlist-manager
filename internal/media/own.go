@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -17,7 +18,8 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
-// Files uploaded in the app lie in a folder of its own, in one level. Next to the paths below the MP3 folder
+// The files of the app lie in a folder of its own: uploads directly in it, files taken over from the MP3 folder
+// (import.go) in the same subfolders as there. Next to the paths below the MP3 folder
 // they are told apart by this prefix, in media_file.source_path as well as in the API. The colon keeps it from
 // being a folder of the MP3 folder.
 const ownPrefix = "app:/"
@@ -184,7 +186,8 @@ func sameContent(root *os.Root, a, b string) (bool, error) {
 	}
 }
 
-// Rename gives an uploaded file a new name (without extension, which stays) and returns the new path.
+// Rename gives a file of the app a new name (without extension, which stays) and returns the new path.
+// It stays in its subfolder.
 func (l *Library) Rename(file, name string) (string, error) {
 	root, old, err := l.ownFile(file)
 	if err != nil {
@@ -199,19 +202,20 @@ func (l *Library) Rename(file, name string) (string, error) {
 	if stem == "" {
 		return "", msg.New("the file needs a name").Of(ErrInvalid)
 	}
+	to := path.Join(path.Dir(old), stem+ext)
 	l.files.Lock()
 	defer l.files.Unlock()
-	other, err := l.taken(stem + ext)
+	other, err := l.taken(to)
 	if err != nil {
 		return "", err
 	}
 	if other != "" && other != old {
 		return "", ErrExists
 	}
-	if err := root.Rename(old, stem+ext); err != nil {
+	if err := root.Rename(old, to); err != nil {
 		return "", inUse(err)
 	}
-	return ownPrefix + stem + ext, nil
+	return ownPrefix + to, nil
 }
 
 // Delete removes an uploaded file for good.
@@ -226,13 +230,18 @@ func (l *Library) Delete(file string) error {
 	return inUse(root.Remove(name))
 }
 
+// validPath reports whether name is a path in the app's folder that a scan finds.
+func validPath(name string) bool {
+	return fs.ValidPath(name) && !strings.Contains(name, `\`) && !slices.ContainsFunc(strings.Split(name, "/"), SkipFolder)
+}
+
 // ownFile checks that file is an uploaded audio file and returns the folder and the name in it.
 func (l *Library) ownFile(file string) (*os.Root, string, error) {
 	name, ok := strings.CutPrefix(file, ownPrefix)
 	if !ok {
 		return nil, "", ErrNotOwn
 	}
-	if strings.ContainsAny(name, `/\`) || strings.HasPrefix(name, ".") || AudioExt[strings.ToLower(path.Ext(name))] == "" {
+	if !validPath(name) || AudioExt[strings.ToLower(path.Ext(name))] == "" {
 		return nil, "", ErrNotFound
 	}
 	root, err := l.openOwn(false)

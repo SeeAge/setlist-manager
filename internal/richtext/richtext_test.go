@@ -55,3 +55,10 @@ func TestVoices(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestPlainText(t *testing.T) {
+	got, err := PlainText(`<p data-size="20"><span data-voice="2">Erste</span> Zeile<br>zweite &amp; mehr</p><p></p><p>Refrain</p><p></p>`)
+	if want := "Erste Zeile\nzweite & mehr\n\nRefrain"; err != nil || got != want {
+		t.Errorf("%q, want %q (%v)", got, want, err)
+	}
+}

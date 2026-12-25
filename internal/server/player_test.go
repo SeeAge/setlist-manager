@@ -22,6 +22,14 @@ func playerHandler(t *testing.T) http.Handler {
 		if _, err := b.Editor.DB().Exec(`INSERT OR IGNORE INTO recording(arrangement_id, media_file_id, kind) VALUES (3, 100, 'original')`); err != nil {
 			t.Fatal(err)
 		}
+		for _, q := range []string{
+			`INSERT INTO media_file(id, kind, status, storage, source_path) VALUES (101, 'audio', 'linked', 'nextcloud', 'Black Velvet (Alt).mp3')`,
+			`INSERT INTO recording(arrangement_id, media_file_id, kind, label) VALUES (3, 101, 'voice', 'Alt')`,
+		} {
+			if _, err := b.Editor.DB().Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
 		bands = append(bands, b)
 	}
 	h, err := New(Config{Bands: bands, UI: fstest.MapFS{"index.html": {Data: []byte("app")}, "sw.js": {Data: []byte("x")}},
@@ -81,6 +89,7 @@ type playerAnswer struct {
 	AlbumList2    struct{ Album []playerAlbum }
 	SearchResult3 struct{ Song []playerSong }
 	Directory     struct{ Child []playerSong }
+	Lyrics        struct{ Value string }
 }
 
 func (a playerApp) get(method string, params ...string) playerAnswer {
@@ -107,13 +116,20 @@ func TestPlayerApp(t *testing.T) {
 	}
 	list := app.get("getPlaylists.view").Playlists.Playlist
 	want := fmt.Sprintf("first-band.e%d", id)
-	if len(list) != 1 || list[0].ID != want || list[0].Name != "Silvester" || list[0].SongCount != 1 {
+	// The default recordings, and the second voices on their own; not the originals, they are the default ones.
+	if len(list) != 2 || list[1].ID != want+".voice" || list[1].Name != "Silvester – Second voice" || list[0].ID != want || list[0].Name != "Silvester" || list[0].SongCount != 1 {
 		t.Fatalf("playlists: %+v", list)
 	}
 	songs := app.get("getPlaylist", "id", want).Playlist.Songs
 	if len(songs) != 1 || songs[0].ID != "first-band.100" || songs[0].Title != "Black Velvet" || songs[0].Artist != "Alannah Myles" ||
 		songs[0].ContentType != "audio/mpeg" || songs[0].Suffix != "mp3" || songs[0].Size != int64(len("first-band")) {
 		t.Fatalf("playlist: %+v", songs)
+	}
+	if s := app.get("getPlaylist", "id", want+".voice").Playlist.Songs; len(s) != 1 || s[0].ID != "first-band.101" || s[0].Title != "Black Velvet (Alt)" {
+		t.Errorf("second voices: %+v", s)
+	}
+	if r := app.get("getPlaylist", "id", want+".nonsense"); r.Error.Code != subsonicNotFound {
+		t.Errorf("unknown kind: %+v", r)
 	}
 	for _, method := range []string{"stream", "download"} {
 		if rec := app.raw(method, nil, "id", songs[0].ID); rec.Code != 200 || rec.Body.String() != "first-band" || rec.Header().Get("Content-Type") != "audio/mpeg" {
@@ -129,22 +145,22 @@ func TestPlayerApp(t *testing.T) {
 	if len(artists) != 1 || artists[0].Artist[0].ID != "first-band" {
 		t.Errorf("artists: %+v", artists)
 	}
-	if a := app.get("getArtist", "id", "first-band").Artist; a.Name != "First Band" || len(a.Albums) != 1 || a.Albums[0].ID != "first-band.original" {
+	if a := app.get("getArtist", "id", "first-band").Artist; a.Name != "First Band" || len(a.Albums) != 2 || a.Albums[0].ID != "first-band.original" {
 		t.Errorf("artist: %+v", a)
 	}
 	if a := app.get("getAlbum", "id", "first-band.original").Album; len(a.Songs) != 1 || a.Songs[0].ID != "first-band.100" {
 		t.Errorf("album: %+v", a)
 	}
-	if a := app.get("getAlbumList2", "type", "alphabeticalByName").AlbumList2.Album; len(a) != 1 || a[0].Name != "Original" {
+	if a := app.get("getAlbumList2", "type", "alphabeticalByName").AlbumList2.Album; len(a) != 2 || a[0].Name != "Original" {
 		t.Errorf("albums: %+v", a)
 	}
-	if d := app.get("getMusicDirectory", "id", "first-band").Directory.Child; len(d) != 1 || !d[0].IsDir {
+	if d := app.get("getMusicDirectory", "id", "first-band").Directory.Child; len(d) != 2 || !d[0].IsDir {
 		t.Errorf("folder of the band: %+v", d)
 	}
 	if s := app.get("getSong", "id", "first-band.100").Song; s.Title != "Black Velvet" {
 		t.Errorf("song: %+v", s)
 	}
-	for query, n := range map[string]int{"velvet alannah": 1, `""`: 1, "nothing": 0} {
+	for query, n := range map[string]int{"velvet alannah": 2, "velvet alt": 1, `""`: 2, "nothing": 0} {
 		if s := app.get("search3", "query", query).SearchResult3.Song; len(s) != n {
 			t.Errorf("search %s: %+v", query, s)
 		}
@@ -186,7 +202,8 @@ func TestPlayerAppAccess(t *testing.T) {
 
 	// Administrators hear all bands, with the band in the name.
 	all := newPlayerApp(t, h, "band", "pw")
-	if l := all.get("getPlaylists").Playlists.Playlist; len(l) != 2 || l[0].Name != "First Band: Ohne Tim" {
+	// The second voices only follow the latest gig and those to come.
+	if l := all.get("getPlaylists").Playlists.Playlist; len(l) < 3 || l[0].Name != "First Band: Ohne Tim" {
 		t.Errorf("admin: %+v", l)
 	}
 	if rec := all.raw("stream", nil, "id", "second-band.100"); rec.Body.String() != "second-band" {
@@ -196,7 +213,7 @@ func TestPlayerAppAccess(t *testing.T) {
 	// Substitutes only see their own setlists.
 	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"band":"first-band","personId":7,"password":"lang genug!"}`)
 	tim := newPlayerApp(t, h, "tim", "lang genug!")
-	if l := tim.get("getPlaylists").Playlists.Playlist; len(l) != 1 || l[0].Name != "Mit Tim" {
+	if l := tim.get("getPlaylists").Playlists.Playlist; len(l) != 2 || l[0].Name != "Mit Tim" {
 		t.Errorf("substitute: %+v", l)
 	}
 	if r := tim.get("getPlaylist", "id", fmt.Sprintf("first-band.e%d", own)); len(r.Playlist.Songs) != 1 {
@@ -207,6 +224,30 @@ func TestPlayerAppAccess(t *testing.T) {
 	}
 	if rec := tim.raw("stream", nil, "id", "first-band.100"); rec.Body.String() != "first-band" {
 		t.Errorf("recording: %s", rec.Body)
+	}
+
+	// Lyrics by title, also of another recording; substitutes only those of their own setlists.
+	for _, title := range []string{"Black Velvet, Alannah Myles", "Angels, Robbie Williams"} {
+		rec := send(h, admin, "POST", "/api/texts", fmt.Sprintf(`{"title":%q,"html":"<p>la</p><p>li</p>","mode":"voices"}`, title))
+		if rec.Code != 201 {
+			t.Fatalf("lyrics: %d %s", rec.Code, rec.Body)
+		}
+	}
+	for _, x := range []struct {
+		app           playerApp
+		title, artist string
+		want          string
+	}{
+		{all, "Black Velvet", "Alannah Myles", "la\nli"},
+		{all, "Black Velvet (Alt)", "Alannah Myles", "la\nli"},
+		{all, "Black Velvet", "Somebody Else", ""},
+		{all, "Angels", "Robbie Williams", "la\nli"},
+		{tim, "Black Velvet", "Alannah Myles", "la\nli"},
+		{tim, "Angels", "Robbie Williams", ""},
+	} {
+		if r := x.app.get("getLyrics", "title", x.title, "artist", x.artist); r.Status != "ok" || r.Lyrics.Value != x.want {
+			t.Errorf("lyrics of %s for %s: %+v", x.title, x.app.auth.Get("u"), r.Lyrics)
+		}
 	}
 
 	// The password opens nothing else, and is gone once removed.

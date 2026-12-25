@@ -330,10 +330,12 @@ speaks the read-only part of that protocol under `/rest/` (`internal/server/play
 | In the app | is |
 |---|---|
 | Playlist | a setlist in its order, reserve included, with the default recording of each song; without songs that have no MP3 |
+| Playlist “… – Second voice”, “… – Karaoke” … | all recordings of that kind in this setlist, for the gigs to come and the latest one |
 | Album | all recordings of one kind (original, transposed, karaoke …) of the songs in use |
 | Artist | the band |
 
 - Everyone hears what they may open in Setlist-Manager: administrators all bands (the band is then in front of the name), substitutes only their own setlists.
+- The app shows the lyrics of the song on the phone, without the colors. If a song has several lyrics, the first one.
 - Setlists cannot be changed in the app. A recording chosen for a song under “Practice” only applies in the browser.
 - For playing without a network, download the setlist in the app. If a file is replaced later under the same name, download it again there.
 

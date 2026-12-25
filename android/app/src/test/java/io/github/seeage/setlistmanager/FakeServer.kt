@@ -50,7 +50,7 @@ class FakeServer {
                 marks = "[$m]"
                 json(m.toString(), 201)
             }
-            path.startsWith("/api/media/") -> MockResponse().setHeader("Content-Type", "audio/wav").setBody(Buffer().write(wav(6)))
+            path.startsWith("/api/media/") -> MockResponse().setHeader("Content-Type", "audio/wav").setBody(Buffer().write(wav(60)))
             else -> json("""{"error":"not found"}""", 404)
         }
     }

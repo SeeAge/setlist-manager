@@ -34,7 +34,11 @@ android {
     buildFeatures { compose = true }
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.maxParallelForks = 3 }
+        all {
+            it.maxParallelForks = 3
+            // Robolectric loads the simulated Android itself, from the same mirror as in settings.gradle.kts.
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+        }
     }
 }
 

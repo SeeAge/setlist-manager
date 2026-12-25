@@ -59,6 +59,8 @@ fi
 
 echo "New version:"
 git log --format='  %h %s' "$old..$new"
+# The app shows it as its version.
+export SV_COMMIT="$new"
 compose up -d --build
 docker image prune -f >/dev/null
 echo "Setlist-Manager updated to $(git log -1 --format='%h %s')."

@@ -152,7 +152,8 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
 type SessionInfo struct {
 	Identity Identity `json:"identity"`
 	// LoginRequired is false on a server without password (local use); there is nobody to sign out then.
-	LoginRequired bool `json:"loginRequired"`
+	LoginRequired bool    `json:"loginRequired"`
+	Version       Version `json:"version"`
 }
 
 // registerAccounts adds login, logout, the own password, and the user administration for admins.
@@ -187,7 +188,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 	}
 
 	mux.HandleFunc("GET /api/session", signedIn(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, SessionInfo{Identity: identityOf(r), LoginRequired: cfg.RequireLogin})
+		writeJSON(w, http.StatusOK, SessionInfo{Identity: identityOf(r), LoginRequired: cfg.RequireLogin, Version: cfg.Version})
 	}))
 
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +216,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 			}
 		}
 		setSessionCookie(w, r, token)
-		writeJSON(w, http.StatusOK, SessionInfo{Identity: identityFor(user), LoginRequired: true})
+		writeJSON(w, http.StatusOK, SessionInfo{Identity: identityFor(user), LoginRequired: true, Version: cfg.Version})
 	})
 
 	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {

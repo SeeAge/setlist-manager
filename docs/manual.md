@@ -59,6 +59,9 @@ Under “Upcoming gigs” the overview shows the next three gigs that are not ca
   lyrics and the colors in the browser.
   After an update the app shows “A new version of Setlist-Manager is available.” with “Reload” at the bottom
   (not on stage, never automatically).
+- **Version:** the bottom of the overview shows the version of the server: the release, or “Dev version” with the commit. Both link to GitHub.
+  To see it in an image you build yourself: `docker build --build-arg COMMIT=$(git rev-parse HEAD) -t setlist-manager .`
+  `go build` in a Git clone finds the commit itself, `go run` only with `-buildvcs=true`.
 - **Docker image:** about 140 MB (Ubuntu with Rubber Band and LAME for transposing, plus the static Go binary of about 11 MB, SQLite without CGO), amd64 and arm64.
 - **Texts:** the texts in the code are English, translations are in `ui/js/lang/`. `ui/js/i18n.js` describes how to add a language.
 

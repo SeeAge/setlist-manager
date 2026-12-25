@@ -91,6 +91,15 @@ registerServiceWorker();
 
 // ---------------------------------------------------------------- Overview
 
+/** Release or, for a dev version, the commit; both lead to GitHub. Without internet the one the server had last. */
+function versionText(v) {
+    if (!v) return [];
+    const link = (path, text) => h('a', { href: `${SOURCE_URL}/${path}`, target: '_blank', rel: 'noopener' }, text);
+    if (v.release) return [' ', ...tx('Version {version}', { version: link(`releases/tag/${v.release}`, v.release.replace(/^v/, '')) })];
+    if (v.commit) return [' ', ...tx('Dev version {commit}', { commit: link(`commit/${v.commit}`, v.commit.slice(0, 7)) })];
+    return [' ', t('Dev version')];
+}
+
 function renderHome() {
     setTitle();
     const substitute = substituteView();
@@ -103,8 +112,9 @@ function renderHome() {
             h('span', { class: 'tile-name' }, tool.name),
             h('span', { class: 'tile-text' }, text));
     };
+    const version = h('span', { class: 'app-version' });
     app.replaceChildren(h('div', { class: 'home' },
-        h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), status, accountLinks(), languageSelect(), viewButtons()),
+        h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), status, accountLinks(info => version.replaceChildren(...versionText(info?.version))), languageSelect(), viewButtons()),
         bandSwitch(),
         h('h2', {}, t('Gig##overview')),
         h('nav', { class: 'tiles' }, tile('gigs', substitute ? t('The gigs you are entered in as a substitute, with times, venue and line-up.') : undefined), tile('setlists', substitute ? t('View and print the setlists you are entered in as a substitute.') : undefined), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),
@@ -113,7 +123,7 @@ function renderHome() {
         h('h2', {}, t('Upcoming gigs')),
         upcoming,
         h('footer', { class: 'hint' }, tx('Free software under the {link}.',
-            { link: h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener' }, t('AGPL 3.0, source code on GitHub')) }))));
+            { link: h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener' }, t('AGPL 3.0, source code on GitHub')) }), version)));
 
     (async () => {
         let setlists = null, gigs = [];

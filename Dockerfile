@@ -11,8 +11,11 @@ ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
 COPY . .
+# Shown in the app; optional. VERSION only for a release (v1.2.0), COMMIT is the full hash.
+ARG VERSION
+ARG COMMIT
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-$(go env GOOS)} GOARCH=${TARGETARCH:-$(go env GOARCH)} \
-    go build -trimpath -ldflags="-s -w" -o /setlist-manager .
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /setlist-manager .
 
 # Ubuntu instead of scratch for two programs that transpose recordings (internal/transpose).
 # ca-certificates: without it no HTTPS connection to a Nextcloud is trusted (internal/cloud).

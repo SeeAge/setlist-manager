@@ -68,7 +68,7 @@ func loginHandler(t *testing.T) http.Handler {
 	t.Helper()
 	h, err := New(Config{Bands: []Band{testBand(t, "first-band", "First Band"), testBand(t, "second-band", "Second Band")},
 		UI:       fstest.MapFS{"index.html": {Data: []byte("app")}, "sw.js": {Data: []byte("x")}},
-		Accounts: testAccounts(t), RequireLogin: true, AndroidApp: filepath.Join(t.TempDir(), "android", "app.apk")})
+		Accounts: testAccounts(t), RequireLogin: true, Version: Version{Commit: "abc123"}, AndroidApp: filepath.Join(t.TempDir(), "android", "app.apk")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +121,9 @@ func TestLoginCookieAndLogout(t *testing.T) {
 	}
 	if rec := send(h, c, "GET", "/api/session", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"roles":["admin"]`) {
 		t.Fatalf("session: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(h, c, "GET", "/api/session", ""); !strings.Contains(rec.Body.String(), `"version":{"commit":"abc123"}`) {
+		t.Errorf("version: %s", rec.Body)
 	}
 	if rec := send(h, c, "POST", "/api/logout", ""); rec.Code != 204 || rec.Result().Cookies()[0].MaxAge != -1 {
 		t.Fatalf("logout: %d", rec.Code)

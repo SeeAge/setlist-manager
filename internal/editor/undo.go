@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,8 @@ var undoTables = []undoTable{
 		`from_arrangement_id ` + inArrangements + ` OR to_arrangement_id ` + inArrangements},
 	{"medley_part", []string{"medley_song_id", "position", "part_song_id", "artist", "title"}, 2, `medley_song_id ` + inSongs},
 	{"person_role", []string{"person_id", "role"}, 2, `person_id ` + inPersons},
+	// Deleting a substitute takes them out of the past gigs.
+	{"gig_participant", []string{"gig_id", "person_id", "role", "is_substitute", "replaces_person_id", "attendance"}, 2, `person_id ` + inPersons},
 	// Only the pinned cast: removing a cast resets it, bringing the cast back restores it.
 	{"setlist_entry", []string{"id", "cast_id"}, 1, `arrangement_id ` + inArrangements},
 }
@@ -76,8 +79,9 @@ const (
 	tSong
 	tArrangement
 	tCast
-	tFirstChild // tables from here to tPins are plain child rows
-	tPins       = 11
+	tFirstChild      // tables from here to tPins are plain child rows
+	tGigs       = 11 // gig_participant
+	tPins       = 12
 )
 
 type rowKey struct {
@@ -279,6 +283,15 @@ func (s *Store) Undo(ctx context.Context, id int64, user string) (*UndoResult, e
 				return nil, err
 			}
 		}
+	}
+	var gigs []int64
+	for _, c := range st.changes {
+		if c.key.table == tGigs && !slices.Contains(gigs, c.key.a.(int64)) {
+			gigs = append(gigs, c.key.a.(int64))
+		}
+	}
+	if err := touchGigs(ctx, tx, gigs); err != nil {
+		return nil, err
 	}
 	rows := map[int64]rowChange{} // changed arrangement rows
 	for _, c := range st.changes {
@@ -512,6 +525,9 @@ func insertRow(ctx context.Context, tx *sql.Tx, t undoTable, row []any) error {
 	case "transition":
 		query += `SELECT ` + marks + ` WHERE (SELECT count(*) FROM arrangement WHERE id IN (?, ?)) = 2`
 		row = append(row, row[0], row[1])
+	case "gig_participant":
+		query += `SELECT ` + marks + ` WHERE EXISTS (SELECT 1 FROM gig WHERE id = ?)`
+		row = append(row, row[0])
 	default:
 		query += `VALUES (` + marks + `)`
 	}

@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SeeAge/setlist-manager/internal/msg"
 	"github.com/SeeAge/setlist-manager/internal/recording"
@@ -147,34 +149,11 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 		}
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT c.id, c.priority, c.singer_mode, COALESCE(c.pitch_shift, ''), COALESCE(c.guitar_tuning, ''),
-		       COALESCE(c.song_key, ''), COALESCE(c.bass_tuning, ''), COALESCE(c.start_note, ''), c.is_duet,
-		       COALESCE((SELECT group_concat(person_id) FROM
-		           (SELECT person_id FROM arrangement_cast_singer WHERE cast_id = c.id ORDER BY position)), '')
-		FROM arrangement_cast c WHERE c.arrangement_id = ? ORDER BY c.priority`, id)
+	casts, err := loadCasts(ctx, s.db, id)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var c Cast
-		var singers string
-		if err := rows.Scan(&c.ID, &c.Priority, &c.Mode, &c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote, &c.Duet, &singers); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		c.Singers = []int64{}
-		for _, p := range splitList(singers) {
-			if n, err := strconv.ParseInt(p, 10, 64); err == nil {
-				c.Singers = append(c.Singers, n)
-			}
-		}
-		d.Casts = append(d.Casts, c)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	d.Casts = append(d.Casts, casts...)
 
 	if err := eachRow(ctx, s.db, `SELECT person_id, readiness FROM arrangement_readiness WHERE arrangement_id = ?`, []any{id},
 		func(rows *sql.Rows) error {
@@ -441,6 +420,31 @@ func (s *Store) SaveSong(ctx context.Context, d *SongDetail, user string) (int64
 	return id, rec.commit(ctx)
 }
 
+// loadCasts returns the casts of an arrangement by priority.
+func loadCasts(ctx context.Context, q queryer, arrangementID int64) ([]Cast, error) {
+	var casts []Cast
+	err := eachRow(ctx, q, `
+		SELECT c.id, c.priority, c.singer_mode, COALESCE(c.pitch_shift, ''), COALESCE(c.guitar_tuning, ''),
+		       COALESCE(c.song_key, ''), COALESCE(c.bass_tuning, ''), COALESCE(c.start_note, ''), c.is_duet,
+		       COALESCE((SELECT group_concat(person_id) FROM
+		           (SELECT person_id FROM arrangement_cast_singer WHERE cast_id = c.id ORDER BY position)), '')
+		FROM arrangement_cast c WHERE c.arrangement_id = ? ORDER BY c.priority`, []any{arrangementID}, func(rows *sql.Rows) error {
+		c := Cast{Singers: []int64{}}
+		var singers string
+		if err := rows.Scan(&c.ID, &c.Priority, &c.Mode, &c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote, &c.Duet, &singers); err != nil {
+			return err
+		}
+		for _, p := range splitList(singers) {
+			if n, err := strconv.ParseInt(p, 10, 64); err == nil {
+				c.Singers = append(c.Singers, n)
+			}
+		}
+		casts = append(casts, c)
+		return nil
+	})
+	return casts, err
+}
+
 // DeleteSong removes an arrangement that no setlist uses, and its work when no other arrangement is left.
 func (s *Store) DeleteSong(ctx context.Context, id int64, user string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -675,7 +679,7 @@ type PersonDetail struct {
 	Roles    []string `json:"roles"`
 	Notes    string   `json:"notes"`
 	Songs    int      `json:"songs"` // read-only: arrangements this person sings in
-	// Deletable is read-only: nothing refers to the person, see DeletePerson.
+	// Deletable is read-only: a substitute, or a member nothing refers to, see DeletePerson.
 	Deletable bool `json:"deletable"`
 	// Color on screens (lyrics, setlists, stage) and PrintColor on white paper; "" = none, nil on saving = unchanged.
 	Color      *string `json:"color"`
@@ -691,7 +695,7 @@ func (s *Store) ListPersons(ctx context.Context) ([]PersonDetail, error) {
 		SELECT p.id, p.name, COALESCE(p.full_name, ''), p.is_member, p.is_active, COALESCE(p.notes, ''), COALESCE(p.color, ''), COALESCE(p.print_color, ''),
 		       COALESCE((SELECT group_concat(role) FROM person_role r WHERE r.person_id = p.id), ''),
 		       (SELECT count(DISTINCT c.arrangement_id) FROM arrangement_cast_singer cs JOIN arrangement_cast c ON c.id = cs.cast_id
-		         WHERE cs.person_id = p.id), NOT `+personInUse+`
+		         WHERE cs.person_id = p.id), p.is_member = 0 OR NOT `+personInUse+`
 		FROM person p ORDER BY p.is_active DESC, p.is_member DESC, p.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var p PersonDetail
 		var roles string
@@ -778,24 +782,51 @@ func (s *Store) SavePerson(ctx context.Context, p *PersonDetail, user string) (i
 	return id, rec.commit(ctx)
 }
 
-// personInUse is true for a person p that songs, gigs or lyrics (colors by person) refer to. A member who is only
-// "not known yet" in a gig does not count: that is the same as having no entry there.
+// personInUse is true for a person p that songs, gigs or, for members, lyrics (colors by person) refer to. A member who
+// is only "not known yet" in a gig does not count: that is the same as having no entry there.
 const personInUse = `(EXISTS (SELECT 1 FROM arrangement_cast_singer x WHERE x.person_id = p.id)
 	OR EXISTS (SELECT 1 FROM arrangement_readiness x WHERE x.person_id = p.id)
 	OR EXISTS (SELECT 1 FROM gig_participant x WHERE x.replaces_person_id = p.id
 		OR (x.person_id = p.id AND (x.is_substitute = 1 OR x.attendance IS NOT 'open')))
-	OR EXISTS (SELECT 1 FROM lyrics x WHERE instr(x.content_html, 'data-voice="p' || p.id || '"') > 0))`
+	OR (p.is_member = 1 AND EXISTS (SELECT 1 FROM lyrics x WHERE instr(x.content_html, 'data-voice="p' || p.id || '"') > 0)))`
 
-// DeletePerson removes a person nothing refers to. Whoever is in use can only be set to inactive.
+// DeletePerson removes a person. A substitute is taken out of the repertoire and the past gigs with their setlists, but
+// has to stay while planned for a gig to come. A member of the band who is in use can only be set to inactive.
 func (s *Store) DeletePerson(ctx context.Context, id int64, user string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	rec, err := s.record(ctx, tx, user, undoScope{persons: []int64{id}})
+	var member bool
+	err = tx.QueryRowContext(ctx, `SELECT is_member FROM person WHERE id = ?`, id).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrPersonNotFound
+	}
 	if err != nil {
 		return err
+	}
+	scope := undoScope{persons: []int64{id}}
+	if !member {
+		if scope.arrangements, err = personIDs(ctx, tx, `SELECT c.arrangement_id FROM arrangement_cast_singer cs JOIN arrangement_cast c ON c.id = cs.cast_id
+			WHERE cs.person_id = ?1 UNION SELECT arrangement_id FROM arrangement_readiness WHERE person_id = ?1`, id); err != nil {
+			return err
+		}
+		// Whoever stood in for them, back when they were a member, no longer replaces anybody.
+		standIns, err := personIDs(ctx, tx, `SELECT DISTINCT person_id FROM gig_participant WHERE replaces_person_id = ? AND person_id <> ?`, id, id)
+		if err != nil {
+			return err
+		}
+		scope.persons = append(scope.persons, standIns...)
+	}
+	rec, err := s.record(ctx, tx, user, scope)
+	if err != nil {
+		return err
+	}
+	if !member {
+		if err := removeSubstitute(ctx, tx, id, scope.arrangements); err != nil {
+			return err
+		}
 	}
 	name, used, err := deletePersonTx(ctx, tx, id)
 	if err != nil {
@@ -808,6 +839,71 @@ func (s *Store) DeletePerson(ctx context.Context, id int64, user string) error {
 		return err
 	}
 	return rec.commit(ctx)
+}
+
+// removeSubstitute takes a substitute out of the given arrangements and all gigs, unless a gig to come needs them.
+func removeSubstitute(ctx context.Context, tx *sql.Tx, id int64, arrangements []int64) error {
+	var name string
+	var planned []string
+	// Gigs of today are still to come, and so are those without a date.
+	err := eachRow(ctx, tx, `SELECT p.name, g.date, COALESCE(g.title, g.venue_name, '') FROM gig_participant x
+		JOIN gig g ON g.id = x.gig_id JOIN person p ON p.id = x.person_id
+		WHERE p.id = ? AND (x.is_substitute = 1 OR x.attendance IS NULL) AND g.state <> 'cancelled' AND (g.date = '' OR g.date >= ?)
+		ORDER BY g.date = '', g.date, g.id`, []any{id, time.Now().Format(time.DateOnly)}, func(rows *sql.Rows) error {
+		var date, title string
+		if err := rows.Scan(&name, &date, &title); err != nil {
+			return err
+		}
+		if d, err := time.Parse(time.DateOnly, date); err == nil {
+			date = d.Format("02.01.2006")
+		}
+		planned = append(planned, strings.TrimSpace(date+" "+title))
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(planned) > 0 {
+		return invalid("“{name}” is planned for upcoming gigs and cannot be deleted: {gigs}", "name", name, "gigs", strings.Join(planned, ", "))
+	}
+
+	for _, a := range arrangements {
+		casts, err := loadCasts(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		kept := []Cast{}
+		for _, c := range casts {
+			had := len(c.Singers)
+			c.Singers = slices.DeleteFunc(c.Singers, func(p int64) bool { return p == id })
+			if had > 0 && len(c.Singers) == 0 {
+				continue // nobody left to sing it
+			}
+			c.Priority = len(kept) + 1
+			kept = append(kept, c)
+		}
+		if err := writeCasts(ctx, tx, a, kept); err != nil {
+			return err
+		}
+		// A new revision, so that forms still open elsewhere notice the change.
+		if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET updated_at = ? WHERE id = ?`, now(), a); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM arrangement_readiness WHERE person_id = ?`, id); err != nil {
+		return err
+	}
+	gigs, err := personIDs(ctx, tx, `SELECT DISTINCT gig_id FROM gig_participant WHERE person_id = ?1 OR replaces_person_id = ?1`, id)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE gig_participant SET replaces_person_id = NULL WHERE replaces_person_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM gig_participant WHERE person_id = ?`, id); err != nil {
+		return err
+	}
+	return touchGigs(ctx, tx, gigs)
 }
 
 // deletePersonTx deletes the person unless they are in use.

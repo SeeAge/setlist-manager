@@ -3,8 +3,10 @@ package editor
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSongCRUD(t *testing.T) {
@@ -374,48 +376,105 @@ func TestRepertoireGemaFields(t *testing.T) {
 	}
 }
 
-func TestDeletePerson(t *testing.T) {
+func mustExec(t *testing.T, s *Store, queries ...string) {
+	t.Helper()
+	for _, q := range queries {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+}
+
+// Members can only be deleted while nothing refers to them.
+func TestDeleteMember(t *testing.T) {
 	ctx := context.Background()
+	setup := []string{`INSERT INTO person(id, name, is_member) VALUES (8, 'Kim', 1)`, `INSERT INTO gig(id, date) VALUES (900, '2020-12-24')`}
 	for name, use := range map[string]string{
-		"singer":     `INSERT INTO arrangement_cast_singer(cast_id, person_id, position) VALUES (1, 7, 9)`,
-		"readiness":  `INSERT INTO arrangement_readiness(arrangement_id, person_id, readiness) VALUES (1, 7, 'no')`,
-		"substitute": `INSERT INTO gig_participant(gig_id, person_id, is_substitute, role) VALUES (900, 7, 1, 'drums')`,
-		"absent":     `INSERT INTO gig_participant(gig_id, person_id, attendance) VALUES (900, 7, 'absent')`,
-		"replaced":   `INSERT INTO gig_participant(gig_id, person_id, is_substitute, replaces_person_id) VALUES (900, 5, 1, 7)`,
-		"lyrics":     `INSERT INTO lyrics(title, content_html) VALUES ('L', '<p><span data-voice="p7">la</span></p>')`,
+		"singer":    `INSERT INTO arrangement_cast_singer(cast_id, person_id, position) VALUES (1, 8, 9)`,
+		"readiness": `INSERT INTO arrangement_readiness(arrangement_id, person_id, readiness) VALUES (1, 8, 'no')`,
+		"absent":    `INSERT INTO gig_participant(gig_id, person_id, attendance) VALUES (900, 8, 'absent')`,
+		"replaced":  `INSERT INTO gig_participant(gig_id, person_id, is_substitute, replaces_person_id) VALUES (900, 5, 1, 8)`,
+		"lyrics":    `INSERT INTO lyrics(title, content_html) VALUES ('L', '<p><span data-voice="p8">la</span></p>')`,
 	} {
 		s := NewStore(openDemo(t))
-		for _, q := range []string{`INSERT INTO gig(id, date) VALUES (900, '2026-12-24')`, `DELETE FROM arrangement_readiness WHERE person_id = 7`, use} {
-			if _, err := s.db.Exec(q); err != nil {
-				t.Fatal(name, err)
-			}
-		}
+		mustExec(t, s, append(setup, use)...)
 		var ve ValidationError
-		if err := s.DeletePerson(ctx, 7, "test"); !errors.As(err, &ve) {
+		if err := s.DeletePerson(ctx, 8, "test"); !errors.As(err, &ve) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 
 	s := NewStore(openDemo(t))
-	if _, err := s.db.Exec(`DELETE FROM arrangement_readiness WHERE person_id = 7; INSERT INTO lyrics(title, content_html) VALUES ('L', '<span data-voice="p77">la</span>')`); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, s, append(setup, `INSERT INTO lyrics(title, content_html) VALUES ('L', '<span data-voice="p88">la</span>')`)...)
 	list, err := s.ListPersons(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range list {
-		if (p.ID == 1 && p.Deletable) || (p.ID == 7 && !p.Deletable) {
+		if want := !p.IsMember || p.ID == 8; p.Deletable != want {
 			t.Errorf("deletable: %+v", p)
 		}
 	}
-	if err := s.DeletePerson(ctx, 7, "test"); err != nil {
+	if err := s.DeletePerson(ctx, 8, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeletePerson(ctx, 7, "test"); !errors.Is(err, ErrNotFound) {
+	if err := s.DeletePerson(ctx, 8, "test"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
-	if id, err := s.SavePerson(ctx, &PersonDetail{Name: "New"}, "test"); err != nil || id != 8 {
+	if id, err := s.SavePerson(ctx, &PersonDetail{Name: "New"}, "test"); err != nil || id != 9 {
 		t.Fatalf("the id of a deleted person must not be used again: %d %v", id, err)
+	}
+}
+
+func TestDeleteSubstitute(t *testing.T) {
+	ctx := context.Background()
+	today := time.Now()
+	for _, x := range []struct {
+		name, date, state string
+		blocked           bool
+	}{
+		{"today", today.Format(time.DateOnly), "confirmed", true},
+		{"next week", today.AddDate(0, 0, 7).Format(time.DateOnly), "inquiry", true},
+		{"no date", "", "inquiry", true},
+		{"cancelled", today.AddDate(0, 0, 7).Format(time.DateOnly), "cancelled", false},
+		{"past", today.AddDate(0, 0, -7).Format(time.DateOnly), "confirmed", false},
+	} {
+		s := NewStore(openDemo(t))
+		mustExec(t, s, `INSERT INTO gig(id, date, state, title) VALUES (900, '`+x.date+`', '`+x.state+`', 'Party')`,
+			`INSERT INTO setlist(id, gig_id, name) VALUES (900, 900, 'S')`,
+			`INSERT INTO gig_participant(gig_id, person_id, is_substitute, role, replaces_person_id) VALUES (900, 5, 1, 'vocal', 1)`)
+		err := s.DeletePerson(ctx, 5, "test")
+		var ve ValidationError
+		if x.blocked != errors.As(err, &ve) || (!x.blocked && err != nil) {
+			t.Errorf("%s: %v", x.name, err)
+		}
+		sl, err := s.Get(ctx, 900)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x.blocked != (len(sl.Substitutes) == 1) || x.blocked != (sl.Version == 1) {
+			t.Errorf("%s: %+v", x.name, sl)
+		}
+	}
+
+	// Song 3: Paula sings along in the first cast and alone in the second one, which is pinned.
+	s := NewStore(openDemo(t))
+	d, err := s.GetSong(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Casts = []Cast{{Mode: "persons", Singers: []int64{5, 1}, Duet: true}, {Mode: "persons", Singers: []int64{5}}, {Mode: "all"}}
+	if _, err := s.SaveSong(ctx, d, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeletePerson(ctx, 5, "test"); err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.GetSong(ctx, 3)
+	if err != nil || len(d.Casts) != 2 || !slices.Equal(d.Casts[0].Singers, []int64{1}) || d.Casts[0].Duet || d.Casts[1].Mode != "all" || d.Casts[1].Priority != 2 {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if len(d.Readiness) > 0 && d.Readiness["5"] != "" {
+		t.Fatalf("%+v", d.Readiness)
 	}
 }

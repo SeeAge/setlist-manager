@@ -372,6 +372,19 @@ func touchSetlists(ctx context.Context, tx *sql.Tx, old, g *GigDetail) error {
 	return err
 }
 
+// touchGigs raises the version of the gigs and their setlists, so that whoever has them open notices the change.
+func touchGigs(ctx context.Context, tx *sql.Tx, gigs []int64) error {
+	for _, id := range gigs {
+		if _, err := tx.ExecContext(ctx, `UPDATE gig SET version = version + 1 WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE setlist SET version = version + 1, updated_at = ? WHERE gig_id = ?`, now(), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func writeGig(ctx context.Context, tx *sql.Tx, id int64, g *GigDetail) error {
 	sets := []string{"version = version + 1", "date = ?", "state = ?", "target_duration_sec = ?", "approx = ?"}
 	args := []any{g.Date, g.State, nullIfZero(g.TargetDurationSec), nullIfEmpty(strings.Join(g.Approx, ","))}

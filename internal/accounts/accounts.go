@@ -313,6 +313,17 @@ func (s *Store) Update(ctx context.Context, u *User, password, keepToken string,
 	})
 }
 
+// LockSubstitute deactivates the accounts of a substitute who was deleted from the band and signs them out.
+func (s *Store) LockSubstitute(ctx context.Context, band string, person int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE user_id IN (SELECT id FROM user WHERE band = ? AND person_id = ?)`, band, person); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE user SET is_active = 0 WHERE band = ? AND person_id = ?`, band, person)
+		return err
+	})
+}
+
 // Delete removes a user and signs them out everywhere. needAdmin as in Update.
 func (s *Store) Delete(ctx context.Context, id int64, needAdmin bool) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {

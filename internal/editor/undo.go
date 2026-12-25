@@ -543,15 +543,9 @@ func deleteAdded(ctx context.Context, tx *sql.Tx, table int, c rowChange) error 
 	case tSong:
 		return deleteOrphanSong(ctx, tx, id)
 	}
-	var used bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM arrangement_cast_singer WHERE person_id = ?1)
-		OR EXISTS (SELECT 1 FROM arrangement_readiness WHERE person_id = ?1)
-		OR EXISTS (SELECT 1 FROM gig_participant WHERE person_id = ?1 OR replaces_person_id = ?1)`, id).Scan(&used); err != nil {
-		return err
-	}
+	_, used, err := deletePersonTx(ctx, tx, id)
 	if used {
-		return invalid("“{name}” is now entered in songs or gigs and is therefore kept", "name", c.new[1])
+		return invalid("“{name}” is now entered in songs, gigs or lyrics and is therefore kept", "name", c.new[1])
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM person WHERE id = ?`, id)
 	return err
 }

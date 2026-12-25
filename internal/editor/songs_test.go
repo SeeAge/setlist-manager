@@ -373,3 +373,49 @@ func TestRepertoireGemaFields(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletePerson(t *testing.T) {
+	ctx := context.Background()
+	for name, use := range map[string]string{
+		"singer":     `INSERT INTO arrangement_cast_singer(cast_id, person_id, position) VALUES (1, 7, 9)`,
+		"readiness":  `INSERT INTO arrangement_readiness(arrangement_id, person_id, readiness) VALUES (1, 7, 'no')`,
+		"substitute": `INSERT INTO gig_participant(gig_id, person_id, is_substitute, role) VALUES (900, 7, 1, 'drums')`,
+		"absent":     `INSERT INTO gig_participant(gig_id, person_id, attendance) VALUES (900, 7, 'absent')`,
+		"replaced":   `INSERT INTO gig_participant(gig_id, person_id, is_substitute, replaces_person_id) VALUES (900, 5, 1, 7)`,
+		"lyrics":     `INSERT INTO lyrics(title, content_html) VALUES ('L', '<p><span data-voice="p7">la</span></p>')`,
+	} {
+		s := NewStore(openDemo(t))
+		for _, q := range []string{`INSERT INTO gig(id, date) VALUES (900, '2026-12-24')`, `DELETE FROM arrangement_readiness WHERE person_id = 7`, use} {
+			if _, err := s.db.Exec(q); err != nil {
+				t.Fatal(name, err)
+			}
+		}
+		var ve ValidationError
+		if err := s.DeletePerson(ctx, 7, "test"); !errors.As(err, &ve) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	s := NewStore(openDemo(t))
+	if _, err := s.db.Exec(`DELETE FROM arrangement_readiness WHERE person_id = 7; INSERT INTO lyrics(title, content_html) VALUES ('L', '<span data-voice="p77">la</span>')`); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListPersons(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range list {
+		if (p.ID == 1 && p.Deletable) || (p.ID == 7 && !p.Deletable) {
+			t.Errorf("deletable: %+v", p)
+		}
+	}
+	if err := s.DeletePerson(ctx, 7, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeletePerson(ctx, 7, "test"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if id, err := s.SavePerson(ctx, &PersonDetail{Name: "New"}, "test"); err != nil || id != 8 {
+		t.Fatalf("the id of a deleted person must not be used again: %d %v", id, err)
+	}
+}

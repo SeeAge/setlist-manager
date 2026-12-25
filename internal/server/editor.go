@@ -37,6 +37,7 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 	}
 	store := cfg.Editor
 	registerSongs(mux, store, cfg.Media)
+	registerPersons(mux, cfg)
 	registerGigs(mux, store)
 	registerRecordings(mux, store, cfg.Media)
 	registerTranspose(mux, cfg.Transpose)

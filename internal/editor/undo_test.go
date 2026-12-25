@@ -105,6 +105,13 @@ func TestUndoRedo(t *testing.T) {
 			_, err := s.SavePerson(ctx, &PersonDetail{ID: 5, Name: "Paula B.", Active: false, Roles: []string{"bass", "drums"}, Color: &color, PrintColor: &print}, "t")
 			return err
 		},
+		"delete person": func(ctx context.Context, s *Store) error {
+			// Only "not known yet" in a gig, which does not count.
+			if _, err := s.db.Exec(`INSERT INTO gig_participant(gig_id, person_id, attendance) SELECT min(id), 8, 'open' FROM gig`); err != nil {
+				return err
+			}
+			return s.DeletePerson(ctx, 8, "t")
+		},
 		"new person": func(ctx context.Context, s *Store) error {
 			_, err := s.SavePerson(ctx, &PersonDetail{Name: "Neue", Active: true, Roles: []string{"bass"}}, "t")
 			return err
@@ -125,7 +132,8 @@ func TestUndoRedo(t *testing.T) {
 				`INSERT INTO sheet(id, title, content_html) VALUES (900, 'N', 'x')`,
 				`INSERT INTO arrangement_sheet(arrangement_id, sheet_id) VALUES (4, 900)`,
 				`INSERT OR IGNORE INTO transition(from_arrangement_id, to_arrangement_id, note) VALUES (3, 4, 'n'), (4, 5, NULL)`,
-				`INSERT OR REPLACE INTO arrangement_readiness(arrangement_id, person_id, readiness, note) VALUES (4, 5, 'prep', 'n')`} {
+				`INSERT OR REPLACE INTO arrangement_readiness(arrangement_id, person_id, readiness, note) VALUES (4, 5, 'prep', 'n')`,
+				`INSERT INTO person(id, name, notes, color) VALUES (8, 'Unused', 'n', '#123456')`, `INSERT INTO person_role VALUES (8, 'keys')`} {
 				if _, err := s.db.Exec(q); err != nil {
 					t.Fatal(q, err)
 				}

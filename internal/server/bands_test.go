@@ -138,7 +138,7 @@ func TestBandAccess(t *testing.T) {
 }
 
 func TestRemovedBandWaitsForRequests(t *testing.T) {
-	reg, err := newRegistry([]Band{testBand(t, "first-band", "First Band"), testBand(t, "second-band", "Second Band")})
+	reg, err := newRegistry([]Band{testBand(t, "first-band", "First Band"), testBand(t, "second-band", "Second Band")}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

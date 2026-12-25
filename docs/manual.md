@@ -215,6 +215,8 @@ The band and its substitutes with roles and colors. Members with a role but none
 tile on the overview; buttons in the repertoire and in the lyrics colors lead here.
 
 - **Band/substitute, active, roles:** if someone has left, switch “active” off so that the history is kept.
+- **Delete:** the button is only shown for people without entries in songs, gigs or lyrics (colors by person) and without a
+  user account, for example someone added by mistake. “Undo” brings the person back.
 - **Screen color** (`person.color`): applies to setlists, repertoire, lyrics and the stage.
   Singers with a color get a button in the lyrics editor.
 - **Print color** (`person.print_color`): title color in the print versions; without one the screen color is used.

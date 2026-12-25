@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SeeAge/setlist-manager/internal/accounts"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
@@ -29,15 +30,16 @@ type openBand struct {
 
 // registry holds the bands in use, the first band first. Admins add, rename and delete bands while the server runs.
 type registry struct {
-	mu   sync.RWMutex
-	list []*openBand
+	mu       sync.RWMutex
+	list     []*openBand
+	accounts *accounts.Store // nil = no user administration
 }
 
-func newRegistry(bands []Band) (*registry, error) {
+func newRegistry(bands []Band, users *accounts.Store) (*registry, error) {
 	if len(bands) == 0 {
 		return nil, errors.New("no band set up")
 	}
-	reg := &registry{}
+	reg := &registry{accounts: users}
 	for _, b := range bands {
 		if err := reg.add(b); err != nil {
 			return nil, err
@@ -55,7 +57,7 @@ func (reg *registry) add(b Band) error {
 			return fmt.Errorf("there are two bands %q", b.ID)
 		}
 	}
-	b.base = ""
+	b.base, b.accounts = "", reg.accounts
 	if len(reg.list) > 0 {
 		b.base = "/bands/" + b.ID
 	}

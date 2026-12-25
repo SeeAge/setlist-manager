@@ -4,6 +4,7 @@
 import { serverError, t, tn, tx } from './i18n.js';
 import { h } from './dom.js';
 import { bandUrl } from './bands.js';
+import { confirmDelete } from './confirm.js';
 import { serverFetch } from './session.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, toolButton, viewButtons } from './nav.js';
 import { ROLES } from './songbase-core.js';
@@ -26,7 +27,7 @@ async function api(path, options = {}) {
         const message = serverError(await res.json().catch(() => null), res.status);
         throw Object.assign(new Error(message), { status: res.status });
     }
-    return { data: await res.json(), step: Number(res.headers.get('Undo-Step')) };
+    return { data: res.status === 204 ? null : await res.json(), step: Number(res.headers.get('Undo-Step')) };
 }
 
 export function renderPersons(app) {
@@ -99,6 +100,15 @@ export function renderPersons(app) {
         return t('“{name}” added', { name: p.name });
     });
 
+    async function remove(p) {
+        if (!await confirmDelete(t('Delete person?'), t('“{name}” is deleted with roles and colors. “Undo” brings the person back.', { name: p.name })) || !alive) return;
+        enqueue(async () => {
+            const { step } = await api(`/api/persons/${p.id}`, { method: 'DELETE' });
+            add(step, t('person “{name}” deleted', { name: p.name }));
+            return t('“{name}” deleted', { name: p.name });
+        });
+    }
+
     function stepBack(back) {
         if (!editable) return;
         enqueue(async () => {
@@ -147,7 +157,10 @@ export function renderPersons(app) {
                 h('label', { class: 'check' }, h('input', {
                     type: 'checkbox', checked: p.active, 'data-key': `${p.id}-active`, onchange: e => save(p.id, { active: e.target.checked }),
                 }), t('active')),
-                h('span', { class: 'hint' }, p.songs ? tn(p.songs, 'sings in {n} song', 'sings in {n} songs') : '')),
+                h('span', { class: 'hint' }, p.songs ? tn(p.songs, 'sings in {n} song', 'sings in {n} songs') : ''),
+                editable && p.deletable && h('button', {
+                    type: 'button', class: 'button small danger person-delete', 'aria-label': t('Delete “{name}”', { name: p.name }), onclick: () => remove(p),
+                }, t('Delete'))),
             h('div', { class: 'sb-roles' }, Object.entries(ROLES).map(([r, label]) => h('button', {
                 type: 'button', class: 'chip small' + (p.roles.includes(r) ? ' on' : ''), 'aria-pressed': String(p.roles.includes(r)),
                 'data-key': `${p.id}-${r}`, onclick: () => toggleRole(p.id, r),
@@ -198,7 +211,8 @@ export function renderPersons(app) {
             h('h1', {}, TOOLS.people.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message,
         h('p', { class: 'hint' }, t('The band and its substitutes. Somebody who only plays needs their instrument as a role and is then part of the line-up of the gigs, but no choice as a singer. '),
-            t('If someone has left, switch “active” off so the history is kept.')),
+            t('If someone has left, switch “active” off so the history is kept. ') +
+            t('Only people without entries in songs, gigs or lyrics and without a user account can be deleted.')),
         h('p', { class: 'hint' }, t('The screen color applies to setlists, repertoire, lyrics and the stage, the print color to the titles in the print versions. '),
             tx('White paper needs darker colors. Colors for voices such as second voice or duet are under {link}.', {
                 link: h('a', { class: 't-lyrics', href: TOOLS.colors.href }, TOOLS.colors.name),

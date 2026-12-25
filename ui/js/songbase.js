@@ -8,7 +8,8 @@ import { columnWidths, deviceWidths } from './column-widths.js';
 import { bandUrl } from './bands.js';
 import { serverFetch } from './session.js';
 import { singerColor, guitarColor } from './core.js';
-import { getSettings } from './data.js';
+import { getSettings, saveStageColumns } from './data.js';
+import { tableColumns } from './column-panel.js';
 import { isMultiVoice, normalize as normalizeText } from './editor-core.js';
 import { TOOLS, homeLink, setTitle, setlistLink, toolButton, viewButtons } from './nav.js';
 import {
@@ -172,26 +173,52 @@ export function renderSongbase(app, sel) {
 
     // ------------------------------------------------------------ table
 
+    // name: in the list of columns, where label alone is too short.
     const COLS = [
         { key: 'title', label: t('Title'), sort: 'title' },
         { key: 'duration', label: t('Length'), sort: 'duration', cls: 'sb-len' },
         { key: 'c1', label: t('1st singer'), group: 1 },
-        { key: 'p1', wide: true, label: t('Pitch##short'), opt: true, group: 1, cls: 'sb-voice' },
-        { key: 'g1', label: t('Gtr'), group: 1 },
-        { key: 'k1', label: t('Key'), opt: true, group: 1, cls: 'sb-voice' },
+        { key: 'p1', name: t('Pitch, 1st singer'), wide: true, label: t('Pitch##short'), opt: true, group: 1, cls: 'sb-voice' },
+        { key: 'g1', name: t('Gtr, 1st singer'), label: t('Gtr'), group: 1 },
+        { key: 'k1', name: t('Key, 1st singer'), label: t('Key'), opt: true, group: 1, cls: 'sb-voice' },
         { key: 'c2', label: t('2nd singer'), group: 2 },
-        { key: 'p2', wide: true, label: t('Pitch##short'), opt: true, group: 2, cls: 'sb-voice' },
-        { key: 'g2', label: t('Gtr'), group: 2 },
-        { key: 'k2', wide: true, label: t('Key'), opt: true, group: 2, cls: 'sb-voice' },
+        { key: 'p2', name: t('Pitch, 2nd singer'), wide: true, label: t('Pitch##short'), opt: true, group: 2, cls: 'sb-voice' },
+        { key: 'g2', name: t('Gtr, 2nd singer'), label: t('Gtr'), group: 2 },
+        { key: 'k2', name: t('Key, 2nd singer'), wide: true, label: t('Key'), opt: true, group: 2, cls: 'sb-voice' },
         { key: 'note', wide: true, label: t('Starting note'), head: t('Starting note##heading'), opt: true, cls: 'sb-note' },
         { key: 'start', wide: true, label: t('Starts'), opt: true },
         { key: 'solos', wide: true, label: t('Solos / info'), opt: true },
-        { key: 'acoustic', label: t('Ac.'), title: t('suitable for acoustic'), opt: true, narrow: true },
+        { key: 'acoustic', name: t('suitable for acoustic'), label: t('Ac.'), title: t('suitable for acoustic'), opt: true, narrow: true },
         { key: 'bpm', label: t('BPM'), sort: 'bpm', opt: true },
         { key: 'year', label: t('Year'), sort: 'year', opt: true },
         { key: 'genre', label: t('Genre'), sort: 'genre', opt: true },
         { key: 'files', wide: true, label: t('Files'), opt: true },
     ];
+    const byKey = new Map(COLS.map(c => [c.key, c]));
+    let cols = COLS; // the columns the band has chosen, in their order
+    const picker = tableColumns({
+        name: TOOLS.repertoire.name, body, standard: COLS.map(c => c.key),
+        labels: Object.fromEntries(COLS.map(c => [c.key, c.name || c.label])),
+        beforeOpen() {
+            // The form needs the place next to the table.
+            if (current?.dirty()) { pending = ''; current.warn(); return false; }
+            if (current) go('');
+        },
+        apply(columns) { useColumns(columns); closeMenu(); drawHead(); drawRows(); },
+        save: columns => saveStageColumns('repertoire', columns),
+        note() {
+            const missing = [...thead.querySelectorAll('th[data-col]')].filter(th => !th.getClientRects().length).map(th => byKey.get(th.dataset.col));
+            return missing.length ? t('Not shown here because the window is too narrow: {names}', { names: missing.map(c => c.name || c.label).join(', ') }) : '';
+        },
+    });
+    editBtn.before(picker.button);
+
+    function useColumns(columns) {
+        cols = columns.map(k => byKey.get(k));
+        // A filter or an order nobody can see would only confuse.
+        for (const key of Object.keys(view.cols)) if (!columns.includes(key)) delete view.cols[key];
+        if (!cols.some(c => c.sort === view.sort)) { view.sort = 'title'; view.dir = 1; }
+    }
 
     const subName = () => personsById.get(view.sub)?.name;
     const allBox = h('input', { type: 'checkbox', class: 'sb-box', title: t('select all visible') });
@@ -206,7 +233,7 @@ export function renderSongbase(app, sel) {
         thead.replaceChildren(h('tr', {},
             h('th', { class: 'sb-check' }, view.edit ? '' : allBox),
             view.sub ? h('th', { 'data-col': 'sub' }, subName() || t('Substitute')) : null,
-            COLS.map(c => {
+            cols.map(c => {
                 const filtered = !!view.cols[c.key]?.size;
                 return h('th', {
                     class: [c.cls, (c.opt || c.wide) && 'opt', c.wide && 'wide', c.narrow && 'sb-acoustic', c.sort && 'sortable', view.sort === c.sort && 'sorted', filtered && 'filtered'].filter(Boolean).join(' '),
@@ -233,17 +260,20 @@ export function renderSongbase(app, sel) {
     function stripeColumns() {
         let n = 0;
         const rules = [];
-        const groups = new Map(); // group -> [first, last] nth-child index of its visible columns
+        const groups = []; // [first, last] nth-child index of neighbouring visible columns of a group
+        let last = null;
         [...thead.querySelectorAll('th')].forEach((th, i) => {
             if (!th.getClientRects().length || th.classList.contains('sb-check')) return;
             if (n++ % 2) rules.push(`.sb-table tr > :nth-child(${i + 1})`);
             const g = th.dataset.group;
-            if (g) groups.set(g, [groups.get(g)?.[0] ?? i + 1, i + 1]);
+            if (g && g === last) groups.at(-1)[1] = i + 1;
+            else if (g) groups.push([i + 1, i + 1]);
+            last = g;
         });
         let css = rules.length ? `${rules.join(',')} { background-image: linear-gradient(var(--col-stripe), var(--col-stripe)); }` : '';
         const cell = k => `.sb-table tr > :nth-child(${k})`;
-        const firsts = [...groups.values()].map(([f]) => cell(f));
-        const lasts = [...groups.values()].map(([, l]) => cell(l));
+        const firsts = groups.map(([f]) => cell(f));
+        const lasts = groups.map(([, l]) => cell(l));
         if (firsts.length) css += `\n${firsts.join(',')} { border-left: 2px solid var(--group-line); }`
             + `\n${lasts.join(',')} { border-right: 2px solid var(--group-line); }`;
         if (stripes.textContent !== css) stripes.textContent = css;
@@ -407,7 +437,7 @@ export function renderSongbase(app, sel) {
         const row = clicked && rowOf(clicked.id);
         if (row?.offsetParent) scrollBy(0, row.getBoundingClientRect().top - clicked.top);
         clicked = null;
-        if (!list.length) tbody.append(h('tr', {}, h('td', { colspan: COLS.length + 2, class: 'hint' }, t('No entries for this search.'))));
+        if (!list.length) tbody.append(h('tr', {}, h('td', { colspan: cols.length + 2, class: 'hint' }, t('No entries for this search.'))));
     }
 
     // Which singer has which Tonvorgabe, as a tooltip when the casts differ.
@@ -419,6 +449,37 @@ export function renderSongbase(app, sel) {
         const isSong = a.kind === 'song' || a.kind === 'medley';
         const ed = view.edit;
         const cell = (col, cls, kind) => editCell(a, col, cls, kind, choices);
+        const cells = {
+            title: () => ed ? h('td', { class: 'sb-title' },
+                h('div', { class: 'sb-names' }, cellInput(a, 'title', 'name'), cellInput(a, 'variant', 'variant')), cellInput(a, 'artist', 'artist'))
+                : h('td', { class: 'sb-title' }, h('span', { class: 'name' }, a.title), h('span', { class: 'artist' }, a.artist)),
+            duration: () => ed ? cell('duration', 'sb-len') : h('td', { class: 'num sb-len' }, formatLength(a.durationSec)),
+            c1: () => ed ? cell('c1', 'sb-singer', 'singer') : singerCell(c1),
+            p1: () => ed ? cell('p1', 'opt wide sb-voice') : h('td', { class: 'opt wide sb-voice' }, c1?.pitch || ''),
+            g1: () => ed ? cell('g1', '', 'guitar') : guitarCell(c1),
+            k1: () => ed ? cell('k1', 'opt sb-voice') : h('td', { class: 'opt sb-voice' }, c1?.key || ''),
+            c2: () => ed ? cell('c2', 'sb-singer', 'singer') : singerCell(c2),
+            p2: () => ed ? cell('p2', 'opt wide sb-voice') : h('td', { class: 'opt wide sb-voice' }, c2?.pitch || ''),
+            g2: () => ed ? cell('g2', '', 'guitar') : guitarCell(c2),
+            k2: () => ed ? cell('k2', 'opt wide sb-voice') : h('td', { class: 'opt wide sb-voice' }, c2?.key || ''),
+            // Usually the same for all casts; while editing, one field per singer (1. above 2.) like title and artist.
+            note: () => ed ? h('td', { class: 'sb-cell opt wide sb-note' }, cellInput(a, 'n1'), cellInput(a, 'n2'))
+                : h('td', { class: 'opt wide sb-note', title: noteTitle(a) }, startNotes(a)),
+            start: () => ed ? cell('start', 'opt wide') : h('td', { class: 'opt wide' }, a.startBy),
+            solos: () => ed ? cell('solos', 'opt wide sb-solos') : h('td', { class: 'opt wide sb-solos' }, a.solos),
+            acoustic: () => h('td', { class: 'opt sb-acoustic' }, acousticBox(a)),
+            bpm: () => ed ? cell('bpm', 'opt') : h('td', { class: 'num opt' }, a.bpm || ''),
+            year: () => ed ? cell('year', 'opt') : h('td', { class: 'num opt' }, a.year || ''),
+            genre: () => ed ? cell('genre', 'opt', 'genre') : h('td', { class: 'opt' }, a.genre),
+            files: () => h('td', { class: 'opt wide sb-files' },
+                a.lyricsId ? (a.lyricsTexts?.length ? a.lyricsTexts : [{ id: a.lyricsId, title: a.lyrics }]).map((l, i, all) =>
+                    h('a', { class: 'tag ok lyrics-link t-lyrics', href: `#/lyrics/${l.id}`, title: t('Open lyrics “{title}”', { title: l.title }), onclick: e => e.stopPropagation() }, all.length > 1 ? t('Lyrics {n}', { n: i + 1 }) : t('Lyrics')))
+                    : a.lyrics && h('span', { class: 'tag', title: t('Lyrics DOCX “{title}”, not in the lyrics editor yet', { title: a.lyrics }) }, t('Lyrics')),
+                castsWithoutLyrics(a).length > 0 && h('span', { class: 'tag warn', title: t('Several lyrics, but not chosen for all singers yet') }, t('Choose lyrics')),
+                (a.sheets || []).map(s => h('a', { class: 'tag ok lyrics-link t-sheets', href: `#/sheets/${s.id}`, title: t('Open sheet music “{title}”', { title: s.title }), onclick: e => e.stopPropagation() },
+                    a.sheets.length > 1 && s.key ? t('Sheet music {key}', { key: s.key }) : t('Sheet music'))),
+                a.audio && h('span', { class: 'tag' + (a.audioLinked ? ' ok' : ''), title: t('MP3: {name}', { name: a.audio }) }, t('MP3'))),
+        };
         return h('tr', {
             class: [selection.has(a.id) && 'selected', !a.active && 'inactive', !isSong && 'filler', ed && 'editing'].filter(Boolean).join(' '),
             'data-id': a.id, tabindex: ed ? null : a.id === cursor ? 0 : -1, onclick: e => rowClick(e, a.id),
@@ -429,35 +490,11 @@ export function renderSongbase(app, sel) {
             view.sub ? h('td', {}, a.readiness[view.sub]
                 ? h('span', { class: 'tag ' + (READY_CLASS[a.readiness[view.sub]] || '') }, READINESS[a.readiness[view.sub]])
                 : h('span', { class: 'hint' }, t('open'))) : null,
-            ed ? h('td', { class: 'sb-title' }, 
-                h('div', { class: 'sb-names' }, cellInput(a, 'title', 'name'), cellInput(a, 'variant', 'variant')), cellInput(a, 'artist', 'artist'))
-                : h('td', { class: 'sb-title' }, h('span', { class: 'name' }, a.title), h('span', { class: 'artist' }, a.artist)),
-            ed ? cell('duration', 'sb-len') : h('td', { class: 'num sb-len' }, formatLength(a.durationSec)),
-            ed ? cell('c1', 'sb-singer', 'singer') : singerCell(c1),
-            ed ? cell('p1', 'opt wide sb-voice') : h('td', { class: 'opt wide sb-voice' }, c1?.pitch || ''),
-            ed ? cell('g1', '', 'guitar') : guitarCell(c1),
-            ed ? cell('k1', 'opt sb-voice') : h('td', { class: 'opt sb-voice' }, c1?.key || ''),
-            ed ? cell('c2', 'sb-singer', 'singer') : singerCell(c2),
-            ed ? cell('p2', 'opt wide sb-voice') : h('td', { class: 'opt wide sb-voice' }, c2?.pitch || ''),
-            ed ? cell('g2', '', 'guitar') : guitarCell(c2),
-            ed ? cell('k2', 'opt wide sb-voice') : h('td', { class: 'opt wide sb-voice' }, c2?.key || ''),
-            // Usually the same for all casts; while editing, one field per singer (1. above 2.) like title and artist.
-            ed ? h('td', { class: 'sb-cell opt wide sb-note' }, cellInput(a, 'n1'), cellInput(a, 'n2'))
-                : h('td', { class: 'opt wide sb-note', title: noteTitle(a) }, startNotes(a)),
-            ed ? cell('start', 'opt wide') : h('td', { class: 'opt wide' }, a.startBy),
-            ed ? cell('solos', 'opt wide sb-solos') : h('td', { class: 'opt wide sb-solos' }, a.solos),
-            h('td', { class: 'opt sb-acoustic' }, acousticBox(a)),
-            ed ? cell('bpm', 'opt') : h('td', { class: 'num opt' }, a.bpm || ''),
-            ed ? cell('year', 'opt') : h('td', { class: 'num opt' }, a.year || ''),
-            ed ? cell('genre', 'opt', 'genre') : h('td', { class: 'opt' }, a.genre),
-            h('td', { class: 'opt wide sb-files' },
-                a.lyricsId ? (a.lyricsTexts?.length ? a.lyricsTexts : [{ id: a.lyricsId, title: a.lyrics }]).map((l, i, all) =>
-                    h('a', { class: 'tag ok lyrics-link t-lyrics', href: `#/lyrics/${l.id}`, title: t('Open lyrics “{title}”', { title: l.title }), onclick: e => e.stopPropagation() }, all.length > 1 ? t('Lyrics {n}', { n: i + 1 }) : t('Lyrics')))
-                    : a.lyrics && h('span', { class: 'tag', title: t('Lyrics DOCX “{title}”, not in the lyrics editor yet', { title: a.lyrics }) }, t('Lyrics')),
-                castsWithoutLyrics(a).length > 0 && h('span', { class: 'tag warn', title: t('Several lyrics, but not chosen for all singers yet') }, t('Choose lyrics')),
-                (a.sheets || []).map(s => h('a', { class: 'tag ok lyrics-link t-sheets', href: `#/sheets/${s.id}`, title: t('Open sheet music “{title}”', { title: s.title }), onclick: e => e.stopPropagation() },
-                    a.sheets.length > 1 && s.key ? t('Sheet music {key}', { key: s.key }) : t('Sheet music'))),
-                a.audio && h('span', { class: 'tag' + (a.audioLinked ? ' ok' : ''), title: t('MP3: {name}', { name: a.audio }) }, t('MP3'))));
+            cols.map(c => {
+                const td = cells[c.key]();
+                td.dataset.col = c.key;
+                return td;
+            }));
     }
 
     // ------------------------------------------------------------ editing right in the table
@@ -993,6 +1030,7 @@ export function renderSongbase(app, sel) {
             drawRows();
             return;
         }
+        picker.close();
         body.classList.add('with-panel');
         widths.apply();
         panel.hidden = false;
@@ -1551,7 +1589,8 @@ export function renderSongbase(app, sel) {
         } catch (e) { show(e.message, true); return; }
         if (!alive) return;
         newBtn.hidden = !canEdit(me);
-        editBtn.hidden = undoBtn.hidden = redoBtn.hidden = !canEdit(me);
+        useColumns(picker.load(settings.columns?.repertoire));
+        picker.button.hidden = editBtn.hidden = undoBtn.hidden = redoBtn.hidden = !canEdit(me);
         if (!canEdit(me)) view.edit = false;
         updateEditBtn();
         drawHead();
@@ -1565,6 +1604,7 @@ export function renderSongbase(app, sel) {
             steps.changed = () => { };
             clearTimeout(stepTimer);
             closeMenu();
+            picker.close();
             stripeObserver.disconnect();
             resize.disconnect();
             document.removeEventListener('keydown', onKey);

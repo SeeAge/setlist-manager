@@ -23,7 +23,7 @@ type StageSettings struct {
 	Persons []lyrics.PersonColor `json:"persons,omitempty"`
 	// PrintMulti: print color of titles with several singers (Duett, Alle).
 	PrintMulti string `json:"printMulti,omitempty"`
-	// Columns of the setlist per live view (vocals, metronome, keyboard), chosen by the band; none = standard.
+	// Columns per live view (vocals, metronome, keyboard) and table (repertoire, gigs), chosen by the band; none = standard.
 	Columns map[string][]string `json:"columns,omitempty"`
 }
 

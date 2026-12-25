@@ -135,16 +135,16 @@ func (s *Store) SetPrintColumns(ctx context.Context, profile string, keys []stri
 	return s.setColumns(ctx, printColumnsKey, currentName(profile, printNames), keys)
 }
 
-// StageColumns returns the chosen columns of the setlist in each live view (key = view, see
-// SetStageColumns); views without an entry show their standard columns.
+// StageColumns returns the chosen columns of the setlist in each live view and of the tables of the
+// repertoire and the gigs (key = view, see SetStageColumns); views without an entry show their standard columns.
 func (s *Store) StageColumns(ctx context.Context) (map[string][]string, error) {
 	return s.columns(ctx, stageColumnsKey)
 }
 
-// SetStageColumns stores the columns of one live view for the whole band; none = back to the standard.
+// SetStageColumns stores the columns of one live view or table for the whole band; none = back to the standard.
 func (s *Store) SetStageColumns(ctx context.Context, view string, keys []string) (map[string][]string, error) {
 	switch view = currentName(view, viewNames); view {
-	case "vocals", "metronome", "keyboard":
+	case "vocals", "metronome", "keyboard", "repertoire", "gigs":
 		return s.setColumns(ctx, stageColumnsKey, view, keys)
 	}
 	return nil, invalid("unknown view")
@@ -258,6 +258,6 @@ func (s *Store) SetPrintWidths(ctx context.Context, profile string, columns map[
 	return widths, nil
 }
 
-var columnKey = regexp.MustCompile(`^[a-zA-Z]{1,20}$`)
+var columnKey = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]{0,19}$`)
 
 var printProfile = regexp.MustCompile(`^[a-z]{1,20}$`)

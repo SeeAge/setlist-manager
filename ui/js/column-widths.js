@@ -26,7 +26,7 @@ export const deviceWidths = name => ({
  */
 export function columnWidths(table, store, { paper = false, onChange } = {}) {
     let widths = {};
-    let dragging = false;
+    let dragging = null; // the grip
     const headings = () => [...table.querySelectorAll('thead th')].filter(th => th.getClientRects().length);
     const measure = () => {
         const total = paper ? table.getBoundingClientRect().width / 100 : 1;
@@ -75,7 +75,7 @@ export function columnWidths(table, store, { paper = false, onChange } = {}) {
         ev.preventDefault();
         const grip = ev.currentTarget, before = widths, columns = measure();
         const unit = paper ? 100 / table.getBoundingClientRect().width : 1;
-        dragging = true;
+        dragging = grip;
         grip.setPointerCapture(ev.pointerId);
         grip.classList.add('dragging');
         const move = e => {
@@ -88,7 +88,7 @@ export function columnWidths(table, store, { paper = false, onChange } = {}) {
         const end = e => {
             for (const type of ['pointermove', 'pointerup', 'pointercancel']) grip.removeEventListener(type, type === 'pointermove' ? move : end);
             grip.classList.remove('dragging');
-            dragging = false;
+            dragging = null;
             if (widths === before) return;
             if (e.type === 'pointercancel') { widths = before; draw(); } else change(measuredWidths(measure(), widths));
         };
@@ -98,7 +98,8 @@ export function columnWidths(table, store, { paper = false, onChange } = {}) {
     }
 
     function apply() {
-        if (dragging) return;
+        if (dragging?.isConnected) return;
+        dragging = null; // the headings were drawn anew while dragging
         widths = validWidths(store.load());
         for (const th of table.querySelectorAll('thead th[data-col]')) {
             if (th.querySelector('.col-grip')) continue;
@@ -115,7 +116,9 @@ export function columnWidths(table, store, { paper = false, onChange } = {}) {
             }));
         }
         draw();
+        if (table.parentElement) resize.observe(table.parentElement);
     }
+
     // Another window size can show other columns.
     let room = 0;
     const resize = new ResizeObserver(([entry]) => {

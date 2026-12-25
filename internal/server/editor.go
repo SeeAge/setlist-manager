@@ -190,8 +190,9 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 	}))
 
 	// Columns per live view, shared by the whole band. The views read them with /api/settings,
-	// so the choice is also there offline.
-	mux.HandleFunc("PUT /api/stage/columns", requireRole(RoleSetlist, func(w http.ResponseWriter, r *http.Request) {
+	// so the choice is also there offline. The tables of the repertoire and the gigs keep theirs in the same place;
+	// who may edit a table may choose its columns.
+	mux.HandleFunc("PUT /api/stage/columns", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			View    string   `json:"view"`
 			Columns []string `json:"columns"`
@@ -199,13 +200,19 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 		if !readJSON(w, r, &req) {
 			return
 		}
-		columns, err := store.SetStageColumns(r.Context(), req.View, req.Columns)
-		if err != nil {
-			editorError(w, r, err)
-			return
+		role := RoleSetlist
+		if req.View == "repertoire" {
+			role = RoleRepertoire
 		}
-		writeJSON(w, http.StatusOK, columns)
-	}))
+		requireRole(role, func(w http.ResponseWriter, r *http.Request) {
+			columns, err := store.SetStageColumns(r.Context(), req.View, req.Columns)
+			if err != nil {
+				editorError(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, columns)
+		})(w, r)
+	})
 
 	// Default padding for new setlists; existing setlists keep theirs.
 	mux.HandleFunc("PUT /api/editor/settings", requireRole(RoleAdmin, func(w http.ResponseWriter, r *http.Request) {

@@ -19,16 +19,17 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/media"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 	"github.com/SeeAge/setlist-manager/internal/recording"
+	"github.com/SeeAge/setlist-manager/internal/richtext"
 )
 
 // Read-only part of the Subsonic API (https://opensubsonic.netlify.app) under /rest/, so that ready-made player
 // apps can play the setlists, in the car with Android Auto as well. Made for and tested against the requests of Tempus.
 //
-//	playlist = setlist, with the default recording of every song
+//	playlist = setlist, with the default recording of every song; for the next gigs also one per kind of recording
 //	artist   = band
 //	album    = all recordings of one kind (original, karaoke …) of a band
 //
-// IDs: band "duo", album "duo.karaoke", playlist "duo.e12", song "duo.100" (media_file.id). A band ID has no dot.
+// IDs: band "duo", album "duo.karaoke", playlist "duo.e12" or "duo.e12.karaoke", song "duo.100" (media_file.id). A band ID has no dot.
 // Only answers in JSON (f=json) exist, not the XML of old apps.
 
 const subsonicVersion = "1.16.1"
@@ -272,6 +273,12 @@ func (p *player) answer(method string) (map[string]any, error) {
 	case "search2", "search3":
 		return p.search(method)
 
+	case "getLyrics":
+		// Asked by name, not by ID. Apps show this text as it is, unlike that of getLyricsBySongId.
+		title, artist := p.q.Get("title"), p.q.Get("artist")
+		text, err := p.lyrics(title, artist)
+		return map[string]any{"lyrics": map[string]any{"title": title, "artist": artist, "value": text}}, err
+
 	case "getGenres":
 		return map[string]any{"genres": map[string]any{"genre": []any{}}}, nil
 	case "getStarred", "getStarred2":
@@ -325,7 +332,8 @@ func (p *player) may(b *openBand) (func(id int64) bool, error) {
 	return func(id int64) bool { return ids[id] }, err
 }
 
-// playlists are the setlists with at least one recording, newest gig first.
+// playlists are the setlists with at least one recording, newest gig first. The gigs still to come and the latest
+// one are followed by their other recordings, one playlist per kind; for all setlists that would be too long a list.
 func (p *player) playlists() ([]playerPlaylist, error) {
 	out := []playerPlaylist{}
 	err := p.bands(func(b *openBand, several bool) error {
@@ -341,6 +349,7 @@ func (p *player) playlists() ([]playerPlaylist, error) {
 		if err != nil {
 			return err
 		}
+		today, latest := time.Now().Format(time.DateOnly), true
 		for _, s := range list {
 			if !may(s.ID) {
 				continue
@@ -352,15 +361,22 @@ func (p *player) playlists() ([]playerPlaylist, error) {
 			if err != nil {
 				return err
 			}
-			x := p.fromSetlist(b, sl, rep)
-			if x.SongCount == 0 {
-				continue
+			kinds := []string{""}
+			if latest || s.Date >= today {
+				kinds = append(kinds, recording.Kinds...)
 			}
-			if several {
-				x.Name = p.reg.name(b.ID) + ": " + x.Name
+			latest = false
+			for _, kind := range kinds {
+				x, more := p.fromSetlist(b, sl, rep, kind)
+				if x.SongCount == 0 || kind != "" && !more {
+					continue
+				}
+				if several {
+					x.Name = p.reg.name(b.ID) + ": " + x.Name
+				}
+				x.Songs = nil
+				out = append(out, x)
 			}
-			x.Songs = nil
-			out = append(out, x)
 		}
 		return nil
 	})
@@ -369,8 +385,9 @@ func (p *player) playlists() ([]playerPlaylist, error) {
 
 func (p *player) playlist(id string) (out playerPlaylist, err error) {
 	bandID, rest, _ := cutID(id)
-	n, ok := parseStageID(rest)
-	if !ok {
+	setlistID, kind, ofKind := strings.Cut(rest, ".")
+	n, ok := parseStageID(setlistID)
+	if !ok || ofKind && !recording.Valid(kind) {
 		return out, errSubsonicNotFound
 	}
 	err = p.band(bandID, func(b *openBand) error {
@@ -392,20 +409,25 @@ func (p *player) playlist(id string) (out playerPlaylist, err error) {
 		if err != nil {
 			return err
 		}
-		out = p.fromSetlist(b, sl, rep)
+		out, _ = p.fromSetlist(b, sl, rep, kind)
 		return nil
 	})
 	return out, err
 }
 
 // fromSetlist lists what Practice plays: every song with its default recording, in setlist order, reserve included.
-func (p *player) fromSetlist(b *openBand, sl *editor.Setlist, rep *editor.Repertoire) playerPlaylist {
+// With a kind it lists all recordings of that kind instead; more tells whether there are others than the default ones.
+func (p *player) fromSetlist(b *openBand, sl *editor.Setlist, rep *editor.Repertoire, kind string) (out playerPlaylist, more bool) {
 	arr := make(map[int64]*editor.Arrangement, len(rep.Arrangements))
 	for i := range rep.Arrangements {
 		arr[rep.Arrangements[i].ID] = &rep.Arrangements[i]
 	}
 	changed := subsonicTime(sl.UpdatedAt)
-	out := playerPlaylist{ID: b.ID + "." + stagePrefix + strconv.FormatInt(sl.ID, 10), Name: sl.Name, Owner: p.id.User, Created: changed, Changed: changed, Songs: []playerSong{}}
+	out = playerPlaylist{ID: b.ID + "." + stagePrefix + strconv.FormatInt(sl.ID, 10), Name: sl.Name, Owner: p.id.User, Created: changed, Changed: changed, Songs: []playerSong{}}
+	if kind != "" {
+		out.ID += "." + kind
+		out.Name += " – " + kindNames[kind]
+	}
 	name := p.reg.name(b.ID)
 	for _, sec := range sl.Sections {
 		if sec.Kind == "excluded" {
@@ -413,13 +435,14 @@ func (p *player) fromSetlist(b *openBand, sl *editor.Setlist, rep *editor.Repert
 		}
 		for _, e := range sec.Entries {
 			a := arr[e.ArrangementID]
-			if a == nil || a.AudioID == 0 {
+			if a == nil {
 				continue
 			}
 			for _, r := range a.Recordings {
-				if r.MediaID != a.AudioID || !r.Linked {
+				if !r.Linked || kind == "" && !r.Default || kind != "" && r.Kind != kind {
 					continue
 				}
+				more = more || !r.Default
 				s := songOf(b.ID, name, a.Title, a.Artist, a.DurationSec, r)
 				s.Track = len(out.Songs) + 1
 				out.Songs = append(out.Songs, s)
@@ -428,7 +451,7 @@ func (p *player) fromSetlist(b *openBand, sl *editor.Setlist, rep *editor.Repert
 		}
 	}
 	out.SongCount = len(out.Songs)
-	return out
+	return out, more
 }
 
 func subsonicTime(updated string) string {
@@ -438,15 +461,20 @@ func subsonicTime(updated string) string {
 
 // ---------------------------------------------------------------- recordings
 
-// songOf describes a recording. Other recordings than the default one carry their label ("-1HT") in the title.
-func songOf(bandID, bandName, title, artist string, duration int, r editor.Recording) playerSong {
+// titleOf: other recordings than the default one carry their label ("-1HT") in the title.
+func titleOf(title string, r editor.Recording) string {
 	if r.Label != "" && !r.Default {
 		title += " (" + r.Label + ")"
 	}
+	return title
+}
+
+// songOf describes a recording.
+func songOf(bandID, bandName, title, artist string, duration int, r editor.Recording) playerSong {
 	ext := strings.ToLower(path.Ext(r.Path))
 	album := bandID + "." + r.Kind
 	return playerSong{
-		ID: bandID + "." + strconv.FormatInt(r.MediaID, 10), Parent: album, Title: title, Album: kindNames[r.Kind], AlbumID: album,
+		ID: bandID + "." + strconv.FormatInt(r.MediaID, 10), Parent: album, Title: titleOf(title, r), Album: kindNames[r.Kind], AlbumID: album,
 		Artist: artist, ArtistID: bandID, AlbumArtist: bandName, Size: r.Size, ContentType: media.AudioExt[ext], Suffix: strings.TrimPrefix(ext, "."),
 		Duration: duration, Path: bandName + "/" + kindNames[r.Kind] + "/" + path.Base(r.Path), Type: "music",
 	}
@@ -573,6 +601,55 @@ func (p *player) songs() ([]playerSong, error) {
 		songs = append(songs, a.Songs...)
 	}
 	return songs, err
+}
+
+// lyrics finds the text of a song by title and artist as the app knows them, "" if there is none.
+// Substitutes get the lyrics of the songs in their own setlists, as in the app.
+func (p *player) lyrics(title, artist string) (text string, err error) {
+	err = p.bands(func(b *openBand, _ bool) error {
+		if text != "" {
+			return nil
+		}
+		rep, err := editor.LoadRepertoire(p.ctx, b.Editor.DB())
+		if err != nil {
+			return err
+		}
+		for i := range rep.Arrangements {
+			a := &rep.Arrangements[i]
+			if a.Lyrics == "" || !strings.EqualFold(a.Artist, artist) || !hasTitle(a, title) {
+				continue
+			}
+			if p.id.person != 0 {
+				ids, err := b.Editor.SubstituteSetlists(p.ctx, p.id.person)
+				if err != nil {
+					return err
+				}
+				own, err := anySong(p.ctx, b.Editor, ids, func(x *editor.Arrangement) bool { return x.ID == a.ID })
+				if err != nil {
+					return err
+				}
+				if !own {
+					continue
+				}
+			}
+			html, ok := b.Lyrics.HTML(p.ctx, a.Lyrics)
+			if !ok {
+				continue
+			}
+			if text, err = richtext.PlainText(html); err != nil || text != "" {
+				return err
+			}
+		}
+		return nil
+	})
+	return text, err
+}
+
+// hasTitle reports whether title is what songOf calls the song or one of its recordings.
+func hasTitle(a *editor.Arrangement, title string) bool {
+	return strings.EqualFold(a.Title, title) || slices.ContainsFunc(a.Recordings, func(r editor.Recording) bool {
+		return strings.EqualFold(titleOf(a.Title, r), title)
+	})
 }
 
 func withoutSongs(albums []playerAlbum) []playerAlbum {

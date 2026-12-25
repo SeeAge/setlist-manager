@@ -41,7 +41,7 @@ export function buildTracks(entries, choices) {
         if (e.isHeader) { section = e.songName; return; }
         const audio = !e.isBreak && chosenAudio(e, choices);
         if (!audio?.url) return;
-        tracks.push({ row, section, title: e.songName, artist: e.artist || '', singer: e.singer || '',
+        tracks.push({ row, section, songId: e.songId || 0, title: e.songName, artist: e.artist || '', singer: e.singer || '',
             reserve: !!e.reserve, lyrics: e.lyricsFileName || '', audio, recordings: e.recordings || [] });
     });
     return tracks;
@@ -66,6 +66,42 @@ export function searchSongs(songs, text) {
         const all = [s.title, s.artist, ...s.recordings.flatMap(r => [displayPath(r.path), r.label || ''])].join(' ').toLowerCase();
         return words.every(w => all.includes(w));
     });
+}
+
+/** Shortest passage to repeat, in seconds; the server checks the same (internal/editor/marks.go). */
+export const MIN_PASSAGE = 0.5;
+
+/**
+ * Start and end of a passage in seconds within the song, null = not set yet. set: the one just tapped, which wins:
+ * a start after the end begins a new passage. null if the result is no passage.
+ */
+export function passage(start, end, set, duration) {
+    const limit = x => x === null ? null : Math.min(Math.max(0, x), Number.isFinite(duration) && duration > 0 ? duration : Infinity);
+    start = limit(start);
+    end = limit(end);
+    if (set === 'end' && start === null) start = 0;
+    if (start === null || end === null || end - start >= MIN_PASSAGE) return { start, end };
+    return set === 'start' ? { start, end: null } : null;
+}
+
+/** What to do at a position in a passage: jump back, or look again after wait ms (null: timeupdate is early enough). */
+export function passageStep(time, end, rate = 1) {
+    const left = (end - time) / (rate || 1);
+    if (left <= 0.01) return { jump: true, wait: null };
+    return { jump: false, wait: left < 0.5 ? Math.max(5, left * 1000) : null };
+}
+
+/** "Passage 2": the first number that no passage of the song has yet. */
+export function nextPassageName(marks, word) {
+    let n = 1;
+    while (marks.some(m => m.name === `${word} ${n}`)) n++;
+    return `${word} ${n}`;
+}
+
+/** 1:02.5, for the ends of a passage */
+export function formatTenths(sec) {
+    const tenths = Math.round(sec * 10);
+    return formatTime(tenths / 10) + (1.1).toLocaleString(locale)[1] + tenths % 10;
 }
 
 /**

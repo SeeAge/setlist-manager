@@ -15,15 +15,16 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/setlist"
 )
 
-// substituteAPI is the part of a band's API for the account of a substitute: all recordings, and read-only the
+// substituteAPI is the part of a band's API for the account of a substitute: all recordings and their own
+// passages to practice, and read-only the
 // setlists of the gigs they are entered in, with the lyrics and sheets of those songs. Everything that
 // is not listed here is refused, so a new route stays closed to them until somebody opens it.
 func substituteAPI(cfg Band, full http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	for _, pattern := range []string{
+	for _, pattern := range append([]string{
 		"GET /api/me", "GET /api/settings", "GET /api/print/sizes", "GET /api/print/columns", "GET /api/print/widths",
 		"GET /api/recordings", "GET /api/recordings/unassigned", "GET /api/transpose", "GET /api/media", "GET /api/media/{id}",
-	} {
+	}, markRoutes...) {
 		mux.Handle(pattern, full)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

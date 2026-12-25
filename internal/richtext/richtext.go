@@ -268,6 +268,25 @@ var imageHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // Parse reads HTML into paragraphs. Images are dropped.
 func Parse(s string) ([]Para, error) { return parse(s, false) }
 
+// PlainText returns the text of stored lyrics without any format, one line per paragraph or line break.
+func PlainText(s string) (string, error) {
+	paras, err := Parse(s)
+	if err != nil {
+		return "", err
+	}
+	var text strings.Builder
+	for _, p := range paras {
+		for _, r := range p.Runs {
+			if r.Break {
+				text.WriteByte('\n')
+			}
+			text.WriteString(r.Text)
+		}
+		text.WriteByte('\n')
+	}
+	return strings.TrimSpace(text.String()), nil
+}
+
 func parse(s string, images bool) ([]Para, error) {
 	if len(s) > MaxLength {
 		return nil, msg.New("the text is too long")

@@ -270,3 +270,24 @@ func TestUndoDeletedLyrics(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 }
+
+// Undoing the deletion of a song brings back what people marked for practicing.
+func TestUndoPracticeMarks(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	m := PracticeMark{SongID: 3, Name: "Chorus", StartMS: 1000, EndMS: 9000}
+	if err := s.AddMark(ctx, 7, &m); err != nil {
+		t.Fatal(err)
+	}
+	var step int64
+	if err := s.DeleteSong(WithStep(ctx, &step), 3, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.Marks(ctx, 7); len(list) != 0 {
+		t.Fatalf("left over: %+v", list)
+	}
+	mustUndo(t, s, step)
+	if list, _ := s.Marks(ctx, 7); !slices.Equal(list, []PracticeMark{m}) {
+		t.Fatalf("after undo: %+v", list)
+	}
+}

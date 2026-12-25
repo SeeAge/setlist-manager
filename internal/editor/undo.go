@@ -65,6 +65,7 @@ var undoTables = []undoTable{
 	{"arrangement_lyrics", []string{"arrangement_id", "lyrics_id", "position"}, 2, `arrangement_id ` + inArrangements},
 	{"arrangement_sheet", []string{"arrangement_id", "sheet_id"}, 2, `arrangement_id ` + inArrangements},
 	{"recording", []string{"arrangement_id", "media_file_id", "kind", "label"}, 2, `arrangement_id ` + inArrangements},
+	{"practice_mark", []string{"id", "user_id", "arrangement_id", "name", "start_ms", "end_ms"}, 1, `arrangement_id ` + inArrangements},
 	{"transition", []string{"from_arrangement_id", "to_arrangement_id", "note"}, 2,
 		`from_arrangement_id ` + inArrangements + ` OR to_arrangement_id ` + inArrangements},
 	{"medley_part", []string{"medley_song_id", "position", "part_song_id", "artist", "title"}, 2, `medley_song_id ` + inSongs},
@@ -81,8 +82,8 @@ const (
 	tArrangement
 	tCast
 	tFirstChild      // tables from here to tPins are plain child rows
-	tGigs       = 12 // gig_participant
-	tPins       = 13
+	tGigs       = 13 // gig_participant
+	tPins       = 14
 )
 
 type rowKey struct {

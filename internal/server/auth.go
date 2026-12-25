@@ -336,6 +336,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 			accountError(w, err)
 			return
 		}
+		deleteMarksOf(context.WithoutCancel(r.Context()), reg, id)
 		slog.Info("user deleted", "by", identityOf(r).User, "id", id)
 		w.WriteHeader(http.StatusNoContent)
 	}))

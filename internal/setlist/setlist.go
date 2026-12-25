@@ -26,6 +26,8 @@ type Entry struct {
 	Key      string `json:"key,omitempty"`
 	// Transpose is the number of semitones the keyboarder sets for this sheet; nil = unknown (or no sheet).
 	Transpose *int `json:"transpose,omitempty"`
+	// SongID is the version in the repertoire (arrangement.id, from the editor), 0 = unknown.
+	SongID int64 `json:"songId,omitempty"`
 	// IsHeader marks section rows such as "Set 1" (in the CSV: LyricsFileName == "Lyrics Link").
 	IsHeader bool `json:"isHeader,omitempty"`
 	// BPM is the tempo from the repertoire (from the editor; for the metronome), 0 = unknown.

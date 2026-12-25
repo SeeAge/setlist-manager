@@ -38,6 +38,7 @@ export function renderBands(app) {
     // The header names the current band, so it is drawn again after every change.
     const draw = () => { setTitle(t('Bands')); app.replaceChildren(page(t('Bands'), root)); };
 
+    let music = true; // there is a music folder to choose from
     let timer = 0; // keeps the state of the sync up to date
     async function reload() {
         let state;
@@ -47,6 +48,7 @@ export function renderBands(app) {
             return;
         }
         add.hidden = false;
+        music = state.music;
         const busy = state.bands.find(b => b.importing);
         list.replaceChildren(...state.bands.map(b => row(b, busy)));
         // Started here, but the page was left before the end: show what came of it.
@@ -94,7 +96,9 @@ export function renderBands(app) {
             h('div', { class: 'setlist-actions' },
                 !current && h('button', { type: 'button', class: 'button', onclick: () => switchBand(b.id) }, t('Open')),
                 h('button', { type: 'button', class: 'button', onclick: () => openNameForm(b) }, t('Rename')),
-                h('button', { type: 'button', class: 'button', onclick: () => openFolderForm(b) }, t('MP3 folder')),
+                // A band that still has a folder can always give it up.
+                music || b.folder || b.otherFolder ? h('button', { type: 'button', class: 'button', onclick: () => openFolderForm(b) }, t('MP3 folder'))
+                    : h('button', { type: 'button', class: 'button', disabled: true, title: t('There is no music folder on the server (SV_HOST_MUSIC). It is not needed: all MP3s are in the app.') }, t('MP3 folder')),
                 (b.folder || b.otherFolder) && h('button', { type: 'button', class: 'button', disabled: Boolean(busy), onclick: () => openImportForm(b) }, t('Take over MP3s')),
                 b.cloud && h('button', { type: 'button', class: 'button', onclick: () => openCloudForm(b) }, t('Nextcloud')),
                 b.first ? h('button', { type: 'button', class: 'button danger', disabled: true, title: t('The first band cannot be deleted.') }, t('Delete'))
@@ -128,7 +132,7 @@ export function renderBands(app) {
                 const options = { method: b ? 'PUT' : 'POST', body: { name: name.value } };
                 if (b) change(`/api/bands/${b.id}`, options, r => t('“{old}” is now called “{name}”.', { old: b.name, name: r.name }));
                 else change('/api/bands', options, r => [t('“{name}” created. “Open” switches to it; it is best to add the people there first.', { name: r.name }),
-                    t('MP3s can be uploaded under “Audio”; to use an existing folder, choose “MP3 folder” here.')]);
+                    music ? t('MP3s can be uploaded under “Audio”; to use an existing folder, choose “MP3 folder” here.') : t('MP3s can be uploaded under “Audio”.')]);
             },
         }, h('h2', {}, b ? t('Rename {name}', { name: b.name }) : t('New band')),
             h('div', { class: 'ed-fields' }, h('label', {}, t('Name'), name)),

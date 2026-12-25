@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -87,6 +88,19 @@ func cleanBandName(name string) (string, error) {
 		return "", msg.New("the name contains invalid characters")
 	}
 	return name, nil
+}
+
+// hasMusic reports whether there is a music folder to choose from. Without SV_HOST_MUSIC Docker mounts an empty one.
+// A folder that cannot be read counts, so that choosing shows the error.
+func hasMusic(files BandFiles) bool {
+	if files.Music() == "" {
+		return false
+	}
+	top, err := files.Folder(".")
+	if err != nil {
+		return !errors.Is(err, ErrNoFolder) && !errors.Is(err, fs.ErrNotExist)
+	}
+	return len(top.Folders) > 0 || top.Files > 0
 }
 
 // within reports whether p is the folder dir or lies in it.
@@ -185,7 +199,7 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 			httpError(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"bands": bands, "deleted": deleted})
+		writeJSON(w, http.StatusOK, map[string]any{"bands": bands, "deleted": deleted, "music": hasMusic(files)})
 	}))
 
 	folderError := func(w http.ResponseWriter, err error) {

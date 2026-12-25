@@ -46,3 +46,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t setlist-manager .
+      # Without them the app trusts no HTTPS server, and the sync with a Nextcloud fails.
+      - run: docker run --rm --entrypoint test setlist-manager -s /etc/ssl/certs/ca-certificates.crt

@@ -1,5 +1,5 @@
 // Audio (#/audio): the repertoire with one column per kind of recording (original, transposed, rehearsal ...),
-// played right on the page. Files of the MP3 folder are only linked; files uploaded here can be renamed and deleted.
+// played right on the page. Files of the MP3 folder are only linked; files in the app can be renamed and deleted.
 // Viewing and listening work for everyone signed in, changes need the role repertoire (or admin).
 import { serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
@@ -162,7 +162,7 @@ export function renderAudio(app) {
     function fileDialog(path) {
         const using = songs.filter(s => s.recordings.some(r => r.path === path)).map(s => s.title);
         const ext = path.match(/\.\w+$/)[0];
-        const name = h('input', { type: 'text', value: displayPath(path).slice(0, -ext.length), required: true, maxlength: 150 });
+        const name = h('input', { type: 'text', value: fileName(path), required: true, maxlength: 150 });
         const remove = h('button', { type: 'button', class: 'button small danger', onclick: async () => {
             if (!await confirmDelete(t('Delete file?'), using.length
                 ? t('The file is deleted from the server and taken away from: {songs}. This cannot be undone.', { songs: using.join(', ') })

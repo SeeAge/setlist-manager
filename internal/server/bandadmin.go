@@ -27,6 +27,8 @@ type BandFiles interface {
 	Deleted(ctx context.Context) ([]DeletedBand, error)
 	// Folder looks into a folder of the music folder all bands share, "." = the music folder itself.
 	Folder(folder string) (MusicFolder, error)
+	// Music is the music folder on the server, "" = none.
+	Music() string
 	// Choose makes a folder of the music folder the MP3 folder of the band, "" = none.
 	Choose(ctx context.Context, b Band, folder string) error
 	// Restore brings a deleted band back; ErrNoBand if folder is not one of Deleted.
@@ -68,6 +70,7 @@ type managedBand struct {
 	Users    int    `json:"users"`
 	Folder   string `json:"folder"`      // MP3 folder in the music folder, "" = none
 	Outside  string `json:"otherFolder"` // MP3 folder in use that was not chosen in the app
+	Import   bool   `json:"importing"`   // the MP3 folder is being taken over
 }
 
 func cleanBandName(name string) (string, error) {
@@ -155,8 +158,11 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 				httpError(w, http.StatusInternalServerError, err)
 				return
 			}
-			if m.Folder == "" && b.Media != nil {
-				m.Outside = b.Media.Root()
+			if b.Media != nil {
+				if m.Folder == "" {
+					m.Outside = b.Media.Root()
+				}
+				m.Import = b.Media.ImportState().Running
 			}
 			bands = append(bands, m)
 		}
@@ -202,6 +208,29 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 		rep, _ := b.Media.Scan(ctx) // an error is shown in the state of the MP3s
 		slog.Info("MP3 folder chosen", "by", identityOf(r).User, "band", b.ID, "folder", req.Folder)
 		writeJSON(w, http.StatusOK, map[string]int{"files": rep.Files, "linked": rep.Linked})
+	}))
+
+	// Taking over the MP3 folder runs in the background, GET tells how far it is.
+	mux.HandleFunc("POST /api/bands/{id}/import", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		b, ok := reg.find(r.PathValue("id"))
+		if !ok || b.Media == nil {
+			httpError(w, http.StatusNotFound, ErrNoBand)
+			return
+		}
+		if err := b.Media.StartImport(files.Music()); err != nil {
+			httpError(w, http.StatusBadRequest, err)
+			return
+		}
+		slog.Info("taking over the MP3 folder", "by", identityOf(r).User, "band", b.ID, "dir", b.Media.Root())
+		writeJSON(w, http.StatusAccepted, b.Media.ImportState())
+	}))
+	mux.HandleFunc("GET /api/bands/{id}/import", admin(func(w http.ResponseWriter, r *http.Request) {
+		b, ok := reg.find(r.PathValue("id"))
+		if !ok || b.Media == nil {
+			httpError(w, http.StatusNotFound, ErrNoBand)
+			return
+		}
+		writeJSON(w, http.StatusOK, b.Media.ImportState())
 	}))
 
 	mux.HandleFunc("POST /api/bands", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {

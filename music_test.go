@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SeeAge/setlist-manager/internal/db"
+	"github.com/SeeAge/setlist-manager/internal/media"
 	"github.com/SeeAge/setlist-manager/internal/server"
 )
 
@@ -59,6 +61,51 @@ func TestChooseMusicFolder(t *testing.T) {
 	s.want(200, "PUT", "/api/bands/duo/folder", `{"folder":""}`)
 	if got := s.want(200, "GET", "/bands/duo/api/media/files", ""); strings.Contains(got, "mp3") {
 		t.Fatalf("files without a folder: %s", got)
+	}
+}
+
+func TestTakeOverMP3s(t *testing.T) {
+	s := newBandServer(t)
+	for _, f := range []string{"Loud/Repertoire/Angels.mp3", "Loud/Repertoire/Lite/Hallelujah.mp3", "Duo/Zombie.mp3"} {
+		p := s.music.at(f)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const api = "/api/bands/" + defaultBandID
+	s.want(400, "POST", api+"/import", "") // no folder chosen
+	s.want(404, "POST", "/api/bands/nobody/import", "")
+	s.want(404, "GET", "/api/bands/nobody/import", "")
+
+	// A song uses a file of the other band's folder.
+	s.want(200, "PUT", api+"/folder", `{"folder":"Duo"}`)
+	s.want(201, "POST", "/api/recordings", `[{"arrangementId":1,"path":"Zombie.mp3","kind":"original"}]`)
+	s.want(200, "PUT", api+"/folder", `{"folder":"Loud/Repertoire"}`)
+	s.want(202, "POST", api+"/import", "")
+	var state media.ImportState
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if err := json.Unmarshal([]byte(s.want(200, "GET", api+"/import", "")), &state); err != nil {
+			t.Fatal(err)
+		}
+		if !state.Running {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("still running: %+v", state)
+		}
+	}
+	if !state.Done || state.Copied != 3 || len(state.Found) != 1 || state.Found[0] != "Duo/Zombie.mp3" || len(state.Missing) != 0 {
+		t.Fatalf("%+v", state)
+	}
+	if got := s.want(200, "GET", "/api/media/files", ""); got != `["app:/Angels.mp3","app:/Zombie.mp3","app:/Lite/Hallelujah.mp3"]`+"\n" {
+		t.Fatalf("files: %s", got)
+	}
+	if got := s.want(200, "GET", "/api/recordings", ""); !strings.Contains(got, `"path":"app:/Zombie.mp3"`) {
+		t.Fatalf("recordings: %s", got)
+	}
+	if got := s.want(200, "GET", "/api/bands/manage", ""); !strings.Contains(got, `"folder":"","otherFolder":"","importing":false`) {
+		t.Fatalf("manage: %s", got)
 	}
 }
 

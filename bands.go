@@ -190,6 +190,7 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (s
 			if transposer != nil {
 				transposer.Close()
 			}
+			library.Close()
 			select {
 			case <-stopped:
 			case <-time.After(5 * time.Second): // slow network folder

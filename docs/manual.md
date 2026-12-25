@@ -322,7 +322,8 @@ A table of the repertoire with one column per kind of recording: **original**, *
 
 The files come from two places, one of them is enough:
 
-- **Uploaded in the app:** stored in the folder `audio` of the band (`data/bands/<id>/audio`). They can be renamed and deleted on this page.
+- **In the app:** uploaded here or taken over from the MP3 folder (“Bands” → “Take over MP3s”), stored in the folder `audio` of the band
+  (`data/bands/<id>/audio`). They can be renamed and deleted on this page.
 - **MP3 folder** (chosen under “Bands”), for example in a Nextcloud: the app only reads it. Rename and delete those files where they are.
 
 - **Listening:** tap a recording to play it in the bar at the bottom. Another recording of the same song goes on at the same place, to compare them.
@@ -438,7 +439,7 @@ Every band is a folder under `data/bands`. The first band of a new installation 
 ```
 data/bands/first-band/setlist.sqlite  first band
 data/bands/second-band/setlist.sqlite   another band
-data/bands/second-band/audio            MP3s uploaded in the app
+data/bands/second-band/audio            MP3s in the app
 data/bands/second-band/lyrics           optional: DOCX files for the first import
 data/users.sqlite                       users of all bands
 ```
@@ -450,8 +451,15 @@ data/users.sqlite                       users of all bands
     and is never used twice, not even after deleting.
   - **Rename** only changes the displayed name; folder, address, users and setlists saved offline stay valid.
   - **MP3 folder** chooses a subfolder of the common music folder (`SV_MUSIC_DIR`), without a restart. Several bands may use the same one.
+    After files or folders were moved or renamed there, choose the folder again.
     It is stored in `app_setting` as `media.folder`, relative to the music folder. Without one the band only has the MP3s uploaded in the app
     (and files put into `<band folder>/media` by hand).
+  - **Take over MP3s** copies all files of the MP3 folder, with their subfolders, into the folder `audio` of the band. After that all MP3s of the band are
+    in the app and it has no MP3 folder any more. The MP3 folder is only read. MP3s that songs use and that lie elsewhere in the music folder (moved, or in the
+    folder of another band) are recognized by their file name and copied too. It runs in the background; the songs only change to the copies when all of them are there. If
+    it fails or the server is restarted, everything stays as it was, and starting it again goes on with the copies made so far.
+    The files need the same space once more, also in backups of the data folder.
+    API: `POST /api/bands/<id>/import` starts it, `GET` tells how far it is.
   - **Delete** asks for the name as confirmation and moves the folder to `data/bands/_geloescht/<id>_<time>`.
     It can be restored under “Deleted bands”. The data is only gone for good once this folder is deleted
     by hand. MP3s in the music folder are not touched.

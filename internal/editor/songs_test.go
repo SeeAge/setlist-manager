@@ -3,6 +3,7 @@ package editor
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -81,6 +82,40 @@ func TestSongCRUD(t *testing.T) {
 	}
 	if _, err := s.GetSong(ctx, 3); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSongSetlists(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	unused, err := s.GetSong(ctx, 3)
+	if err != nil || unused.UsedIn != 0 || unused.Setlists == nil || len(unused.Setlists) != 0 {
+		t.Fatalf("unused song: %+v, %v", unused, err)
+	}
+	song := []Entry{{ArrangementID: 3}}
+	create := func(date string, sections ...Section) int64 {
+		t.Helper()
+		id, err := s.Create(ctx, &Setlist{Gig: Gig{Date: date}, Name: "Gig " + date, Sections: sections}, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	newer := create("2026-12-24", Section{Kind: "set", Name: "Set 1", Entries: []Entry{{ArrangementID: 3}, {ArrangementID: 1}, {ArrangementID: 3}}},
+		Section{Kind: "reserve", Name: "Reserve", Entries: song})
+	older := create("2026-05-01", Section{Kind: "set", Name: "Set 1"}, Section{Kind: "set", Name: "Set 2", Entries: song})
+	create("2026-06-01", Section{Kind: "set", Name: "Set 1", Entries: []Entry{{ArrangementID: 1}}})
+
+	d, err := s.GetSong(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []SetlistRef{
+		{ID: newer, Name: "Gig 2026-12-24", Date: "2026-12-24", Sections: []string{"Set 1", "Reserve"}},
+		{ID: older, Name: "Gig 2026-05-01", Date: "2026-05-01", Sections: []string{"Set 2"}},
+	}
+	if d.UsedIn != 2 || !reflect.DeepEqual(d.Setlists, want) {
+		t.Fatalf("got %d %+v, want %+v", d.UsedIn, d.Setlists, want)
 	}
 }
 

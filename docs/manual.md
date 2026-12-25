@@ -182,6 +182,8 @@ The repertoire as a table and a form for editing, directly on the database.
   “All”/“?”/“no vocals”, guitar tuning as a list, which substitutes can play it, fixed transitions and file names for
   lyrics and MP3. Save with the button or Ctrl+S; unsaved changes are not lost when you switch songs.
   Title and × stay at the top while scrolling; next to “Save” at the bottom, “Close” closes the side panel.
+- **From the song to its setlists:** “Used in … setlists” at the top of the side panel unfolds the setlists with this version,
+  newest gig first, with the set the song is in. A tap opens the setlist; “← Setlist” in the repertoire leads back to it.
 - **The title in repertoire and setlist** is formed automatically from title and variant (“Angels” + “L” = “Angels (L)”) and is
   read-only in the form. Changing the title renames all versions of the song. Every title exists only once per band;
   two different songs with the same name need a variant to tell them apart.

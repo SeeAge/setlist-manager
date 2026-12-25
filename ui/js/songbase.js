@@ -16,6 +16,7 @@ import {
     COLUMN_VALUES, filterColumns, activeColumnFilters, columnValues, menuToHidden,
     startNotes, singerChoices, onlyPlays, cellValue, applyCell, lengthToTime, ROW_FIELDS, WORK_FIELDS,
 } from './songbase-core.js';
+import { sectionText } from './data-texts.js';
 import { displayPath } from './player-core.js';
 
 const TUNINGS = ['E', 'Es', 'D', 'DD', 'DDs', 'A'];
@@ -24,6 +25,7 @@ const TUNINGS = ['E', 'Es', 'D', 'DD', 'DDs', 'A'];
 // edit: cells of the table are inputs ("Direkt bearbeiten").
 const view = { query: '', genre: '', singer: 0, status: 'active', kind: 'songs', sub: 0, subState: 'all', sort: 'title', dir: 1, cols: {}, edit: false };
 const LONG_PRESS_MS = 450;
+let setlistsOpen = false; // list of setlists in the side panel, stays unfolded from song to song
 let prefill = null; // song for #/songs/new ("New version")
 
 // Own changes since the page was loaded, for undo and redo: { id, label }. The server keeps what each step
@@ -1272,7 +1274,7 @@ export function renderSongbase(app, sel) {
             h('h2', {}, cur.id ? cur.title : t('New song')),
             h('button', { type: 'button', class: 'icon', title: t('Close (Esc)'), onclick: close }, '×'));
         const info = h('div', { class: 'hint sb-info' },
-            cur.id ? tn(cur.usedIn, 'Used in {n} setlist.', 'Used in {n} setlists.') : '',
+            cur.id && usedInSetlists(cur),
             ...(cur.siblings.length ? [t(' Other versions: '), ...cur.siblings.flatMap((s, i) => [i ? ', ' : '',
                 h('a', { href: `#/songs/${s.id}`, class: s.active ? null : 'inactive' }, s.title)])] : []));
         const actions = h('div', { class: 'sb-actions' },
@@ -1300,6 +1302,18 @@ export function renderSongbase(app, sel) {
             },
         });
         return state;
+    }
+
+    /** "Used in 3 setlists.", unfolds into links to these setlists. */
+    function usedInSetlists(song) {
+        const text = tn(song.usedIn, 'Used in {n} setlist.', 'Used in {n} setlists.');
+        if (!song.setlists.length) return text;
+        const date = d => new Date(d + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+        return h('details', { class: 'sb-used', open: setlistsOpen, ontoggle: e => { setlistsOpen = e.currentTarget.open; } },
+            h('summary', { title: t('Show the setlists with this song') }, text),
+            h('ul', {}, song.setlists.map(s => h('li', {},
+                h('a', { href: `#/editor/${s.id}`, title: t('Open setlist'), onclick: leaveGuard }, [s.date && date(s.date), s.name].filter(Boolean).join(' · ')),
+                ' ', h('span', {}, s.sections.map(sectionText).join(', '))))));
     }
 
     // ------------------------------------------------------------ bulk form (several songs)

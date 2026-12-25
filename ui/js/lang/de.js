@@ -638,6 +638,7 @@ const texts = {
     'New song': 'Neuer Song',
     'Close (Esc)': 'Schließen (Esc)',
     'Used in {n} setlists.': { one: 'Steht in {n} Setliste.', other: 'Steht in {n} Setlisten.' },
+    'Show the setlists with this song': 'Setlisten mit diesem Song anzeigen',
     ' Other versions: ': ' Weitere Fassungen: ',
     'Copy as another version of the same song': 'Kopie als weitere Fassung desselben Songs',
     'New version': 'Neue Fassung',

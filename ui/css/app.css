@@ -789,6 +789,12 @@ button.icon.add { color: var(--accent); border-color: var(--border); }
 .sb-panel-head h2 { color: var(--text); flex: 1; margin: .3rem 0; font-size: 1.2rem; }
 .sb-info a, .sb-form .hint a { color: var(--tool); }
 .sb-info a.inactive { opacity: .6; }
+.sb-used summary { cursor: pointer; padding: .3rem 0; }
+.sb-used summary:hover { color: var(--text); }
+.sb-used ul { list-style: none; margin: 0 0 .4rem; padding: 0; max-height: 40vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.sb-used li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .8rem; padding: 0 .6rem; }
+.sb-used li + li { border-top: 1px solid var(--border); }
+.sb-used li a { padding: .45rem 0; }
 .sb-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .sb-form section { border-top: 1px solid var(--border); padding: .5rem 0 .8rem; }
 .sb-form h3 { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; margin: .4rem 0 .6rem; }

@@ -5,8 +5,9 @@
 name: setlist-manager
 services:
   setlist-manager:
+    # Built from the source code in this folder, or with SV_IMAGE in .env the ready-made image from ghcr.io.
     build: .
-    image: setlist-manager:latest
+    image: "${SV_IMAGE:-setlist-manager:latest}"
     container_name: setlist-manager
     restart: unless-stopped
     ports:

@@ -1,7 +1,7 @@
 # Installing Setlist-Manager on a Synology NAS
 
 Instructions for DSM 7.2 with **Container Manager**. The container is built from the source code on the
-Synology (so it fits Intel and ARM models). Menu names are those of the English DSM.
+Synology (so it fits Intel and ARM models); a ready-made image is available too, see step 8. Menu names are those of the English DSM.
 
 Folders on the Synology:
 
@@ -179,6 +179,28 @@ database or the `.env` with passwords, paths and port.
   Or by SSH: `sudo sh /volume1/docker/setlist-manager/app/synology/update.sh`
 - The devices show “Reload” the next time they are opened with internet.
 - To change the port or reset the admin password: edit `.env` and run `update.sh -f`.
+
+### Ready-made image instead of building
+
+GitHub publishes an image for Intel and ARM. With it the Synology only downloads instead of building.
+The Git clone stays, because `docker-compose.yml` and `update.sh` come from it.
+
+1. Add one line to `.env`:
+
+   ```sh
+   SV_IMAGE=ghcr.io/seeage/setlist-manager:dev
+   ```
+
+   | Tag | Contents |
+   |---|---|
+   | `dev` | latest version of `main`, after all tests have passed |
+   | `latest`, `v2`, `v2.0`, `v2.0.0` | releases, from the first release after v1.1.0 on |
+
+2. Run `update.sh` as usual. It downloads the image and replaces the container; the data and all other settings stay.
+
+After a merge it takes some minutes until GitHub has published the new image; `update.sh` tells you if it is still missing.
+In Container Manager do not use **Action → Build** then, as that builds from the source code again.
+To go back to building, remove the line and run `update.sh -f`.
 
 ### Without Git
 

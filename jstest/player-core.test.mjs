@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenAudio, recordingName, searchSongs, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, passage, passageStep, nextPassageName, formatTenths } from '../ui/js/player-core.js';
+import { chosenAudio, filesFor, recordingName, searchSongs, songsFor, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, passage, passageStep, nextPassageName, formatTenths } from '../ui/js/player-core.js';
 
 const a = (url, size = 1) => ({ url, size });
 const entries = [
@@ -91,4 +91,20 @@ test('names and times of passages', () => {
     assert.equal(nextPassageName([{ name: 'Stelle 1' }, { name: 'Refrain' }, { name: 'Stelle 3' }], 'Stelle'), 'Stelle 2');
     assert.equal(formatTenths(62.46), '1:02,5');
     assert.equal(formatTenths(59.97), '1:00,0');
+});
+
+test('a file can be assigned to several songs', () => {
+    const rec = (path, linked = true) => ({ path, linked, kind: 'original' });
+    const songs = [
+        { id: 1, songId: 1, active: true, title: 'Angels', recordings: [rec('Angels.mp3'), rec('gone.mp3', false)] },
+        { id: 2, songId: 2, active: true, title: 'I Will Survive', recordings: [rec('Survive.mp3')] },
+        { id: 3, songId: 2, active: true, title: 'I Will Survive (short)', recordings: [] },
+        { id: 4, songId: 4, active: false, title: 'Old', recordings: [rec('Survive.mp3')] },
+    ];
+    const free = [{ path: 'Zombie.mp3', kind: 'original', songs: [] }, { path: 'Survive live.mp3', kind: 'live', songs: [3] }];
+    assert.deepEqual(filesFor(songs[2], free, songs).map(f => [f.path, f.usedBy]),
+        [['Survive live.mp3', []], ['Survive.mp3', ['I Will Survive', 'Old']], ['Zombie.mp3', []], ['Angels.mp3', ['Angels']]]);
+    assert.deepEqual(filesFor(songs[1], free, songs).map(f => f.path), ['Zombie.mp3', 'Survive live.mp3', 'Angels.mp3']);
+    assert.deepEqual(songsFor({ path: 'Survive.mp3', songs: [] }, songs).map(s => s.id), [3, 1]);
+    assert.deepEqual(songsFor({ path: 'Zombie.mp3', songs: [2] }, songs).map(s => s.id), [2, 1, 3]);
 });

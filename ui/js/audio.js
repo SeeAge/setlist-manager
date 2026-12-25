@@ -8,7 +8,7 @@ import { columnWidths, deviceWidths } from './column-widths.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, toolButton, viewButtons } from './nav.js';
-import { KINDS, displayPath, formatTime, isOwnFile, searchSongs, startVolume } from './player-core.js';
+import { KINDS, displayPath, filesFor, formatTime, isOwnFile, searchSongs, songsFor, startVolume } from './player-core.js';
 import { VOLUME_KEY, icon, setIcon } from './player.js';
 
 const MAX_STEPS = 100;
@@ -323,14 +323,20 @@ export function renderAudio(app) {
         const kind = kindSelect(rec.kind), label = labelInput(rec.label || '');
         const def = h('input', { type: 'checkbox', checked: rec.default, disabled: rec.default });
         const path = `/api/recordings/${song.id}/${rec.mediaId}`;
+        const others = songs.filter(s => s.id !== song.id && s.recordings.some(r => r.mediaId === rec.mediaId)).map(s => s.title);
         const close = openDialog(song.title, t('Save'),
             () => send(song.title, path, { method: 'PUT', body: { kind: kind.value, label: label.value, default: def.checked } }),
             h('p', { class: 'hint au-path' }, displayPath(rec.path)),
+            others.length > 0 && h('p', { class: 'hint' }, t('Also used by: {songs}', { songs: others.join(', ') })),
             field(t('Type'), kind), field(t('Name (optional)'), label),
             h('label', { class: 'check' }, def, t('Default in Practice')),
             h('p', {}, h('button', {
                 type: 'button', class: 'button small danger', onclick: async () => { if (await send(song.title, path, { method: 'DELETE' })) close(); },
             }, t('Remove from song')), ' ', h('span', { class: 'hint' }, t('The file itself stays.'))),
+            rec.linked && files && h('p', {}, h('button', { type: 'button', class: 'button small', onclick: () => {
+                close();
+                addDialog({ file: { path: rec.path, kind: rec.kind, label: rec.label, songs: [] } });
+            } }, t('Use for other songs too …'))),
             !canTranspose && rec.kind === 'original' && h('p', { class: 'hint' }, noTools()),
             canTranspose && rec.linked && rec.kind !== 'transposed' && h('p', {}, h('button', {
                 type: 'button', class: 'button small', onclick: () => { close(); transposeDialog(song, rec); } }, t('Transpose …'))),
@@ -339,49 +345,59 @@ export function renderAudio(app) {
                 : !isOwnFile(rec.path) && h('p', { class: 'hint' }, t('This file is in the MP3 folder. The app only reads it; rename or delete it there.')));
     }
 
-    /** Assigns a file to a song: from a cell (song and kind are known) or from the list of files (file is known). */
+    /**
+     * Assigns a file to songs: from a cell (song and kind are known, the file is chosen) or from a file (the songs are chosen).
+     * file: { path, kind, label, songs }, songs = ids suggested for it. Several songs can share a file.
+     */
     function addDialog({ song, kind, file }) {
         let chosen = file;
         const kinds = kindSelect(kind || file.kind), label = labelInput(file?.label || '');
-        const songSelect = !song && h('select', { required: true }, h('option', { value: '' }, t('Choose a song')),
-            songs.filter(s => s.active).map(s => h('option', { value: s.id, selected: file.songs[0] === s.id }, s.title)));
-        const filter = h('input', { type: 'search', placeholder: t('Search files'), oninput: () => drawFiles() });
-        const list = h('div', { class: 'au-choose', role: 'radiogroup', 'aria-label': t('File') });
+        const items = song ? filesFor(song, files, songs) : songsFor(file, songs);
+        const checked = new Set(song ? [] : items.filter(s => file.songs.includes(s.id)));
+        const searchText = song ? t('Search: title, file') : t('Search songs');
+        const filter = h('input', { type: 'search', placeholder: searchText, 'aria-label': searchText, oninput: () => drawList() });
+        const list = h('div', { class: 'au-choose', role: song ? 'radiogroup' : 'group', 'aria-label': song ? t('File') : t('Songs') });
         // From a cell a new file can be uploaded right away, instead of choosing one that is there.
         const fresh = song && canUpload && h('input', { type: 'file', accept: AUDIO_TYPES, onchange: () => {
             const has = fresh.files.length > 0;
             choose.hidden = has;
-            if (has) { chosen = null; drawFiles(); }
+            if (has) { chosen = null; drawList(); }
         } });
-        const choose = h('div', { class: 'au-pick' });
-        function drawFiles() {
+        const fileRow = f => h('label', {},
+            h('input', { type: 'radio', name: 'au-file', checked: f === chosen, onchange: () => { chosen = f; if (!label.value) label.value = f.label || ''; } }),
+            h('span', {}, displayPath(f.path), f.usedBy.length > 0 && h('span', { class: 'hint au-used' }, t('Used by: {songs}', { songs: f.usedBy.join(', ') }))));
+        const songRow = s => h('label', {},
+            h('input', { type: 'checkbox', checked: checked.has(s), onchange: e => { if (e.target.checked) checked.add(s); else checked.delete(s); } }),
+            h('span', {}, s.title, s.artist && h('span', { class: 'hint au-used' }, s.artist)));
+        function drawList() {
             const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
-            const hits = files.filter(f => words.every(w => displayPath(f.path).toLowerCase().includes(w)))
-                .sort((a, b) => b.songs.includes(song.id) - a.songs.includes(song.id));
-            list.replaceChildren(...hits.slice(0, MAX_FILES).map(f => h('label', {},
-                h('input', { type: 'radio', name: 'au-file', checked: f === chosen, onchange: () => { chosen = f; if (!label.value) label.value = f.label || ''; } }), h('span', {}, displayPath(f.path)))));
-            if (!hits.length) list.append(h('p', { class: 'hint' }, t('No file without a song matches.')));
-            if (hits.length > MAX_FILES) list.append(h('p', { class: 'hint' }, t('More files: please search.')));
+            const text = song ? f => [displayPath(f.path), ...f.usedBy].join(' ') : s => `${s.title} ${s.artist}`;
+            const hits = items.filter(x => words.every(w => text(x).toLowerCase().includes(w)));
+            list.replaceChildren(...hits.slice(0, song ? MAX_FILES : hits.length).map(song ? fileRow : songRow));
+            if (!hits.length) list.append(h('p', { class: 'hint' }, song ? t('No file matches.') : t('No song matches.')));
+            if (song && hits.length > MAX_FILES) list.append(h('p', { class: 'hint' }, t('More files: please search.')));
         }
-        if (song) { choose.append(field(fresh ? t('or choose one that is there') : t('File'), filter), list); drawFiles(); }
+        const choose = h('div', { class: 'au-pick' }, field(!song ? t('Songs') : fresh ? t('or choose one that is there') : t('File'), filter), list);
+        drawList();
         const transposed = song && kind === 'transposed';
         const original = transposed && song.recordings.find(r => r.kind === 'original' && r.linked);
+        const entry = (target, path) => ({ arrangementId: target.id, path, kind: kinds.value, label: label.value });
         const close = openDialog(song ? song.title : fileName(file.path), t('Assign'), () => {
-            const target = song || songs.find(s => s.id === Number(songSelect.value));
             if (fresh && fresh.files.length) {
                 const file = fresh.files[0];
-                return send(target.title, async () => {
+                return send(song.title, async () => {
                     status.textContent = t('Uploading {name} …', { name: file.name });
-                    return ['/api/recordings', { method: 'POST', body: [{ arrangementId: target.id, path: await upload(file), kind: kinds.value, label: label.value }] }];
+                    return ['/api/recordings', { method: 'POST', body: [entry(song, await upload(file))] }];
                 });
             }
-            if (!chosen) { show(''); filter.focus(); return false; }
-            return assign(target.title, [{ arrangementId: target.id, path: chosen.path, kind: kinds.value, label: label.value }]);
+            if (song ? !chosen : !checked.size) { show(''); filter.focus(); return false; }
+            return song ? assign(song.title, [entry(song, chosen.path)]) : assign(fileName(file.path), [...checked].map(s => entry(s, file.path)));
         },
         transposed && !(original && canTranspose) && h('p', { class: 'hint' }, canTranspose
             ? t('Assign a file in the column Original first, then the app can make the transposed recording from it.') : noTools()),
         original && canTranspose && h('p', {}, h('button', { type: 'button', class: 'button', onclick: () => { close(); transposeDialog(song, original); } }, t('Make it from the original …'))),
-        song ? [fresh && field(t('Upload a new file'), fresh), choose] : [h('p', { class: 'hint au-path' }, displayPath(file.path)), field(t('Song'), songSelect)],
+        !song && h('p', { class: 'hint au-path' }, displayPath(file.path)),
+        fresh && field(t('Upload a new file'), fresh), choose,
         field(t('Type'), kinds), field(t('Name (optional)'), label));
     }
 

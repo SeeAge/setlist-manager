@@ -367,3 +367,19 @@ func addDefaultRecording(ctx context.Context, tx *sql.Tx, arrangementID int64) e
 		arrangementID, media, kind, nullIfEmpty(label))
 	return err
 }
+
+// TagNamer reads title and artist from the names of files, with the help of the songs. files are all the band has.
+func (s *Store) TagNamer(ctx context.Context, files []string) (*recording.Namer, error) {
+	list, err := s.ListRecordings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	songs := make([]recording.Song, len(list))
+	for i, x := range list {
+		songs[i] = recording.Song{ID: x.ID, Title: x.Title, Artist: x.Artist}
+		for _, r := range x.Recordings {
+			songs[i].Files = append(songs[i].Files, r.Path)
+		}
+	}
+	return recording.NewNamer(songs, files), nil
+}

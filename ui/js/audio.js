@@ -58,6 +58,7 @@ export function renderAudio(app) {
     const count = h('span', { class: 'hint' });
     const picker = h('input', { type: 'file', multiple: true, accept: AUDIO_TYPES, hidden: true, onchange: () => { const list = [...picker.files]; picker.value = ''; uploadAll(list); } });
     const uploadBtn = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => picker.click() }, t('Upload MP3s'));
+    const tagsBtn = h('button', { type: 'button', class: 'button', hidden: true, title: t('Set title and artist in the MP3s from the file names'), onclick: () => tagsDialog() }, t('ID3 tags …'));
     const body = h('tbody');
     const table = h('table', { class: 'au-table', hidden: true },
         h('thead', {}, h('tr', {}, h('th', { 'data-col': 'song' }, t('Song')), Object.entries(KINDS).map(([kind, name]) => h('th', { 'data-col': kind }, name)))), body);
@@ -68,8 +69,8 @@ export function renderAudio(app) {
         undoBtn.hidden = redoBtn.hidden = !editable;
         undoBtn.disabled = busy || !undo.length;
         redoBtn.disabled = busy || !redo.length;
-        uploadBtn.hidden = !canUpload;
-        uploadBtn.disabled = busy;
+        uploadBtn.hidden = tagsBtn.hidden = !canUpload;
+        uploadBtn.disabled = tagsBtn.disabled = busy;
         undoBtn.title = t('Undo (Ctrl+Z)') + (undo.length ? ` – ${undo.at(-1).label}` : '');
         redoBtn.title = t('Redo (Ctrl+Y)') + (redo.length ? ` – ${redo.at(-1).label}` : '');
     }
@@ -158,11 +159,15 @@ export function renderAudio(app) {
     }
     let showFiles = false, uploadError = '';
 
-    /** Rename or delete an uploaded file. */
-    function fileDialog(path) {
+    const isMp3 = path => /\.mp3$/i.test(path);
+
+    /** Rename or delete an uploaded file, or change title and artist in it. */
+    async function fileDialog(path) {
         const using = songs.filter(s => s.recordings.some(r => r.path === path)).map(s => s.title);
-        const ext = path.match(/\.\w+$/)[0];
         const name = h('input', { type: 'text', value: fileName(path), required: true, maxlength: 150 });
+        const newName = () => name.value.normalize('NFC');
+        const tags = isMp3(path) ? await tagFields(path, newName) : null;
+        if (!alive) return;
         const remove = h('button', { type: 'button', class: 'button small danger', onclick: async () => {
             if (!await confirmDelete(t('Delete file?'), using.length
                 ? t('The file is deleted from the server and taken away from: {songs}. This cannot be undone.', { songs: using.join(', ') })
@@ -171,11 +176,97 @@ export function renderAudio(app) {
             await change(async () => { await api('/api/media/files?path=' + encodeURIComponent(path), { method: 'DELETE' }); return t('File deleted'); });
             close(); // an error is shown on the page
         } }, t('Delete file …'));
-        const close = openDialog(t('Uploaded file'), t('Rename'), () => change(async () => {
-            await api('/api/media/files', { method: 'PUT', body: { path, name: name.value.normalize('NFC') } });
-            return t('File renamed');
-        }), field(t('File name'), name), h('p', { class: 'hint' }, using.length ? t('Used by: {songs}', { songs: using.join(', ') }) : t('Not used by any song.')),
+        const close = openDialog(t('Uploaded file'), t('Save'), async () => {
+            let problem = '';
+            if (playing?.rec.path === path) stop(); // as above
+            const ok = await change(async () => {
+                const { data } = await api('/api/media/files', { method: 'PUT', body: { path, name: newName(), tags: tags?.changed() } });
+                if (data.tagError) problem = t('The tags were not changed: {error}', { error: serverError({ details: data.tagError }) });
+                return problem ? '' : t('File saved');
+            });
+            if (problem && alive) show(problem, true);
+            return ok;
+        }, field(t('File name'), name), tags?.fields, h('p', { class: 'hint' }, using.length ? t('Used by: {songs}', { songs: using.join(', ') }) : t('Not used by any song.')),
         h('div', { class: 'au-remove' }, remove));
+    }
+
+    /** Fields for title and artist in the MP3. As long as nobody changes them, the server lets them follow the file name. */
+    async function tagFields(path, newName) {
+        const url = '/api/media/tags?path=' + encodeURIComponent(path);
+        let now;
+        try { now = (await api(url)).data; } catch (e) { return { fields: h('p', { class: 'au-warn' }, e.message), changed: () => undefined }; }
+        if (now.error) return { fields: h('p', { class: 'au-warn' }, t('ID3 tags: {error}', { error: serverError({ details: now.error }) })), changed: () => undefined };
+        const title = h('input', { type: 'text', value: now.title, maxlength: 250 }), artist = h('input', { type: 'text', value: now.artist, maxlength: 250 });
+        const note = h('span', { class: 'hint', role: 'status' });
+        const fromName = h('button', { type: 'button', class: 'button small', onclick: async () => {
+            note.textContent = '';
+            try {
+                const { suggested } = (await api(`${url}&name=${encodeURIComponent(newName())}`)).data;
+                if (suggested) { title.value = suggested.title; artist.value = suggested.artist; } else note.textContent = t('The file name does not tell title and artist.');
+            } catch (e) { note.textContent = e.message; }
+        } }, t('From the file name'));
+        return {
+            fields: h('fieldset', { class: 'au-tags' }, h('legend', {}, t('ID3 tags')), field(t('Title'), title), field(t('Artist'), artist), h('p', {}, fromName, ' ', note)),
+            changed: () => title.value !== now.title || artist.value !== now.artist ? { title: title.value, artist: artist.value } : undefined,
+        };
+    }
+
+    /** All MP3s whose tags differ from what their name says, to set them in one go. */
+    async function tagsDialog() {
+        let list;
+        tagsBtn.disabled = true;
+        status.textContent = t('Reading the ID3 tags …');
+        try { list = (await api('/api/media/tags')).data; } catch (e) { if (alive) show(e.message, true); return; } finally { status.textContent = ''; updateSteps(); }
+        if (!alive) return;
+        const differs = f => !f.error && f.suggested && (f.suggested.title !== f.title || f.suggested.artist !== f.artist);
+        const open = list.filter(differs), unclear = list.filter(f => !f.error && !f.suggested), broken = list.filter(f => f.error);
+        const both = x => [x.title, x.artist].filter(Boolean).join(' · ') || t('empty');
+        const boxes = open.map(() => h('input', { type: 'checkbox', checked: true, onchange: () => update() }));
+        const all = h('input', { type: 'checkbox', checked: true, onchange: () => { for (const b of boxes) b.checked = all.checked; update(); } });
+        const chosen = () => open.filter((_, i) => boxes[i].checked);
+        const text = () => tn(chosen().length, 'Set the tags of {n} file', 'Set the tags of {n} files');
+        const fine = list.length - open.length - unclear.length - broken.length;
+        const edit = f => h('button', { type: 'button', class: 'button small', onclick: () => { close(); fileDialog(f.path); } }, t('Edit …'));
+        const others = (title, files, more) => files.length > 0 && h('details', {}, h('summary', {}, title),
+            h('ul', { class: 'au-taglist' }, files.map(f => h('li', {}, h('span', { class: 'au-path' }, displayPath(f.path), h('small', {}, more(f))), !f.error && edit(f)))));
+        const close = openDialog(t('ID3 tags from the file names'), text(), () => {
+            const files = chosen();
+            return files.length > 0 && setTags(files);
+        },
+        open.length ? h('p', { class: 'hint' }, t('Title and artist in the MP3s are replaced by what the file name says. All other tags stay. This cannot be undone.')) : h('p', {}, t('The tags of all files fit their names.')),
+        open.length > 0 && h('label', { class: 'check' }, all, t('All')),
+        open.length > 0 && h('ul', { class: 'au-taglist' }, open.map((f, i) => h('li', {}, h('label', {}, boxes[i],
+            h('span', { class: 'au-path' }, h('b', {}, both(f.suggested)), h('small', {}, t('so far: {tags}', { tags: both(f) })), h('small', {}, displayPath(f.path)))), edit(f)))),
+        fine > 0 && open.length > 0 && h('p', { class: 'hint' }, tn(fine, '{n} file fits already.', '{n} files fit already.')),
+        others(tn(unclear.length, '{n} file whose name does not tell title and artist', '{n} files whose names do not tell title and artist'), unclear, both),
+        others(tn(broken.length, '{n} file that cannot be changed', '{n} files that cannot be changed'), broken, f => serverError({ details: f.error })));
+        const submit = app.querySelector('dialog[open] button[type=submit]');
+        function update() {
+            submit.hidden = !open.length;
+            submit.textContent = text();
+            submit.disabled = !chosen().length;
+            all.checked = chosen().length === open.length;
+        }
+        update();
+    }
+
+    /** Sets the suggested tags, a few files at a time so that one sees how far it is. */
+    async function setTags(files) {
+        const failed = [];
+        let done = 0;
+        if (files.some(f => f.path === playing?.rec.path)) stop(); // Windows does not replace a file that is being read
+        const ok = await change(async () => {
+            for (let i = 0; i < files.length && alive; i += 5) {
+                status.textContent = t('Setting tags: {n} of {total}', { n: i, total: files.length });
+                const part = files.slice(i, i + 5);
+                const { data } = await api('/api/media/tags', { method: 'POST', body: part.map(f => ({ path: f.path, version: f.version, ...f.suggested })) });
+                done += part.length - data.failed.length;
+                failed.push(...data.failed.map(f => `${displayPath(f.path)}: ${serverError({ details: f.error })}`));
+            }
+            return done ? tn(done, 'Tags of {n} file set', 'Tags of {n} files set') : '';
+        });
+        if (alive && failed.length) show(t('Not changed: {files}', { files: failed.join(' · ') }), true);
+        return ok;
     }
 
     // ------------------------------------------------------------ transposing
@@ -281,7 +372,7 @@ export function renderAudio(app) {
             h('span', { class: 'au-actions' },
                 f.songs.length > 0 && h('button', { type: 'button', class: 'button small', onclick: () => assign(fileName(f.path), entries(f)) }, t('Assign')),
                 h('button', { type: 'button', class: 'button small', onclick: () => addDialog({ file: f }) }, f.songs.length ? t('Other …') : t('Assign …')),
-                isOwnFile(f.path) && canUpload && h('button', { type: 'button', class: 'au-more', title: t('Rename or delete'), 'aria-label': t('Rename or delete'), onclick: () => fileDialog(f.path) }, '⋯')));
+                isOwnFile(f.path) && canUpload && h('button', { type: 'button', class: 'au-more', title: t('Rename, ID3 tags, delete'), 'aria-label': t('Rename, ID3 tags, delete'), onclick: () => fileDialog(f.path) }, '⋯')));
         unassigned.replaceChildren(h('details', { class: 'au-files', open },
             h('summary', {}, tn(files.length, '{n} file without a song', '{n} files without a song'), known.length > 0 && ` · ${tn(known.length, '{n} suggestion', '{n} suggestions')}`),
             known.length > 0 && h('p', {}, h('button', {
@@ -341,7 +432,7 @@ export function renderAudio(app) {
             canTranspose && rec.linked && rec.kind !== 'transposed' && h('p', {}, h('button', {
                 type: 'button', class: 'button small', onclick: () => { close(); transposeDialog(song, rec); } }, t('Transpose …'))),
             isOwnFile(rec.path) && canUpload && rec.linked
-                ? h('p', {}, h('button', { type: 'button', class: 'button small', onclick: () => { close(); fileDialog(rec.path); } }, t('Rename or delete file …')))
+                ? h('p', {}, h('button', { type: 'button', class: 'button small', onclick: () => { close(); fileDialog(rec.path); } }, t('Rename file, ID3 tags, delete …')))
                 : !isOwnFile(rec.path) && h('p', { class: 'hint' }, t('This file is in the MP3 folder. The app only reads it; rename or delete it there.')));
     }
 
@@ -467,7 +558,7 @@ export function renderAudio(app) {
         h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('practice', TOOLS.practice.href, `${TOOLS.practice.icon} ${TOOLS.practice.name}`),
             h('h1', {}, TOOLS.audio.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message, unassigned,
-        h('div', { class: 'au-tools' }, search, count, widths.reset, uploadBtn, picker),
+        h('div', { class: 'au-tools' }, search, count, widths.reset, tagsBtn, uploadBtn, picker),
         h('div', { class: 'au-scroll' }, table),
         bar));
     setTitle(TOOLS.audio.name);

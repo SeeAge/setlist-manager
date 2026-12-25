@@ -186,6 +186,7 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (s
 		})
 	}()
 	songs := editor.NewStore(database)
+	server.TagUploads(library, songs)
 	var transposer *transpose.Queue
 	if tools, ok := transpose.FindTools(); ok {
 		transposer = transpose.NewQueue(tools, library, songs)

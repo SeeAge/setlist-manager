@@ -345,7 +345,7 @@ A table of the repertoire with one column per kind of recording: **original**, *
 The files come from two places, one of them is enough:
 
 - **In the app:** uploaded here or taken over from the MP3 folder (“Bands” → “Take over MP3s”), stored in the folder `audio` of the band
-  (`data/bands/<id>/audio`). They can be renamed and deleted on this page.
+  (`data/bands/<id>/audio`). They can be renamed and deleted on this page, and their ID3 tags changed.
 - **MP3 folder** (chosen under “Bands”), for example in a Nextcloud: the app only reads it. Rename and delete those files where they are.
 
 - **Listening:** tap a recording to play it in the bar at the bottom. Another recording of the same song goes on at the same place, to compare them.
@@ -358,6 +358,13 @@ The files come from two places, one of them is enough:
   then are among the files without a song, with suggestions. “+” in a cell uploads a file for this song right away. If the name is taken by another file, a number is added.
 - **Renaming and deleting** an uploaded file: “⋯” at the recording or in the list of files. The songs keep a renamed file.
   Deleting takes the file away from all its songs and cannot be undone.
+- **ID3 tags** (repertoire/admin), for player apps and car radios: title and artist in the MP3s come from the file name. “Angels - Robbie Williams -1HT.mp3”
+  gets the title “Angels -1HT” and the artist “Robbie Williams”. Whether the title or the artist comes first is told by the repertoire, and if that does not help by the other files of the band.
+  - **New files:** files that are uploaded or transposed in the app get their tags by themselves. When a file is renamed, the tags follow, unless someone has given it others.
+  - **Files that are there:** “ID3 tags …” lists all MP3s whose tags differ from their name, with the tags so far and the new ones, and sets the chosen ones in one go.
+  - **By hand:** “⋯” at the file has fields for title and artist.
+  - Only title and artist are changed; album, cover and all other tags stay, and so does the audio. This cannot be undone. It works for MP3s in the app, not for
+    other file types and not for the MP3 folder. Files that come from the Nextcloud keep their tags until they are set here. Changed files are carried over to the Nextcloud.
 - **Transposing** (repertoire/admin): “+” in the column Transposed → “Make it from the original …”, or “⋯” at any recording that is not transposed yet.
   The pitch of the singers in the repertoire (“-1HT”) is suggested. The server makes a new MP3 (256 kbit/s) with the same speed and adds it to the song;
   that takes a few minutes, one recording after the other. The recording it is made from stays as it is. Jobs that wait are lost if the server is restarted.
@@ -367,7 +374,8 @@ The files come from two places, one of them is enough:
 - The repertoire shows only the original of a song.
 - Stored in the table `recording`; the default is `arrangement.audio_file_id`.
 - API: `GET /api/recordings`, `GET /api/recordings/unassigned`, `POST /api/recordings`, `PUT` and `DELETE /api/recordings/<song>/<file>`;
-  uploaded files: `POST /api/media/files?name=<name>` (the body is the file), `PUT /api/media/files` (`path`, `name`), `DELETE /api/media/files?path=<path>`;
+  uploaded files: `POST /api/media/files?name=<name>` (the body is the file), `PUT /api/media/files` (`path`, `name`, optional `tags` with `title`, `artist`), `DELETE /api/media/files?path=<path>`;
+  ID3 tags: `GET /api/media/tags` (all, or `?path=<path>`), `POST /api/media/tags` (list of `path`, `version`, `title`, `artist`);
   transposing: `POST /api/recordings/<song>/<file>/transpose` (`semitones`, `default`), `GET /api/transpose` (waiting, running and just finished).
 
 ## Controls on stage

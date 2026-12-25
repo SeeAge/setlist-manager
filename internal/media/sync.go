@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
 // What package cloud needs to keep the app's own folder in step with a Nextcloud. Paths are relative to the
@@ -17,7 +19,7 @@ import (
 // meanwhile is never overwritten.
 
 // ErrChanged: the file is not the one the change was made for.
-var ErrChanged = errors.New("the file was changed in the meantime")
+var ErrChanged = msg.New("the file was changed in the meantime")
 
 // OwnFile is a file in the app's own folder.
 type OwnFile struct {

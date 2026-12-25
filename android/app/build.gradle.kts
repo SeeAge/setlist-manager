@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// "v1.2.3" of a release (.github/workflows/android.yml) becomes version 1.2.3 with the code 10203, so that every release is an update.
+val tag = Regex("""v(\d+)\.(\d+)\.(\d+)(-.+)?""").matchEntire(System.getenv("SV_ANDROID_VERSION").orEmpty())?.groupValues
+
 android {
     namespace = "io.github.seeage.setlistmanager"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -10,8 +13,8 @@ android {
         applicationId = "io.github.seeage.setlistmanager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = tag?.let { it[1].toInt() * 10_000 + it[2].toInt() * 100 + it[3].toInt() } ?: 2
+        versionName = tag?.let { it[0].drop(1) } ?: "0.2"
     }
     // Updates need the same key every time, so it comes from outside (see docs/android.md).
     val keystore = System.getenv("SV_ANDROID_KEYSTORE")

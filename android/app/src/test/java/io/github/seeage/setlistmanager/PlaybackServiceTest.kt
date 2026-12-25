@@ -90,36 +90,48 @@ class PlaybackServiceTest {
         browser.seekTo(3_000)
         until("button") { "Next recording: Original" in buttons() }
         tap("Next recording: Original")
-        until("other recording") { line.startsWith("Original") && browser.isPlaying }
+        until("other recording") { line.startsWith("Original") && "GET /api/media/2?v=1" in server.requests }
         assertTrue("${browser.currentPosition}", browser.currentPosition >= 3_000)
-        assertTrue("GET /api/media/2?v=1" in server.requests)
         assertTrue("Next recording: Second voice" in buttons())
         browser.seekToPreviousMediaItem()
         until("one recording only") { buttons().none { it.startsWith("Next recording") } }
     }
 
+    /**
+     * Counts jumps to a position. At the player itself, because the browser is not told about a jump that is exactly like the one before.
+     * The simulated sound card sometimes plays a whole song at once, so no test may depend on how long something takes.
+     */
+    private fun jumpsTo(ms: Long): () -> Int {
+        var jumps = 0
+        service.get().session.player.addListener(object : Player.Listener {
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && new.positionMs == ms) jumps++
+            }
+        })
+        return { jumps }
+    }
+
+    private fun pauseAt(ms: Long) {
+        browser.pause()
+        browser.seekTo(ms)
+        until("at $ms") { !browser.isPlaying && service.get().session.player.currentPosition == ms }
+    }
+
     @Test
     fun `start and end tapped in the car repeat the passage until it is switched off`() {
         play(2)
+        pauseAt(10_000)
         tap("Start here")
-        until("start") { loop()?.endMs == null && "End here" in buttons() }
-        val start = loop()!!.startMs
-        until("some of the song") { browser.currentPosition > start + 800 }
+        until("start") { loop() == Loop(10_000, null) && "End here" in buttons() }
+        pauseAt(12_000)
+        val jumps = jumpsTo(10_000)
         tap("End here")
-        until("end") { "Stop repeating" in buttons() }
-        val end = loop()!!.endMs!!
-        var jumps = 0
-        var last = 0L
-        until("two rounds") {
-            val now = browser.currentPosition
-            if (now < last - 300) jumps++
-            last = now
-            assertTrue("at $now, passage $start to $end", now <= end + 400)
-            jumps >= 2
-        }
+        until("end") { loop() == Loop(10_000, 12_000) && "Stop repeating" in buttons() }
+        browser.play()
+        until("three rounds") { jumps() >= 4 } // the first one is the tap
         assertTrue(line, line.startsWith("↻ Passage"))
         tap("Stop repeating")
-        until("goes on") { browser.currentPosition > end + 500 }
+        until("goes on") { browser.currentPosition > 12_500 }
         assertNull(loop())
     }
 
@@ -145,18 +157,12 @@ class PlaybackServiceTest {
 
     private fun passageUpToTheEnd(row: Int) {
         play(row)
-        browser.sendCustomCommand(Commands.SET_LOOP, Commands.toBundle(Loop(5_000, 6_000)))
-        browser.seekTo(5_000)
-        // Counted at the player itself: the browser is not told about a jump that is exactly like the one before.
-        var jumps = 0
-        service.get().session.player.addListener(object : Player.Listener {
-            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK && new.positionMs == 5_000L) jumps++
-            }
-        })
+        browser.sendCustomCommand(Commands.SET_LOOP, Commands.toBundle(Loop(59_000, 60_000)))
+        browser.seekTo(59_000)
+        val jumps = jumpsTo(59_000)
         until("three rounds") {
             assertEquals(row - 1, browser.currentMediaItemIndex)
-            jumps >= 4
+            jumps() >= 4
         }
     }
 

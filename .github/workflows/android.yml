@@ -1,0 +1,53 @@
+name: Android app for the release
+
+# Builds the Android app with the version of the release, signs it and attaches it to the release as setlist-manager-<tag>.apk.
+# Started by hand it only builds and signs, to check the two secrets (docs/android.md).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build and sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # to attach the file
+    steps:
+      - uses: actions/checkout@v7
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::The secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are missing, see docs/android.md"
+            exit 1
+          fi
+          (umask 077 && base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.jks")
+      # JDK and Android SDK are part of the runner; Gradle loads the platform that is missing.
+      - name: Build
+        working-directory: android
+        env:
+          SV_ANDROID_KEYSTORE: ${{ runner.temp }}/release.jks
+          SV_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SV_ANDROID_VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew :app:testDebugUnitTest :app:assembleRelease --console=plain
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          apk="$RUNNER_TEMP/setlist-manager-$TAG.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          gh release upload "$TAG" "$apk" --clobber
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

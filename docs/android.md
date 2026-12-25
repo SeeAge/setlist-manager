@@ -18,7 +18,7 @@ The server needs the version with passages (`/api/practice/marks`); with an olde
 
 ## Install
 
-1. On the phone, open the Setlist-Manager in the browser, **My account → Android app → Download**. Open the file and allow the installation.
+1. On the phone, open the Setlist-Manager in the browser, **My account → Android app → Download**, or take the APK from the [releases on GitHub](https://github.com/SeeAge/setlist-manager/releases). Open the file and allow the installation.
 2. Open the app, enter the address of the server, user and password.
 3. For Android Auto: Android Auto settings, tap “Version” ten times, then ⋮ > Developer settings > “Unknown sources”. Android Auto otherwise only shows apps from the Play Store.
    After that the app may have to be switched on under “Customize launcher”.
@@ -44,4 +44,16 @@ keytool -genkeypair -keystore setlist-manager.jks -alias setlist-manager -keyalg
 SV_ANDROID_KEYSTORE=$PWD/setlist-manager.jks SV_ANDROID_KEYSTORE_PASSWORD=... ./gradlew :app:assembleRelease
 ```
 
-Raise `versionCode` in `android/app/build.gradle.kts` for every version you hand out.
+`SV_ANDROID_VERSION=v1.2.3` sets the version. Android refuses an APK with a lower version than the installed one.
+
+## Release
+
+Publishing a release on GitHub with a tag such as `v1.2.3` starts the workflow `.github/workflows/android.yml`. It builds and signs the app with
+this version and attaches it as `setlist-manager-v1.2.3.apk`. It needs two secrets of the repository (Settings → Secrets and variables → Actions):
+
+- `ANDROID_KEYSTORE_BASE64`: the file with the key as Base64. On Windows, PowerShell puts it on the clipboard:
+  `[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\setlist-manager.jks")) | Set-Clipboard`
+- `ANDROID_KEYSTORE_PASSWORD`: its password
+
+To check them without a release, start the workflow by hand (Actions → Android app for the release → Run workflow). It then attaches nothing.
+Keep a copy of the key and the password somewhere safe: nobody can read them back from GitHub, and without them there are no more updates.

@@ -675,6 +675,8 @@ type PersonDetail struct {
 	Roles    []string `json:"roles"`
 	Notes    string   `json:"notes"`
 	Songs    int      `json:"songs"` // read-only: arrangements this person sings in
+	// Deletable is read-only: nothing refers to the person, see DeletePerson.
+	Deletable bool `json:"deletable"`
 	// Color on screens (lyrics, setlists, stage) and PrintColor on white paper; "" = none, nil on saving = unchanged.
 	Color      *string `json:"color"`
 	PrintColor *string `json:"printColor"`
@@ -689,11 +691,11 @@ func (s *Store) ListPersons(ctx context.Context) ([]PersonDetail, error) {
 		SELECT p.id, p.name, COALESCE(p.full_name, ''), p.is_member, p.is_active, COALESCE(p.notes, ''), COALESCE(p.color, ''), COALESCE(p.print_color, ''),
 		       COALESCE((SELECT group_concat(role) FROM person_role r WHERE r.person_id = p.id), ''),
 		       (SELECT count(DISTINCT c.arrangement_id) FROM arrangement_cast_singer cs JOIN arrangement_cast c ON c.id = cs.cast_id
-		         WHERE cs.person_id = p.id)
+		         WHERE cs.person_id = p.id), NOT `+personInUse+`
 		FROM person p ORDER BY p.is_active DESC, p.is_member DESC, p.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var p PersonDetail
 		var roles string
-		if err := rows.Scan(&p.ID, &p.Name, &p.FullName, &p.IsMember, &p.Active, &p.Notes, &p.Color, &p.PrintColor, &roles, &p.Songs); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.FullName, &p.IsMember, &p.Active, &p.Notes, &p.Color, &p.PrintColor, &roles, &p.Songs, &p.Deletable); err != nil {
 			return err
 		}
 		p.Roles = splitList(roles)
@@ -737,7 +739,9 @@ func (s *Store) SavePerson(ctx context.Context, p *PersonDetail, user string) (i
 	action := "update"
 	if id == 0 {
 		action = "create"
-		res, err := tx.ExecContext(ctx, `INSERT INTO person(name, full_name, is_member, is_active, notes) VALUES (?,?,?,?,?)`, args...)
+		// Never the id of a deleted person: a user account or an undo step may still refer to it.
+		res, err := tx.ExecContext(ctx, `INSERT INTO person(name, full_name, is_member, is_active, notes, id) VALUES (?,?,?,?,?,
+			1 + max((SELECT COALESCE(max(id), 0) FROM person), (SELECT COALESCE(max(entity_id), 0) FROM change_log WHERE entity = 'person')))`, args...)
 		if err != nil {
 			return 0, uniqueErr(err, "“{name}” already exists", "name", p.Name)
 		}
@@ -772,6 +776,54 @@ func (s *Store) SavePerson(ctx context.Context, p *PersonDetail, user string) (i
 		return 0, err
 	}
 	return id, rec.commit(ctx)
+}
+
+// personInUse is true for a person p that songs, gigs or lyrics (colors by person) refer to. A member who is only
+// "not known yet" in a gig does not count: that is the same as having no entry there.
+const personInUse = `(EXISTS (SELECT 1 FROM arrangement_cast_singer x WHERE x.person_id = p.id)
+	OR EXISTS (SELECT 1 FROM arrangement_readiness x WHERE x.person_id = p.id)
+	OR EXISTS (SELECT 1 FROM gig_participant x WHERE x.replaces_person_id = p.id
+		OR (x.person_id = p.id AND (x.is_substitute = 1 OR x.attendance IS NOT 'open')))
+	OR EXISTS (SELECT 1 FROM lyrics x WHERE instr(x.content_html, 'data-voice="p' || p.id || '"') > 0))`
+
+// DeletePerson removes a person nothing refers to. Whoever is in use can only be set to inactive.
+func (s *Store) DeletePerson(ctx context.Context, id int64, user string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rec, err := s.record(ctx, tx, user, undoScope{persons: []int64{id}})
+	if err != nil {
+		return err
+	}
+	name, used, err := deletePersonTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if used {
+		return invalid("“{name}” is entered in songs, gigs or lyrics and cannot be deleted. Switch “active” off instead.", "name", name)
+	}
+	if err := logEntity(ctx, tx, "person", id, "delete", user, map[string]any{"name": name}); err != nil {
+		return err
+	}
+	return rec.commit(ctx)
+}
+
+// deletePersonTx deletes the person unless they are in use.
+func deletePersonTx(ctx context.Context, tx *sql.Tx, id int64) (name string, used bool, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT p.name, `+personInUse+` FROM person p WHERE p.id = ?`, id).Scan(&name, &used)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, ErrPersonNotFound
+	}
+	if err != nil || used {
+		return name, used, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM gig_participant WHERE person_id = ?`, id); err != nil { // only "not known yet"
+		return name, false, err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM person WHERE id = ?`, id)
+	return name, false, err
 }
 
 // ---------------------------------------------------------------- helpers

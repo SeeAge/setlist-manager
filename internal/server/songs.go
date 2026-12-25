@@ -124,47 +124,6 @@ func registerSongs(mux *http.ServeMux, store *editor.Store, lib *media.Library) 
 		}
 		writeJSON(w, http.StatusOK, res)
 	}))
-
-	mux.HandleFunc("GET /api/persons", func(w http.ResponseWriter, r *http.Request) {
-		list, err := store.ListPersons(r.Context())
-		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, list)
-	})
-
-	savePerson := func(create bool) http.HandlerFunc {
-		return requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
-			var p editor.PersonDetail
-			if !readJSON(w, r, &p) {
-				return
-			}
-			p.ID = 0
-			if !create {
-				id, ok := pathID(w, r)
-				if !ok {
-					return
-				}
-				p.ID = id
-			}
-			ctx, setStep := recordStep(w, r)
-			id, err := store.SavePerson(ctx, &p, identityOf(r).User)
-			if err != nil {
-				editorError(w, r, err)
-				return
-			}
-			setStep()
-			p.ID = id
-			status := http.StatusOK
-			if create {
-				status = http.StatusCreated
-			}
-			writeJSON(w, status, p)
-		})
-	}
-	mux.HandleFunc("POST /api/persons", savePerson(true))
-	mux.HandleFunc("PUT /api/persons/{id}", savePerson(false))
 }
 
 // recordStep lets the store record the change for undo; setStep then sends the id of the step in the header Undo-Step.

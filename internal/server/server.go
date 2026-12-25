@@ -46,7 +46,8 @@ type Band struct {
 	// Close ends the background work of the band and closes its database; nil = nothing to close.
 	Close func() error
 
-	base string // URL prefix of the band's API, set by the registry
+	base     string          // URL prefix of the band's API, set by the registry
+	accounts *accounts.Store // users of all bands, set by the registry; nil = no user administration
 }
 
 func (b Band) close() error {
@@ -80,7 +81,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.RequireLogin && cfg.Accounts == nil {
 		return nil, errors.New("login is not possible without a user database")
 	}
-	bands, err := newRegistry(cfg.Bands)
+	bands, err := newRegistry(cfg.Bands, cfg.Accounts)
 	if err != nil {
 		return nil, err
 	}

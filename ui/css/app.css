@@ -820,6 +820,7 @@ input.invalid { border-color: var(--danger); }
 .person { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .8rem; display: flex; flex-direction: column; gap: .6rem; }
 .person-head, .person-new { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 .person-new { margin: 1rem 0; }
+.person-delete { margin-left: auto; }
 .persons-page .lx-status { margin-left: auto; min-width: 0; }
 .persons-page .view-buttons { margin-left: 0; }
 .person-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .5rem; }

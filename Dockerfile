@@ -15,9 +15,10 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-$(go env GOOS)} GOARCH=${TARGETARCH:-$(go env
     go build -trimpath -ldflags="-s -w" -o /setlist-manager .
 
 # Ubuntu instead of scratch for two programs that transpose recordings (internal/transpose).
+# ca-certificates: without it no HTTPS connection to a Nextcloud is trusted (internal/cloud).
 FROM ubuntu:24.04
 RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rubberband-cli lame && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates rubberband-cli lame && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=build /setlist-manager /setlist-manager
 ENV SV_ADDR=:8080 \

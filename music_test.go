@@ -168,3 +168,19 @@ func TestCloudNeedsAccount(t *testing.T) {
 		t.Fatalf("manage: %s", got)
 	}
 }
+
+func TestMusicFolderThere(t *testing.T) {
+	s := newBandServer(t)
+	there := func(want string) {
+		t.Helper()
+		if got := s.want(200, "GET", "/api/bands/manage", ""); !strings.Contains(got, `"music":`+want) {
+			t.Fatalf("want music %s: %s", want, got)
+		}
+	}
+	os.RemoveAll(s.music.dir)
+	there("false")
+	os.MkdirAll(s.music.dir, 0o755) // the empty volume of docker-compose.yml
+	there("false")
+	write(t, filepath.Join(s.music.dir, "Loud", "Angels.mp3"))
+	there("true")
+}

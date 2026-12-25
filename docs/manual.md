@@ -483,7 +483,7 @@ data/users.sqlite                       users of all bands
     and is never used twice, not even after deleting.
   - **Rename** only changes the displayed name; folder, address, users and setlists saved offline stay valid.
   - **MP3 folder** chooses a subfolder of the common music folder (`SV_MUSIC_DIR`), without a restart. Several bands may use the same one.
-    After files or folders were moved or renamed there, choose the folder again.
+    After files or folders were moved or renamed there, choose the folder again. The button is disabled while the music folder is missing or empty.
     It is stored in `app_setting` as `media.folder`, relative to the music folder. Without one the band only has the MP3s uploaded in the app
     (and files put into `<band folder>/media` by hand).
   - **Take over MP3s** copies all files of the MP3 folder, with their subfolders, into the folder `audio` of the band. After that all MP3s of the band are

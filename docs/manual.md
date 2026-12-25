@@ -215,8 +215,11 @@ The band and its substitutes with roles and colors. Members with a role but none
 tile on the overview; buttons in the repertoire and in the lyrics colors lead here.
 
 - **Band/substitute, active, roles:** if someone has left, switch “active” off so that the history is kept.
-- **Delete:** the button is only shown for people without entries in songs, gigs or lyrics (colors by person) and without a
-  user account, for example someone added by mistake. “Undo” brings the person back.
+- **Delete a substitute:** also removes them from the repertoire (singer, readiness) and from past gigs and setlists. A singer variant
+  nobody is left to sing goes as well. Not possible while the substitute is planned for a gig of today or later, or one without
+  a date; cancelled gigs do not count. A linked user account is locked. “Undo” brings the person and all entries back, only the account stays locked.
+- **Delete a member:** the button is only shown for members without entries in songs, gigs or lyrics (colors by person), for
+  example someone added by mistake. “Undo” brings the person back.
 - **Screen color** (`person.color`): applies to setlists, repertoire, lyrics and the stage.
   Singers with a color get a button in the lyrics editor.
 - **Print color** (`person.print_color`): title color in the print versions; without one the screen color is used.

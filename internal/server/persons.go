@@ -1,11 +1,9 @@
 package server
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/SeeAge/setlist-manager/internal/editor"
-	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
 // registerPersons adds the API of the page "People": view for everyone signed in, changes for repertoire (and admin).
@@ -16,14 +14,6 @@ func registerPersons(mux *http.ServeMux, cfg Band) {
 		if err != nil {
 			httpError(w, http.StatusInternalServerError, err)
 			return
-		}
-		linked, err := linkedPersons(r.Context(), cfg)
-		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
-			return
-		}
-		for i := range list {
-			list[i].Deletable = list[i].Deletable && !linked[list[i].ID]
 		}
 		writeJSON(w, http.StatusOK, list)
 	})
@@ -65,34 +55,19 @@ func registerPersons(mux *http.ServeMux, cfg Band) {
 		if !ok {
 			return
 		}
-		if linked, err := linkedPersons(r.Context(), cfg); err != nil {
-			httpError(w, http.StatusInternalServerError, err)
-			return
-		} else if linked[id] {
-			httpError(w, http.StatusBadRequest, msg.New("this person has a user account and cannot be deleted. Delete the user first."))
-			return
-		}
 		ctx, setStep := recordStep(w, r)
 		if err := store.DeletePerson(ctx, id, identityOf(r).User); err != nil {
 			editorError(w, r, err)
 			return
 		}
 		setStep()
+		if cfg.accounts != nil {
+			// Without the person, the account must not stay usable. Undo leaves it locked: that is up to an administrator.
+			if err := cfg.accounts.LockSubstitute(r.Context(), cfg.ID, id); err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-}
-
-// linkedPersons returns the substitutes of the band that have a user account.
-func linkedPersons(ctx context.Context, cfg Band) (map[int64]bool, error) {
-	linked := map[int64]bool{}
-	if cfg.accounts == nil {
-		return linked, nil
-	}
-	users, err := cfg.accounts.List(ctx)
-	for _, u := range users {
-		if u.Band == cfg.ID && u.PersonID != 0 {
-			linked[u.PersonID] = true
-		}
-	}
-	return linked, err
 }

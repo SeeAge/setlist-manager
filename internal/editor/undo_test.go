@@ -105,13 +105,8 @@ func TestUndoRedo(t *testing.T) {
 			_, err := s.SavePerson(ctx, &PersonDetail{ID: 5, Name: "Paula B.", Active: false, Roles: []string{"bass", "drums"}, Color: &color, PrintColor: &print}, "t")
 			return err
 		},
-		"delete person": func(ctx context.Context, s *Store) error {
-			// Only "not known yet" in a gig, which does not count.
-			if _, err := s.db.Exec(`INSERT INTO gig_participant(gig_id, person_id, attendance) SELECT min(id), 8, 'open' FROM gig`); err != nil {
-				return err
-			}
-			return s.DeletePerson(ctx, 8, "t")
-		},
+		"delete substitute": func(ctx context.Context, s *Store) error { return s.DeletePerson(ctx, 5, "t") },
+		"delete person":     func(ctx context.Context, s *Store) error { return s.DeletePerson(ctx, 8, "t") },
 		"new person": func(ctx context.Context, s *Store) error {
 			_, err := s.SavePerson(ctx, &PersonDetail{Name: "Neue", Active: true, Roles: []string{"bass"}}, "t")
 			return err
@@ -133,7 +128,15 @@ func TestUndoRedo(t *testing.T) {
 				`INSERT INTO arrangement_sheet(arrangement_id, sheet_id) VALUES (4, 900)`,
 				`INSERT OR IGNORE INTO transition(from_arrangement_id, to_arrangement_id, note) VALUES (3, 4, 'n'), (4, 5, NULL)`,
 				`INSERT OR REPLACE INTO arrangement_readiness(arrangement_id, person_id, readiness, note) VALUES (4, 5, 'prep', 'n')`,
-				`INSERT INTO person(id, name, notes, color) VALUES (8, 'Unused', 'n', '#123456')`, `INSERT INTO person_role VALUES (8, 'keys')`} {
+				`INSERT INTO person(id, name, notes, color) VALUES (8, 'Unused', 'n', '#123456')`, `INSERT INTO person_role VALUES (8, 'keys')`,
+				`INSERT INTO gig_participant(gig_id, person_id, attendance) SELECT min(id), 8, 'open' FROM gig`, // the same as no entry
+				// Paula (5) sings alone in a pinned cast and along in another one, and stood in at a past gig.
+				`INSERT INTO gig(id, date) VALUES (900, '2020-12-24')`,
+				`INSERT INTO gig_participant(gig_id, person_id, is_substitute, role, replaces_person_id) VALUES (900, 5, 1, 'vocal', 1)`,
+				`INSERT INTO gig_participant(gig_id, person_id, is_substitute, role, replaces_person_id) VALUES (900, 6, 1, 'vocal', 5)`,
+				`INSERT INTO arrangement_cast(id, arrangement_id, priority) VALUES (900, 1, 90)`, `INSERT INTO arrangement_cast_singer VALUES (900, 5, 1)`,
+				`INSERT INTO setlist_entry(section_id, position, arrangement_id, cast_id) SELECT min(id), 90, 1, 900 FROM setlist_section`,
+				`INSERT INTO arrangement_cast_singer VALUES (1, 5, 9)`} {
 				if _, err := s.db.Exec(q); err != nil {
 					t.Fatal(q, err)
 				}

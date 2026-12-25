@@ -70,7 +70,7 @@ export function renderPersons(app) {
                 await load();
                 if (alive) { show(''); status.textContent = text; }
             } catch (e) {
-                if (alive) { show(e.message, true); status.textContent = t('Not saved'); }
+                if (alive) { show(e.message, true); message.scrollIntoView({ block: 'center' }); status.textContent = t('Not saved'); }
             }
             waiting--;
             if (alive) { draw(); updateSteps(); }
@@ -101,7 +101,9 @@ export function renderPersons(app) {
     });
 
     async function remove(p) {
-        if (!await confirmDelete(t('Delete person?'), t('“{name}” is deleted with roles and colors. “Undo” brings the person back.', { name: p.name })) || !alive) return;
+        const text = p.isMember ? t('“{name}” is deleted with roles and colors. “Undo” brings the person back.', { name: p.name })
+            : t('“{name}” is also removed from the repertoire and from past gigs and setlists, and their user account is locked. “Undo” brings the person and the entries back, the account stays locked.', { name: p.name });
+        if (!await confirmDelete(t('Delete person?'), text) || !alive) return;
         enqueue(async () => {
             const { step } = await api(`/api/persons/${p.id}`, { method: 'DELETE' });
             add(step, t('person “{name}” deleted', { name: p.name }));
@@ -212,7 +214,7 @@ export function renderPersons(app) {
         message,
         h('p', { class: 'hint' }, t('The band and its substitutes. Somebody who only plays needs their instrument as a role and is then part of the line-up of the gigs, but no choice as a singer. '),
             t('If someone has left, switch “active” off so the history is kept. ') +
-            t('Only people without entries in songs, gigs or lyrics and without a user account can be deleted.')),
+            t('Substitutes can be deleted unless they are planned for an upcoming gig, members only without entries in songs, gigs or lyrics.')),
         h('p', { class: 'hint' }, t('The screen color applies to setlists, repertoire, lyrics and the stage, the print color to the titles in the print versions. '),
             tx('White paper needs darker colors. Colors for voices such as second voice or duet are under {link}.', {
                 link: h('a', { class: 't-lyrics', href: TOOLS.colors.href }, TOOLS.colors.name),

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Setlist-Manager</string>
+    <string name="server">Server address</string>
+    <string name="server_hint">The address you open in the browser, e.g. https://setlists.example.com</string>
+    <string name="user">User name</string>
+    <string name="password">Password</string>
+    <string name="sign_in">Sign in</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_question">Sign out? Setlists and MP3s saved on this device are removed.</string>
+    <string name="cancel">Cancel</string>
+    <string name="session_expired">Your sign-in has expired. Please sign in again.</string>
+    <string name="no_connection">No connection to the server.</string>
+    <string name="bad_address">This is not a valid address.</string>
+    <string name="not_a_server">No Setlist-Manager answers at this address.</string>
+    <string name="server_error">The server answered with error %1$d.</string>
+    <string name="setlists">Setlists</string>
+    <string name="no_setlists">No setlists yet.</string>
+    <string name="no_songs">No song of this setlist has an MP3.</string>
+    <string name="save_offline">Save offline</string>
+    <string name="saved_offline">✓ Saved offline</string>
+    <string name="saving">Loading %1$d of %2$d</string>
+    <string name="save_failed">Not everything could be loaded.</string>
+    <string name="back">Back</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="previous">Previous song</string>
+    <string name="next">Next song</string>
+    <string name="position">Position</string>
+    <string name="original">Original</string>
+    <string name="transposed">Transposed</string>
+    <string name="live">Rehearsal/gig</string>
+    <string name="karaoke">Karaoke</string>
+    <string name="voice">Second voice</string>
+    <string name="recording_next">Next recording: %1$s</string>
+    <string name="start_here">Start here</string>
+    <string name="end_here">End here</string>
+    <string name="stop_repeating">Stop repeating</string>
+    <string name="passage">Passage</string>
+    <string name="passage_next">Repeat: %1$s</string>
+    <string name="passage_hint">Tap “Start here” and “End here” while the song plays. The passage then repeats.</string>
+    <string name="passage_hint_end">Now tap “End here”.</string>
+    <string name="earlier">%1$s: half a second earlier</string>
+    <string name="later">%1$s: half a second later</string>
+    <string name="passage_name">Name of the passage</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="delete_passage">Delete the passage “%1$s”?</string>
+    <string name="save_needs_connection">Saving a passage needs a connection to the server.</string>
+    <string name="lyrics">Lyrics</string>
+    <string name="no_lyrics">No lyrics on this device or the server.</string>
+    <string name="playback_failed">This recording cannot be played right now.</string>
+</resources>

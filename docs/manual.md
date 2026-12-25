@@ -321,6 +321,8 @@ is chosen by an administrator under “Bands”.
 
 ### Player apps and Android Auto
 
+The Setlist-Manager has its own [Android app](android.md): it can switch between recordings and repeat passages, on the phone and in Android Auto.
+
 Apps for Subsonic servers can play the setlists, for example [Tempus](https://github.com/eddyizm/tempus) with Android Auto. The server
 speaks the read-only part of that protocol under `/rest/` (`internal/server/player.go`), JSON only.
 

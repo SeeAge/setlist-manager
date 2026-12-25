@@ -59,6 +59,7 @@ Print versions for band, stage, mixer, lights and drums, plus a list of titles f
 
 - **Practice:** listen to the MP3s of a setlist in the right order, also offline and with the phone locked
 - **In the car:** player apps for Subsonic servers, such as Tempus with Android Auto, show the setlists as playlists
+- **Android app** for the phone and Android Auto, with buttons for the recording and for repeating a passage ([docs/android.md](docs/android.md))
 - **Audio:** several recordings per song, such as original, transposed, rehearsal, karaoke and second voice; upload the MP3s in the app or use an existing folder, and let the server transpose the original
 - **Several bands:** each with its own database
 - **Users and rights:** administrators, editors, view-only users, and substitutes who only see their own setlists

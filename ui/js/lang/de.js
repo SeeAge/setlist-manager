@@ -99,6 +99,8 @@ const texts = {
     'all': 'alle',
     'Columns': 'Spalten',
     'Columns in {tool}': 'Spalten in {tool}',
+    'Applies to everybody in the band.': 'Gilt für alle in der Band.',
+    'Not shown here because the window is too narrow: {names}': 'Hier nicht zu sehen, weil das Fenster zu schmal ist: {names}',
     'Applies to all setlists and devices of the band.': 'Gilt für alle Setlisten und Geräte der Band.',
     'Saving …': 'Speichert …',
     'Saved': 'Gespeichert',

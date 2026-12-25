@@ -6,6 +6,8 @@ import { durationInput, h } from './dom.js';
 import { confirmDelete } from './confirm.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
+import { getSettings, saveStageColumns } from './data.js';
+import { tableColumns } from './column-panel.js';
 import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
 import { ROLES } from './songbase-core.js';
 import {
@@ -15,8 +17,10 @@ import {
 
 const MAX_STEPS = 100;
 const SUGGESTED = ['venue', 'address', 'kind', 'organizer', 'pa', 'equipment', 'backline', 'mixer', 'fx'];
+const OVERNIGHT = { yes: t('Yes'), no: t('No') };
 const ATTENDANCE = { present: t('there'), absent: t('missing'), sought: t('missing, substitute wanted'), open: t('not known yet') };
 const SIGNS = { present: '✓', absent: '✕', sought: '✕', open: '?' };
+const IN_LINEUP = ['arrive', 'soundcheck', 'duration']; // on the phone these columns are a line in the cell of the line-up
 const roleName = role => role === 'vocal' ? t('Vocals') : ROLES[role] ?? role;
 
 async function api(path, options = {}) {
@@ -79,9 +83,8 @@ export function renderGigs(app, startId) {
     const newBtn = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => create() }, t('+ Gig'));
     const tbody = h('tbody');
     const empty = h('p', { class: 'hint' });
-    const table = h('table', { class: 'sb-table gig-table' }, h('thead', {}, h('tr', {}, [
-        t('Date'), t('Status'), t('Occasion'), t('Venue'), t('On site'), t('Soundcheck'), t('Start'), t('Length with breaks'), t('Line-up'), t('Setlist'),
-    ].map((text, i) => h('th', { class: [3, 4, 5, 7].includes(i) ? 'gig-opt' : null }, text)))), tbody);
+    const thead = h('thead');
+    const table = h('table', { class: 'sb-table gig-table' }, thead, tbody);
     const panel = h('aside', { class: 'sb-panel', hidden: true });
     const body = h('div', { class: 'sb-body' }, h('div', { class: 'sb-main' }, h('div', { class: 'sb-list' }, table, empty)), panel);
     const head = h('div', { class: 'sb-head' }, h('header', { class: 'sb-top' },
@@ -92,6 +95,61 @@ export function renderGigs(app, startId) {
     const resize = new ResizeObserver(() => root.style.setProperty('--head-h', head.offsetHeight + 'px'));
     resize.observe(head);
     setTitle(TOOLS.gigs.name);
+
+    // Columns: show = content of the cell, edit = its input and what follows it, opt = hidden next to the open form,
+    // extra = not shown until the band chooses it, name = in the list of columns.
+    const textCol = (key, label, more) => ({ label, show: g => g[key], edit: g => [textInput(g, key)], ...more });
+    const timeCol = (label, name, text, input, more) => ({
+        label, cls: 'gig-time', show: g => approx(g, name, text(g)), edit: g => [input(g), approxBox(g, name)], ...more,
+    });
+    const clockCol = (label, name, key, more) => timeCol(label, name, g => g[key], g => clockInput(g, key), more);
+    const choiceCol = (key, label, options) => ({ label, opt: true, extra: true, show: g => options[g[key]], edit: g => [choiceInput(g, key, options, t('open'))] });
+    const extra = { opt: true, extra: true };
+    const termsCol = (key, label) => textCol(key, label, { ...extra, terms: true, name: `${label} (${t('not everybody sees this')})` });
+    const COLS = {
+        date: { label: t('Date'), cls: 'gig-date', show: g => g.date ? formatDate(g.date, { weekday: 'short', day: '2-digit', month: '2-digit' }) : t('open##date'), edit: g => [dateInput(g)] },
+        state: { label: t('Status'), show: g => h('span', { class: `gig-state ${g.state}` }, STATES[g.state]), edit: g => [choiceInput(g, 'state', STATES)] },
+        title: textCol('title', t('Occasion'), { cls: 'gig-title', show: g => titleOf(g) }),
+        venue: textCol('venue', t('Venue'), { cls: 'gig-venue', opt: true }),
+        arrive: clockCol(t('On site'), 'arrive', 'arriveTime', { opt: true }),
+        soundcheck: clockCol(t('Soundcheck'), 'soundcheck', 'soundcheckTime', { opt: true }),
+        start: clockCol(t('Start'), 'start', 'startTime'),
+        duration: timeCol(t('Length with breaks'), 'duration', g => hoursText(g.targetDurationSec), g => lengthInput(g), { opt: true }),
+        lineup: { label: t('Line-up'), cls: 'gig-lineup', show: g => lineupText(g), edit: g => [memberChips(g), replacements(g), extraList(g)].flat() },
+        setlist: { label: t('Setlist'), cls: 'gig-setlist', show: g => setlistButton(g) },
+        address: textCol('address', t('Address'), extra),
+        kind: textCol('kind', t('Kind of event'), extra),
+        audience: choiceCol('audience', t('Public or private'), AUDIENCES),
+        overnight: choiceCol('overnight', t('Overnight stay'), OVERNIGHT),
+        organizer: textCol('organizer', t('Organizer'), extra),
+        pa: textCol('pa', t('PA'), extra),
+        equipment: textCol('equipment', t('We bring along'), extra),
+        fx: textCol('fx', t('Effects'), extra),
+        backline: textCol('backline', t('Backline'), extra),
+        mixer: textCol('mixer', t('Sound engineer'), extra),
+        fee: termsCol('fee', t('Fee')),
+        admission: termsCol('admission', t('Admission')),
+        notes: { label: t('Notes'), cls: 'gig-notes', ...extra, show: g => g.notes, edit: g => [notesInput(g, 2)] },
+    };
+    const STANDARD = Object.keys(COLS).filter(k => !COLS[k].extra);
+    let columns = STANDARD; // the columns the band has chosen, in their order
+    // The server does not send fee and admission to everybody, and to substitutes only where and when.
+    const shownColumns = () => columns.filter(k => (!COLS[k].terms || terms) && (!COLS[k].extra || k === 'address' || !substituteView()));
+    const picker = tableColumns({
+        name: TOOLS.gigs.name, body, standard: STANDARD,
+        labels: Object.fromEntries(Object.entries(COLS).map(([k, c]) => [k, c.name || c.label])),
+        beforeOpen() { if (selected) open(null); }, // the form needs the place next to the table
+        apply(next) { columns = next; tbody.replaceChildren(); draw(); },
+        save: next => saveStageColumns('gigs', next),
+    });
+    editBtn.before(picker.button);
+    const drawHead = () => thead.replaceChildren(h('tr', {}, shownColumns().map(k => h('th', { class: COLS[k].opt ? 'gig-opt' : null, 'data-col': k }, COLS[k].label))));
+    /** A cell of the table. On the phone, columns without a fixed place in the card get a line with their name. */
+    const cell = (key, ...content) => {
+        const { cls, opt, extra: own, label } = COLS[key];
+        const line = own || (IN_LINEUP.includes(key) && !columns.includes('lineup'));
+        return h('td', { class: [cls, opt && 'gig-opt'].filter(Boolean).join(' ') || null, 'data-col': key, 'data-label': line ? label : null }, ...content);
+    };
 
     const current = () => gigs.find(g => g.id === selected);
     const titleOf = g => g.title || g.venue || t('Gig without a name');
@@ -216,7 +274,7 @@ export function renderGigs(app, startId) {
         else if (gig && year < thisYear) year = thisYear;
         history.replaceState(null, '', id ? `#/gigs/${id}` : '#/gigs');
     }
-    const open = id => { select(id); draw(); if (panel.offsetWidth === root.offsetWidth) scrollTo(0, 0); };
+    const open = id => { if (id) picker.close(); select(id); draw(); if (panel.offsetWidth === root.offsetWidth) scrollTo(0, 0); };
 
     function changeYear(by) {
         const years = yearsOf(gigs, thisYear);
@@ -246,18 +304,18 @@ export function renderGigs(app, startId) {
         rowIds = null;
     }
 
-    function lineupCell(gig) {
+    function lineupText(gig) {
         const { missing, open: unknown, sought, substitutes } = lineup(gig, persons);
         const parts = [missing.length && t('without {names}', { names: missing.join(', ') }),
             ...substitutes.map(s => `${roleName(s.role)}: ${s.name}`)].filter(Boolean);
         // On the phone the other times have no column of their own.
         const more = [
-            [t('On site'), approx(gig, 'arrive', gig.arriveTime)], [t('Soundcheck'), approx(gig, 'soundcheck', gig.soundcheckTime)],
-            [t('Length with breaks'), approx(gig, 'duration', hoursText(gig.targetDurationSec))],
-        ].filter(([, value]) => value).map(([label, value]) => `${label} ${value}`).join(' · ');
-        return h('td', { class: 'gig-lineup' }, more && h('div', { class: 'gig-more' }, more), parts.join(' · ') || (unknown.length ? '' : t('Everybody')),
+            columns.includes('arrive') && [t('On site'), approx(gig, 'arrive', gig.arriveTime)], columns.includes('soundcheck') && [t('Soundcheck'), approx(gig, 'soundcheck', gig.soundcheckTime)],
+            columns.includes('duration') && [t('Length with breaks'), approx(gig, 'duration', hoursText(gig.targetDurationSec))],
+        ].filter(x => x && x[1]).map(([label, value]) => `${label} ${value}`).join(' · ');
+        return [more && h('div', { class: 'gig-more' }, more), parts.join(' · ') || (unknown.length ? '' : t('Everybody')),
             sought.length > 0 && h('span', { class: 'tag bad' }, t('substitute wanted for {names}', { names: sought.join(', ') })),
-            unknown.length > 0 && (!gig.date || gig.date >= today) && h('span', { class: 'tag warn' }, t('open: {names}', { names: unknown.join(', ') })));
+            unknown.length > 0 && (!gig.date || gig.date >= today) && h('span', { class: 'tag warn' }, t('open: {names}', { names: unknown.join(', ') }))];
     }
 
     function setlistButton(gig) {
@@ -274,16 +332,7 @@ export function renderGigs(app, startId) {
             onclick: e => { if (!e.target.closest('a')) open(gig.id); },
             onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(gig.id); },
         },
-        h('td', { class: 'gig-date' }, gig.date ? formatDate(gig.date, { weekday: 'short', day: '2-digit', month: '2-digit' }) : t('open##date')),
-        h('td', {}, h('span', { class: `gig-state ${gig.state}` }, STATES[gig.state])),
-        h('td', { class: 'gig-title' }, titleOf(gig)),
-        h('td', { class: 'gig-opt' }, gig.venue),
-        h('td', { class: 'gig-time gig-opt' }, approx(gig, 'arrive', gig.arriveTime)),
-        h('td', { class: 'gig-time gig-opt' }, approx(gig, 'soundcheck', gig.soundcheckTime)),
-        h('td', { class: 'gig-time' }, approx(gig, 'start', gig.startTime)),
-        h('td', { class: 'gig-time gig-opt' }, approx(gig, 'duration', hoursText(gig.targetDurationSec))),
-        lineupCell(gig),
-        h('td', { class: 'gig-setlist' }, setlistButton(gig)));
+        shownColumns().map(key => cell(key, COLS[key].show(gig))));
     }
 
     // ------------------------------------------------------------ inputs of the table and the panel
@@ -314,6 +363,7 @@ export function renderGigs(app, startId) {
         const el = h('select', {}, empty && h('option', { value: '' }, empty), Object.entries(options).map(([k, v]) => h('option', { value: k }, v)));
         return bind(el, key, gig[key], value => save(gig.id, { [key]: value }));
     }
+    const notesInput = (gig, rows) => bind(h('textarea', { rows, maxlength: 5000 }), 'notes', gig.notes, value => save(gig.id, { notes: value }));
     const clockInput = (gig, key) => bind(h('input', { type: 'time' }), key, gig[key], value => save(gig.id, { [key]: value }));
     function lengthInput(gig) {
         const input = durationInput({});
@@ -330,26 +380,25 @@ export function renderGigs(app, startId) {
     // ------------------------------------------------------------ editing right in the table
 
     function editRow(gig) {
-        const cell = (label, input, cls = '', ...around) => {
-            input.classList.add('sb-in');
-            input.title = label;
-            input.setAttribute('aria-label', `${label} – ${titleOf(gig)}`);
-            return h('td', { class: 'sb-cell ' + cls }, cls === 'gig-date' ? [around, input].flat() : [input, ...around]);
-        };
-        const tr = h('tr', { class: gig.state === 'cancelled' ? 'inactive' : null, 'data-id': gig.id },
-            cell(t('Date'), dateInput(gig), 'gig-date', h('button', {
-                type: 'button', class: 'icon sb-open', title: t('Open in the form (all fields)'), tabindex: -1,
-                onclick: () => { setEditing(false); open(gig.id); },
-            }, '›')),
-            cell(t('Status'), choiceInput(gig, 'state', STATES)),
-            cell(t('Occasion'), textInput(gig, 'title'), 'gig-title'),
-            cell(t('Venue'), textInput(gig, 'venue'), 'gig-venue'),
-            cell(t('On site'), clockInput(gig, 'arriveTime'), 'gig-time', approxBox(gig, 'arrive')),
-            cell(t('Soundcheck'), clockInput(gig, 'soundcheckTime'), 'gig-time', approxBox(gig, 'soundcheck')),
-            cell(t('Start'), clockInput(gig, 'startTime'), 'gig-time', approxBox(gig, 'start')),
-            cell(t('Length with breaks'), lengthInput(gig), 'gig-time', approxBox(gig, 'duration')),
-            h('td', { class: 'sb-cell gig-lineup' }, memberChips(gig), replacements(gig), extraList(gig)),
-            h('td', { class: 'gig-setlist' }, setlistButton(gig)));
+        const openBtn = () => h('button', {
+            type: 'button', class: 'icon sb-open', title: t('Open in the form (all fields)'), tabindex: -1,
+            onclick: () => { setEditing(false); open(gig.id); },
+        }, '›');
+        const opener = columns.includes('date') ? 'date' : 'title';
+        const tr = h('tr', { class: gig.state === 'cancelled' ? 'inactive' : null, 'data-id': gig.id }, shownColumns().map(key => {
+            const col = COLS[key];
+            if (!col.edit) return cell(key, col.show(gig));
+            const content = col.edit(gig);
+            const input = content[0];
+            if (key !== 'lineup') {
+                input.classList.add('sb-in');
+                input.title = col.label;
+                input.setAttribute('aria-label', `${col.label} – ${titleOf(gig)}`);
+            }
+            const td = cell(key, key === opener ? [openBtn(), ...content] : content);
+            td.classList.add('sb-cell');
+            return td;
+        }));
         tr.gig = gig;
         return tr;
     }
@@ -402,6 +451,7 @@ export function renderGigs(app, startId) {
             input.blur();
             return;
         }
+        if (input.tagName === 'TEXTAREA') return;
         const plain = input.type === 'text' && !input.list && !e.altKey;
         const by = e.key === 'Enter' ? (e.shiftKey ? -1 : 1) : plain && e.key === 'ArrowDown' ? 1 : plain && e.key === 'ArrowUp' ? -1 : 0;
         if (!by) return;
@@ -433,13 +483,13 @@ export function renderGigs(app, startId) {
             !substituteView() && [
                 h('section', {}, h('div', { class: 'sb-fields' },
                     choice('audience', t('Public or private'), AUDIENCES, t('open')),
-                    choice('overnight', t('Overnight stay'), { yes: t('Yes'), no: t('No') }, t('open')),
+                    choice('overnight', t('Overnight stay'), OVERNIGHT, t('open')),
                     text('organizer', t('Organizer'), 'wide'))),
                 h('section', {}, h('h3', {}, t('Technology')), h('div', { class: 'sb-fields' },
                     text('pa', t('PA')), text('equipment', t('We bring along')), text('fx', t('Effects')), text('backline', t('Backline')), text('mixer', t('Sound engineer')))),
                 terms && h('section', {}, h('h3', {}, t('Terms'), ' ', h('span', { class: 'hint' }, t('not everybody sees this'))),
                     h('div', { class: 'sb-fields' }, text('fee', t('Fee')), text('admission', t('Admission')))),
-                h('section', {}, field(t('Notes'), bind(h('textarea', { rows: 3, maxlength: 5000 }), 'notes', gig.notes, value => save(gig.id, { notes: value })), 'wide')),
+                h('section', {}, field(t('Notes'), notesInput(gig, 3), 'wide')),
             ]);
     }
 
@@ -543,6 +593,7 @@ export function renderGigs(app, startId) {
         yearText.textContent = year;
         prevYear.disabled = year <= years[0];
         nextYear.disabled = year > years.at(-1);
+        drawHead();
         let shown = gigsOfYear(gigs, year, thisYear, stateSel.value);
         if (editing) {
             rowIds ??= shown.map(g => g.id);
@@ -583,12 +634,13 @@ export function renderGigs(app, startId) {
 
     (async () => {
         try {
-            const [me] = await Promise.all([api('/api/me'), load()]);
+            const [me, settings] = await Promise.all([api('/api/me'), getSettings(), load()]);
             if (!alive) return;
             const can = role => me.identity.roles.some(r => r === 'admin' || r === role);
             terms = can('terms');
             editable = can('setlist');
-            newBtn.hidden = editBtn.hidden = !editable;
+            columns = picker.load(settings.columns?.gigs);
+            newBtn.hidden = editBtn.hidden = picker.button.hidden = !editable;
             if (selected && !current()) { show(t('This gig no longer exists.'), true); selected = null; }
             select(selected);
             draw();
@@ -599,5 +651,5 @@ export function renderGigs(app, startId) {
             }
         } catch (e) { if (alive) show(e.message, true); }
     })();
-    return () => { alive = false; resize.disconnect(); document.removeEventListener('keydown', onKey); document.removeEventListener('pointerup', onRelease); };
+    return () => { alive = false; picker.close(); resize.disconnect(); document.removeEventListener('keydown', onKey); document.removeEventListener('pointerup', onRelease); };
 }

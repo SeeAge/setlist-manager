@@ -67,6 +67,8 @@ Under “Upcoming gigs” the overview shows the next three gigs that are not ca
 The gigs of a year in a table, on the phone as a list. A click opens a gig next to it. Every band has its own gigs.
 The table shows date, status, occasion, venue, on site, soundcheck, start, length with breaks, line-up and setlist.
 
+- **Columns:** “Columns” at the top opens the list of columns, see [Columns of the tables](#columns-of-the-tables). All other fields of a gig can be
+  added there, such as address, organizer, technology or notes. Fee and admission only appear for those who may see them.
 - **Edit in the table:** as in the repertoire, the cells become inputs: date, status, occasion, venue, times, length and line-up. Enter / Shift+Enter goes to
   the row below / above, Esc takes back the typing. Rows keep their place until “Done”. “›” opens the form with all fields. Not offered on the phone, a tap opens the form there.
 - **Status:** application, inquiry, confirmed, cancelled. A gig may have no date yet; it then appears at the end of the current and later years.
@@ -167,6 +169,7 @@ The repertoire as a table and a form for editing, directly on the database.
   to the search field, Enter opens the first match), filter by genre, singer, status (in the repertoire / no longer) and type.
   Column filters as in Excel or Google Sheets: “▾” in the column heading opens the values of the column (with count, search,
   “(Select all)”, A→Z/Z→A). Active filters are marked blue, “× Clear column filters” resets them all.
+- **Columns:** “Columns” at the top opens the list of columns, see [Columns of the tables](#columns-of-the-tables).
 - **Editing in the table** (button at the top, roles repertoire/admin): the cells become input fields as in a
   spreadsheet. Title, variant (to the right of the title), artist, pitch, key, starting note (1st singer above, 2nd below), starts, solos / info, BPM and year are text, the length uses the
   same picker as the target length (minutes:seconds), guitar tuning and genre are lists (“+ new genre …”
@@ -372,6 +375,16 @@ print versions: ticks show or hide columns, the handle ⠿ (or the arrow keys) m
   only with a connection to the server.
 - Other devices take over the choice when they next open a setlist; without internet the last one loaded applies.
 - If there are more columns than fit on the screen, they become narrower; on a phone it is better to choose only a few.
+
+### Columns of the tables
+
+“Columns” at the top of the repertoire and the gigs works the same way: ticks show or hide columns, the handle ⠿ (or the arrow keys) moves them,
+“Restore defaults” resets them. The list opens next to the table and closes an open form.
+
+- The title or occasion is always visible. Hiding a column in the repertoire also clears its filter and the sorting by it.
+- Saved per table for the whole band, together with the live views. Whoever may edit the table may change it: the roles repertoire/admin and setlist/admin.
+- Next to an open form and in narrow windows, less important columns are left out as before; the list names those of the repertoire that do not fit.
+  On the phone, the gigs are cards: added columns appear there as lines with their name.
 
 ### Missing lyrics, sheet music and BPM
 

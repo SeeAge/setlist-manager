@@ -204,6 +204,60 @@ func (s *Store) setColumns(ctx context.Context, setting, version string, keys []
 	return columns, nil
 }
 
+const printWidthsKey = "print.widths"
+
+// PrintWidths returns the column widths of each print version (key = profile such as "mixer") in percent of
+// the table; columns without an entry share the rest.
+func (s *Store) PrintWidths(ctx context.Context) (map[string]map[string]float64, error) {
+	widths := map[string]map[string]float64{}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_setting WHERE key = ?`, printWidthsKey).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return widths, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(raw), &widths); err != nil || widths == nil {
+		return map[string]map[string]float64{}, nil
+	}
+	return widths, nil
+}
+
+// SetPrintWidths stores the column widths of one print version; none = automatic widths.
+func (s *Store) SetPrintWidths(ctx context.Context, profile string, columns map[string]float64) (map[string]map[string]float64, error) {
+	if !printProfile.MatchString(profile) {
+		return nil, invalid("unknown print version")
+	}
+	if len(columns) > 40 {
+		return nil, invalid("too many columns")
+	}
+	for key, pct := range columns {
+		if !columnKey.MatchString(key) {
+			return nil, invalid("invalid column “{column}”", "column", key)
+		}
+		if pct <= 0 || pct > 100 {
+			return nil, invalid("a column width must be between 0 and 100%")
+		}
+	}
+	widths, err := s.PrintWidths(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(columns) == 0 {
+		delete(widths, profile)
+	} else {
+		widths[profile] = columns
+	}
+	raw, _ := json.Marshal(widths)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO app_setting (key, value, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		printWidthsKey, string(raw), now()); err != nil {
+		return nil, err
+	}
+	return widths, nil
+}
+
 var columnKey = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]{0,19}$`)
 
 var printProfile = regexp.MustCompile(`^[a-z]{1,20}$`)

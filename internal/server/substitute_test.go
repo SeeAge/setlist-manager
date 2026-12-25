@@ -80,8 +80,10 @@ func TestSubstituteSeesOnlyOwnSetlists(t *testing.T) {
 		{"GET", "/api/repertoire", 200},
 		{"GET", "/api/print/sizes", 200},
 		{"GET", "/api/print/columns", 200},
+		{"GET", "/api/print/widths", 200},
 		{"PUT", "/api/print/sizes", 403},
 		{"PUT", "/api/print/columns", 403},
+		{"PUT", "/api/print/widths", 403},
 		// All recordings, also of songs in other setlists.
 		{"GET", "/api/recordings", 200},
 		{"GET", "/api/recordings/unassigned", 200},

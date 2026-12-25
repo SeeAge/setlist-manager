@@ -13,6 +13,7 @@ import { guitarColor } from './core.js';
 import { getSettings } from './data.js';
 import { visibleColumns, columnsToStore } from './columns-core.js';
 import { columnPanel } from './column-panel.js';
+import { columnWidths } from './column-widths.js';
 import { indexRepertoire, analyze, formatDuration, padded, isSong, isMultiVoice, schedule, formatClockTime, NO_SINGER, GUITAR_CHANGE_TITLE, GUITAR_CHANGE_SEC } from './editor-core.js';
 
 // label = name in the column list, where the heading alone is too short.
@@ -79,11 +80,12 @@ async function api(path, options = {}) {
 
 // Column changes are sent one after the other; opening a version waits for them, so it never shows an older choice.
 let saving = Promise.resolve();
-function saveColumns(profile, columns) {
-    const sent = saving.then(() => api('/api/print/columns', { method: 'PUT', body: { profile, columns } }));
+function put(path, body) {
+    const sent = saving.then(() => api(path, { method: 'PUT', body }));
     saving = sent.catch(() => {});
     return sent;
 }
+const saveColumns = (profile, columns) => put('/api/print/columns', { profile, columns });
 
 export function renderPrint(app, id, profileKey) {
     const profile = PROFILES[profileKey] || PROFILES.normal;
@@ -101,11 +103,11 @@ export function renderPrint(app, id, profileKey) {
                 return res.json();
             };
             await saving;
-            const [repData, sl, settings, sizes, columns, me] = await Promise.all([get('/api/repertoire'), get(`/api/editor/setlists/${id}`), getSettings(),
-                api('/api/print/sizes').catch(() => ({})), api('/api/print/columns'), api('/api/me').catch(() => null)]);
+            const [repData, sl, settings, sizes, columns, widths, me] = await Promise.all([get('/api/repertoire'), get(`/api/editor/setlists/${id}`), getSettings(),
+                api('/api/print/sizes').catch(() => ({})), api('/api/print/columns'), api('/api/print/widths').catch(() => ({})), api('/api/me').catch(() => null)]);
             if (!alive) return;
             const canSave = !!me?.identity?.roles?.some(r => r === 'admin' || r === 'setlist');
-            draw(app, indexRepertoire(repData), sl, settings, profileKey in PROFILES ? profileKey : 'normal', profile, sizes, columns, canSave);
+            draw(app, indexRepertoire(repData), sl, settings, profileKey in PROFILES ? profileKey : 'normal', profile, sizes, columns, widths, canSave);
         } catch (e) {
             if (alive) app.replaceChildren(h('div', { class: 'print-page' }, h('p', {}, e.message), h('a', { class: 'button', href: TOOLS.setlists.href }, `← ${TOOLS.setlists.name}`), ' ', homeLink()));
         }
@@ -124,7 +126,7 @@ export function printColor(settings, label) {
     return rule ? rule.color : null;
 }
 
-function draw(app, rep, sl, settings, key, profile, sizes, storedColumns, canSave) {
+function draw(app, rep, sl, settings, key, profile, sizes, storedColumns, storedWidths, canSave) {
     const analysis = analyze(sl, rep);
     const timeline = schedule(sl, analysis);
     const clock = off => formatClockTime(timeline.startSec + off);
@@ -206,12 +208,28 @@ function draw(app, rep, sl, settings, key, profile, sizes, storedColumns, canSav
         table.style.width = '';
         tooWide.hidden = need <= Math.ceil(paperWidth(profile));
     };
+    // Column widths of this version, in percent of the page: stored per band, for everyone. Viewers change them for this printout only.
+    let ownWidths = storedWidths?.[key];
+    const widthError = h('p', { class: 'print-wide', role: 'alert', hidden: true });
+    const widths = columnWidths(table, {
+        load: () => ownWidths,
+        save: next => {
+            ownWidths = next;
+            widthError.hidden = true;
+            if (canSave) put('/api/print/widths', { profile: key, widths: next }).catch(e => {
+                widthError.textContent = t('Column widths not saved: {error}', { error: e.message });
+                widthError.hidden = false;
+            });
+        },
+    }, { paper: true, onChange: () => checkWidth() });
     const fillTable = () => {
         const columns = shown.map(k => C[k]);
         table.replaceChildren(
-            h('thead', {}, h('tr', {}, columns.map(c => h('th', { class: cellClass(c) }, c.title)))),
+            h('thead', {}, h('tr', {}, columns.map((c, i) => h('th', { class: cellClass(c), 'data-col': shown[i] }, c.title)))),
             h('tbody', {}, tableRows(columns)));
-        if (table.isConnected) checkWidth();
+        if (!table.isConnected) return;
+        widths.apply();
+        checkWidth();
     };
     fillTable();
     const applySize = () => {
@@ -276,14 +294,17 @@ function draw(app, rep, sl, settings, key, profile, sizes, storedColumns, canSav
             Object.entries(PROFILES).map(([k, p]) => h('a', { class: 'button small' + (k === key ? ' primary' : ''), href: `#/print/${sl.id}/${k}` }, p.name)),
             sizeTools,
             columnsButton,
+            widths.reset,
             fullscreenToggle(),
             h('button', { class: 'button small primary', onclick: () => window.print() }, t('Print / save as PDF'))),
         tooWide,
+        widthError,
         h('header', {},
             h('h1', {}, sl.name),
             gig ? h('div', { class: 'meta' }, gig) : null,
             h('div', { class: 'meta' }, t('Length: {time}', { time: formatDuration(durationSec) })),
             legend),
         layout));
+    widths.apply(); // needs the table on the page
     checkWidth();
 }

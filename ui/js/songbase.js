@@ -4,6 +4,7 @@
 import { locale, serverError, t, tn, tx } from './i18n.js';
 import { durationInput, h } from './dom.js';
 import { confirmDelete } from './confirm.js';
+import { columnWidths, deviceWidths } from './column-widths.js';
 import { bandUrl } from './bands.js';
 import { serverFetch } from './session.js';
 import { singerColor, guitarColor } from './core.js';
@@ -144,6 +145,9 @@ export function renderSongbase(app, sel) {
     const panel = h('aside', { class: 'sb-panel', hidden: true });
     const body = h('div', { class: 'sb-body' }, h('div', { class: 'sb-main' }, h('div', { class: 'sb-list' }, table), selBar), panel);
 
+    // Next to the open panel there are fewer columns, and the inputs need more room, so these widths are kept apart.
+    const widths = columnWidths(table, deviceWidths(() => body.classList.contains('with-panel') ? 'songs-panel' : view.edit ? 'songs-edit' : 'songs'));
+
     const head = h('div', { class: 'sb-head' },
         h('header', { class: 'sb-top' },
             homeLink({ onclick: leaveGuard }),
@@ -155,7 +159,7 @@ export function renderSongbase(app, sel) {
             newBtn,
             h('a', { class: 'button tool-link t-people', href: TOOLS.people.href, onclick: leaveGuard }, TOOLS.people.name),
             viewButtons()),
-        h('div', { class: 'sb-toolbar' }, search, genreSel, singerSel, statusSel, kindSel, subSel, subStateSel, colReset));
+        h('div', { class: 'sb-toolbar' }, search, genreSel, singerSel, statusSel, kindSel, subSel, subStateSel, colReset, widths.reset));
     const root = h('div', { class: 'songbase' }, head, message, body);
     const stripes = h('style'); // column stripes, see stripeColumns
     root.append(stripes);
@@ -228,7 +232,7 @@ export function renderSongbase(app, sel) {
     function drawHead() {
         thead.replaceChildren(h('tr', {},
             h('th', { class: 'sb-check' }, view.edit ? '' : allBox),
-            view.sub ? h('th', {}, subName() || t('Substitute')) : null,
+            view.sub ? h('th', { 'data-col': 'sub' }, subName() || t('Substitute')) : null,
             cols.map(c => {
                 const filtered = !!view.cols[c.key]?.size;
                 return h('th', {
@@ -244,6 +248,7 @@ export function renderSongbase(app, sel) {
                         onclick: e => { e.stopPropagation(); toggleMenu(c, e.currentTarget); },
                     }, filtered ? '⧩' : '▾')));
             })));
+        widths.apply();
         stripeColumns();
         const n = activeColumnFilters(view.cols);
         colReset.hidden = !n;
@@ -1020,12 +1025,14 @@ export function renderSongbase(app, sel) {
             current = null;
             panel.hidden = true;
             body.classList.remove('with-panel');
+            widths.apply();
             setTitle(TOOLS.repertoire.name);
             drawRows();
             return;
         }
         picker.close();
         body.classList.add('with-panel');
+        widths.apply();
         panel.hidden = false;
         if (next === 'selection') {
             current = bulkPanel();

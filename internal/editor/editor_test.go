@@ -244,6 +244,36 @@ func TestPrintColumns(t *testing.T) {
 	}
 }
 
+func TestPrintWidths(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	if w, err := s.PrintWidths(ctx); err != nil || len(w) != 0 {
+		t.Fatalf("empty: %v %v", w, err)
+	}
+	if _, err := s.SetPrintWidths(ctx, "mixer", map[string]float64{"title": 30.5, "startBy": 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetPrintWidths(ctx, "gema", map[string]float64{"artist": 40}); err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.PrintWidths(ctx)
+	if err != nil || w["mixer"]["title"] != 30.5 || w["mixer"]["startBy"] != 10 || w["gema"]["artist"] != 40 {
+		t.Fatalf("widths: %v %v", w, err)
+	}
+	// No widths = automatic again, other versions stay.
+	if w, err = s.SetPrintWidths(ctx, "mixer", nil); err != nil || w["mixer"] != nil || len(w["gema"]) != 1 {
+		t.Fatalf("reset: %v %v", w, err)
+	}
+	for _, bad := range []struct {
+		profile string
+		widths  map[string]float64
+	}{{"../x", nil}, {"stage", map[string]float64{"<b>": 10}}, {"stage", map[string]float64{"title": 0}}, {"stage", map[string]float64{"title": 101}}} {
+		if _, err := s.SetPrintWidths(ctx, bad.profile, bad.widths); !errors.As(err, new(ValidationError)) {
+			t.Errorf("%v: want ValidationError, got %v", bad, err)
+		}
+	}
+}
+
 func TestStageColumns(t *testing.T) {
 	ctx := context.Background()
 	s := NewStore(openDemo(t))

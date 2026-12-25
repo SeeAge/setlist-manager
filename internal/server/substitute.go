@@ -21,7 +21,7 @@ import (
 func substituteAPI(cfg Band, full http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
-		"GET /api/me", "GET /api/settings", "GET /api/print/sizes", "GET /api/print/columns",
+		"GET /api/me", "GET /api/settings", "GET /api/print/sizes", "GET /api/print/columns", "GET /api/print/widths",
 		"GET /api/recordings", "GET /api/recordings/unassigned", "GET /api/transpose", "GET /api/media", "GET /api/media/{id}",
 	} {
 		mux.Handle(pattern, full)

@@ -420,6 +420,16 @@ It stops at every song, also without lyrics, and at breaks; fillers (“!…”)
 - The click is scheduled ahead on the clock of the sound card (Web Audio) and needs no files. “Save offline” is shared with “Vocals”.
 - CSV setlists contain no tempo; use “Tap” or −/+ there.
 
+## Column widths
+
+In the tables of Repertoire, Gigs, Audio and the print versions the right edge of a column heading can be dragged to make the column wider or narrower.
+A double click on the edge gives the column its automatic width again, “↔ Reset column widths” does that for the whole table.
+
+- **Repertoire, Gigs, Audio:** the other columns keep their width; a table that gets wider than the window scrolls sideways. Saved on the device, because
+  screens differ. The table next to an open form and the table while editing it in place have their own widths.
+- **Print versions:** the table stays as wide as the page, so the columns to the right give or take, and no column gets narrower than its longest word.
+  Saved in percent per print version and band (`app_setting` “print.widths”, roles setlist/admin); others change them for their own printout only.
+
 ## Several bands
 
 Every band has its own database with repertoire, people, lyrics, colors, gigs and setlists.

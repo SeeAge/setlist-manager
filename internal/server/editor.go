@@ -163,6 +163,32 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 		writeJSON(w, http.StatusOK, columns)
 	}))
 
+	// Column widths per print version, shared by everyone who prints.
+	mux.HandleFunc("GET /api/print/widths", func(w http.ResponseWriter, r *http.Request) {
+		widths, err := store.PrintWidths(r.Context())
+		if err != nil {
+			editorError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, widths)
+	})
+
+	mux.HandleFunc("PUT /api/print/widths", requireRole(RoleSetlist, func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Profile string             `json:"profile"`
+			Widths  map[string]float64 `json:"widths"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		widths, err := store.SetPrintWidths(r.Context(), req.Profile, req.Widths)
+		if err != nil {
+			editorError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, widths)
+	}))
+
 	// Columns per live view, shared by the whole band. The views read them with /api/settings,
 	// so the choice is also there offline. The tables of the repertoire and the gigs keep theirs in the same place;
 	// who may edit a table may choose its columns.

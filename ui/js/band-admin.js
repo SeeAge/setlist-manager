@@ -5,6 +5,15 @@ import { setTitle } from './nav.js';
 import { currentBand, refreshBands, switchBand } from './bands.js';
 import { api, messageBox, page } from './users.js';
 
+/** How the sync with the Nextcloud is going. */
+function cloudText(c) {
+    if (c.running) return c.changes ? tn(c.changes, 'syncing, {n} change so far …', 'syncing, {n} changes so far …') : t('syncing …');
+    if (c.error) return t('sync stopped: {error}', { error: serverError({ details: c.error }) });
+    if (!c.syncAt) return t('waiting for the first sync …');
+    const at = new Date(c.syncAt * 1000).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
+    return [tn(c.files, '{n} file synced', '{n} files synced'), t('last on {date}', { date: at }),
+        c.problems.length && t('left out: {files}', { files: c.problems.map(p => `${p.file} (${serverError({ details: p.error })})`).join(', ') })].filter(Boolean).join(' · ');
+}
 const IMPORT_KEY = 'sv-band-import'; // band whose MP3s this device has started to take over
 const MAX_NAME = 60; // as in internal/server/bandadmin.go
 
@@ -29,6 +38,7 @@ export function renderBands(app) {
     // The header names the current band, so it is drawn again after every change.
     const draw = () => { setTitle(t('Bands')); app.replaceChildren(page(t('Bands'), root)); };
 
+    let timer = 0; // keeps the state of the sync up to date
     async function reload() {
         let state;
         try { state = await api('/api/bands/manage'); } catch (e) {
@@ -42,6 +52,9 @@ export function renderBands(app) {
         // Started here, but the page was left before the end: show what came of it.
         const started = state.bands.find(b => b.id === localStorage.getItem(IMPORT_KEY));
         if (busy || started) followImport(busy || started);
+        clearTimeout(timer);
+        const syncing = state.bands.some(b => b.cloud?.folder && (b.cloud.running || !b.cloud.syncAt && !b.cloud.error));
+        timer = setTimeout(() => { if (root.isConnected) reload(); }, syncing ? 2000 : 30000);
         deletedList.replaceChildren(...state.deleted.map(deletedRow));
         deleted.hidden = !state.deleted.length;
     }
@@ -76,12 +89,14 @@ export function renderBands(app) {
             h('div', { class: 'setlist-info' },
                 h('span', { class: 'setlist-name' }, b.name, current && t(' (open)')),
                 h('span', { class: 'setlist-meta' }, contents(b)),
-                h('span', { class: 'setlist-meta' }, t('MP3 folder: {folder}', { folder: folderText(b) }))),
+                h('span', { class: 'setlist-meta' }, t('MP3 folder: {folder}', { folder: folderText(b) })),
+                b.cloud?.folder && h('span', { class: 'setlist-meta' }, t('Nextcloud: {folder}', { folder: b.cloud.folder }), ' · ', cloudText(b.cloud))),
             h('div', { class: 'setlist-actions' },
                 !current && h('button', { type: 'button', class: 'button', onclick: () => switchBand(b.id) }, t('Open')),
                 h('button', { type: 'button', class: 'button', onclick: () => openNameForm(b) }, t('Rename')),
                 h('button', { type: 'button', class: 'button', onclick: () => openFolderForm(b) }, t('MP3 folder')),
                 (b.folder || b.otherFolder) && h('button', { type: 'button', class: 'button', disabled: Boolean(busy), onclick: () => openImportForm(b) }, t('Take over MP3s')),
+                b.cloud && h('button', { type: 'button', class: 'button', onclick: () => openCloudForm(b) }, t('Nextcloud')),
                 b.first ? h('button', { type: 'button', class: 'button danger', disabled: true, title: t('The first band cannot be deleted.') }, t('Delete'))
                     : h('button', { type: 'button', class: 'button danger', onclick: () => openDeleteForm(b) }, t('Delete'))));
     }
@@ -120,40 +135,71 @@ export function renderBands(app) {
             h('div', { class: 'setlist-actions' }, h('button', { type: 'submit', class: 'button primary' }, b ? t('Rename') : t('Create')), cancel())), name);
     }
 
-    /** Goes through the folders of the music folder, one level at a time. */
-    async function openFolderForm(b) {
-        const heading = h('h2', {}, t('MP3 folder of {name}', { name: b.name }));
+    /** Goes through folders on the server, one level at a time. path: where to ask, top: name of the uppermost folder. */
+    function folderBrowser(path, top, use) {
         const where = h('p', {});
         const folders = h('div', { class: 'setlist-actions' });
-        const use = h('button', { type: 'submit', class: 'button primary', disabled: true }, t('Use this folder'));
-        let open = null;
-        const choose = folder => change(`/api/bands/${b.id}/folder`, { method: 'PUT', body: { folder } }, r => folder
-            ? t('MP3 folder of “{name}” chosen: {files} files, {linked} songs linked.', { name: b.name, files: r.files, linked: r.linked })
-            : t('“{name}” now only uses the MP3s in the app.', { name: b.name }));
-        const go = async folder => {
+        const browser = { where, folders, open: null };
+        browser.go = async folder => {
             let found;
-            try { found = await api(`/api/bands/folders?in=${encodeURIComponent(folder)}`); } catch (e) {
+            where.textContent = t('Loading …');
+            try { found = await api(`${path}?in=${encodeURIComponent(folder)}`); } catch (e) {
                 // The chosen folder may be gone: start at the top.
-                if (folder !== '.') { await go('.'); return; }
+                if (folder !== '.') { await browser.go('.'); return; }
                 where.textContent = e.message;
                 return;
             }
-            open = found.folder;
+            const open = browser.open = found.folder;
             const inside = open === '.' ? '' : `${open}/`;
-            where.textContent = `${open === '.' ? t('Music folder') : open} (${tn(found.files, '{n} audio file directly in it', '{n} audio files directly in it')})`;
+            where.textContent = `${open === '.' ? top : open} (${tn(found.files, '{n} audio file directly in it', '{n} audio files directly in it')})`;
             folders.replaceChildren(...[
-                open !== '.' && h('button', { type: 'button', class: 'button', onclick: () => go(open.includes('/') ? open.slice(0, open.lastIndexOf('/')) : '.') }, t('↑ Up')),
-                ...found.folders.map(name => h('button', { type: 'button', class: 'button', onclick: () => go(inside + name) }, name)),
+                open !== '.' && h('button', { type: 'button', class: 'button', onclick: () => browser.go(open.includes('/') ? open.slice(0, open.lastIndexOf('/')) : '.') }, t('↑ Up')),
+                ...found.folders.map(name => h('button', { type: 'button', class: 'button', onclick: () => browser.go(inside + name) }, name)),
             ].filter(Boolean));
             use.disabled = false;
         };
-        showForm(h('form', { class: 'ed-new', onsubmit: e => { e.preventDefault(); if (open) choose(open); } },
+        return browser;
+    }
+
+    async function openFolderForm(b) {
+        const heading = h('h2', {}, t('MP3 folder of {name}', { name: b.name }));
+        const use = h('button', { type: 'submit', class: 'button primary', disabled: true }, t('Use this folder'));
+        const browser = folderBrowser('/api/bands/folders', t('Music folder'), use);
+        const choose = folder => change(`/api/bands/${b.id}/folder`, { method: 'PUT', body: { folder } }, r => folder
+            ? t('MP3 folder of “{name}” chosen: {files} files, {linked} songs linked.', { name: b.name, files: r.files, linked: r.linked })
+            : t('“{name}” now only uses the MP3s in the app.', { name: b.name }));
+        showForm(h('form', { class: 'ed-new', onsubmit: e => { e.preventDefault(); if (browser.open) choose(browser.open); } },
             heading,
             h('p', { class: 'hint' }, t('The app only reads this folder, including its subfolders. Several bands may use the same one.')),
-            where, folders,
+            browser.where, browser.folders,
             h('div', { class: 'setlist-actions' }, use,
                 (b.folder || b.otherFolder) && h('button', { type: 'button', class: 'button', onclick: () => choose('') }, t('No folder')), cancel())), use);
-        await go(b.folder || '.');
+        await browser.go(b.folder || '.');
+    }
+
+    async function openCloudForm(b) {
+        const heading = h('h2', {}, t('Sync the MP3s of {name} with the Nextcloud', { name: b.name }));
+        if (b.folder || b.otherFolder) {
+            const close = cancel();
+            showForm(h('div', { class: 'ed-new' }, heading,
+                h('p', {}, t('This band still uses an MP3 folder. First bring its files into the app with “Take over MP3s”.')), h('div', { class: 'setlist-actions' }, close)), close);
+            return;
+        }
+        const path = `/api/bands/${b.id}/cloud`;
+        const use = h('button', { type: 'submit', class: 'button primary', disabled: true }, b.cloud.folder ? t('Use this folder') : t('Sync with this folder'));
+        const browser = folderBrowser(`${path}/folders`, t('All files of the account'), use);
+        showForm(h('form', { class: 'ed-new', onsubmit: e => {
+            e.preventDefault();
+            if (browser.open) change(path, { method: 'PUT', body: { folder: browser.open } }, () => t('“{name}” is now synced with “{folder}”.', { name: b.name, folder: browser.open }));
+        } }, heading,
+        h('p', {}, t('Uploading, renaming, changing and deleting an MP3 in the app or in the Nextcloud then happens on the other side too, within a few minutes. This includes transposed recordings.')),
+        h('p', { class: 'hint' }, t('The first sync brings both sides together and deletes nothing. After that, what you delete on one side is deleted on the other without asking.')),
+        browser.where, browser.folders,
+        h('div', { class: 'setlist-actions' }, use,
+            b.cloud.folder && h('button', { type: 'button', class: 'button', onclick: () => change(path, { method: 'POST' }, () => t('The sync starts in a moment.')) }, t('Sync now')),
+            b.cloud.folder && h('button', { type: 'button', class: 'button', onclick: () => change(path, { method: 'PUT', body: { folder: '' } }, () => t('“{name}” is no longer synced. All files stay on both sides.', { name: b.name })) }, t('Stop syncing')),
+            cancel())), use);
+        await browser.go(b.cloud.folder || '.');
     }
 
     function openImportForm(b) {

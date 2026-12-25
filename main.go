@@ -11,6 +11,9 @@
 //	SV_USERS_DB       SQLite database with users and sessions (default "users.sqlite" in the data folder)
 //	SV_MUSIC_DIR      folder with the MP3s of all bands, only read, e.g. in a Nextcloud. Which of its subfolders
 //	                  belongs to a band is chosen in the app under "Bands" (default: only MP3s uploaded in the app)
+//	SV_NEXTCLOUD_URL  Nextcloud to sync the MP3s with, e.g. https://cloud.example.com (default: none). The folder
+//	                  of each band is chosen in the app under "Bands"
+//	SV_NEXTCLOUD_USER, SV_NEXTCLOUD_PASSWORD  its account, with an app password
 //	SV_BANDS_DIR      the bands, one folder each: <id>/setlist.sqlite (repertoire, gigs, setlists), <id>/setlists,
 //	                  <id>/audio (uploaded MP3s), optional <id>/lyrics (DOCX files for the import)
 //	                  (default "data/bands"; its parent is the data folder)

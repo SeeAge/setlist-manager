@@ -1,7 +1,6 @@
 package media
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -142,7 +141,11 @@ func (l *Library) Upload(name string, r io.Reader) (string, error) {
 			return "", err
 		}
 		if other == "" {
-			return ownPrefix + file, root.Rename(tmpName, file)
+			if err := root.Rename(tmpName, file); err != nil {
+				return "", err
+			}
+			l.notify()
+			return ownPrefix + file, nil
 		}
 		if same, err := sameContent(root, tmpName, other); err != nil {
 			return "", err
@@ -170,20 +173,7 @@ func sameContent(root *os.Root, a, b string) (bool, error) {
 	if ib, err := fb.Stat(); err != nil || ia.Size() != ib.Size() {
 		return false, err
 	}
-	bufA, bufB := make([]byte, 64<<10), make([]byte, 64<<10)
-	for {
-		na, err := io.ReadFull(fa, bufA)
-		nb, _ := io.ReadFull(fb, bufB)
-		if !bytes.Equal(bufA[:na], bufB[:nb]) {
-			return false, nil
-		}
-		if err == io.EOF || err == io.ErrUnexpectedEOF {
-			return true, nil
-		}
-		if err != nil {
-			return false, err
-		}
-	}
+	return sameData(fa, fb)
 }
 
 // Rename gives a file of the app a new name (without extension, which stays) and returns the new path.
@@ -215,6 +205,7 @@ func (l *Library) Rename(file, name string) (string, error) {
 	if err := root.Rename(old, to); err != nil {
 		return "", inUse(err)
 	}
+	l.notify()
 	return ownPrefix + to, nil
 }
 
@@ -227,7 +218,11 @@ func (l *Library) Delete(file string) error {
 	defer root.Close()
 	l.files.Lock()
 	defer l.files.Unlock()
-	return inUse(root.Remove(name))
+	if err := root.Remove(name); err != nil {
+		return inUse(err)
+	}
+	l.notify()
+	return nil
 }
 
 // validPath reports whether name is a path in the app's folder that a scan finds.

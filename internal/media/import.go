@@ -386,6 +386,7 @@ func (l *Library) useCopies(ctx context.Context, root string, own *os.Root, jobs
 		slog.Warn("scan after taking over the MP3 folder", "err", err)
 	}
 	l.last = rep
+	l.notify()
 	return rep, nil
 }
 

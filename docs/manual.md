@@ -482,6 +482,8 @@ data/users.sqlite                       users of all bands
     it fails or the server is restarted, everything stays as it was, and starting it again goes on with the copies made so far.
     The files need the same space once more, also in backups of the data folder.
     API: `POST /api/bands/<id>/import` starts it, `GET` tells how far it is.
+  - **Nextcloud** syncs the MP3s of the band with a folder of a Nextcloud, see [below](#syncing-the-mp3s-with-a-nextcloud). The button is only there with
+    an account in the settings (`SV_NEXTCLOUD_URL`).
   - **Delete** asks for the name as confirmation and moves the folder to `data/bands/_geloescht/<id>_<time>`.
     It can be restored under “Deleted bands”. The data is only gone for good once this folder is deleted
     by hand. MP3s in the music folder are not touched.
@@ -525,12 +527,33 @@ Rows with `LyricsFileName = Lyrics Link` are section headings (e.g. “Set 1”)
 songs starting with `!` are fillers (skipped by “Next”).
 Lyrics are looked up as `<LyricsFileName>.docx` in the lyrics folder.
 
+## Syncing the MP3s with a Nextcloud
+
+All MP3s of a band are in the app; a folder in a Nextcloud can be kept the same, for example to have them on a phone or to add files there. The app uses WebDAV,
+so the Nextcloud may be on any server.
+
+1. In the Nextcloud under **Settings → Security**, create an app password. Enter address, user name and app password as `SV_NEXTCLOUD_URL`,
+   `SV_NEXTCLOUD_USER` and `SV_NEXTCLOUD_PASSWORD` and restart the app.
+2. If the band still has an MP3 folder: “Bands” → **Take over MP3s**.
+3. “Bands” → **Nextcloud** → choose the folder. Every band needs one of its own.
+
+- **Both directions:** new, changed, renamed and deleted audio files are carried over, with their subfolders. Changes in the app are sent within seconds, the Nextcloud
+  is asked every 5 minutes. Songs keep files that are renamed or moved within the folder. Other files in the folder are ignored.
+- **Deleting** on one side deletes on the other without asking. Files deleted in the Nextcloud by the app are in its trash bin; the app itself has none.
+  Nothing is deleted if the Nextcloud cannot be reached or if one side is suddenly empty or gone as a whole.
+- **Changed on both sides** since the last sync: both files are kept, the one from the Nextcloud gets “(Nextcloud)” in its name. A changed file wins over deleting it.
+- The first sync with a folder brings both sides together and deletes nothing.
+- State: “Bands” shows the last sync, files that were left out and errors. What both sides had after the last sync is in `.sync.json` in the folder `audio` of the band.
+- API (admin): `GET /api/bands/<id>/cloud/folders?in=<folder>`, `PUT /api/bands/<id>/cloud` (`folder`, empty = off), `POST` syncs now.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SV_ADDR` | `:8080` | address and port. Without `SV_AUTH_PASSWORD` only the port counts: the app is then only available on the computer itself |
 | `SV_MUSIC_DIR` | `/music` | music folder of all bands (read-only); the subfolder of each band is chosen in the app. Without Docker there is no default |
+| `SV_NEXTCLOUD_URL` | – | Nextcloud to [sync the MP3s](#syncing-the-mp3s-with-a-nextcloud) with, e.g. `https://cloud.example.com` |
+| `SV_NEXTCLOUD_USER` / `SV_NEXTCLOUD_PASSWORD` | – | its user name (not the e-mail address) and an app password |
 | `SV_BANDS_DIR` | `/data/bands` | the bands, one folder each, see [Several bands](#several-bands). The folder above it is the data folder |
 | `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything, but only on the computer itself (`http://localhost:8080`), not from the network |
 | `SV_VIEWER_USER` / `SV_VIEWER_PASSWORD` | `buehne` / empty | optional view-only account for the first band, e.g. for stage devices; also created on the first start |

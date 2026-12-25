@@ -42,6 +42,8 @@ type Library struct {
 
 	files sync.Mutex // one change in own at a time
 
+	changed atomic.Pointer[func()] // see OnChange
+
 	importing importer // taking over the MP3 folder, see import.go
 
 	mu   sync.Mutex // one scan at a time

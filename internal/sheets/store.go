@@ -477,7 +477,8 @@ func (s *Store) Link(ctx context.Context, ids []int64) (int, error) {
 		SELECT a.id, a.song_id, a.stage_title, s.title, COALESCE(s.artist, ''), COALESCE(l.title, m.legacy_ref, ''),
 			EXISTS (SELECT 1 FROM arrangement_sheet x WHERE x.arrangement_id = a.id)
 		FROM arrangement a JOIN song s ON s.id = a.song_id
-		LEFT JOIN lyrics l ON l.id = a.lyrics_id LEFT JOIN media_file m ON m.id = a.lyrics_file_id
+		LEFT JOIN lyrics l ON l.id = (SELECT lyrics_id FROM arrangement_lyrics WHERE arrangement_id = a.id ORDER BY position, lyrics_id LIMIT 1)
+		LEFT JOIN media_file m ON m.id = a.lyrics_file_id
 		WHERE s.kind IN ('song', 'medley')`)
 	if err != nil {
 		return 0, err

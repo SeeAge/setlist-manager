@@ -69,6 +69,12 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			sheet_id INTEGER NOT NULL REFERENCES sheet(id) ON DELETE CASCADE,
 			PRIMARY KEY (arrangement_id, sheet_id));
 		CREATE INDEX IF NOT EXISTS ix_arrangement_sheet ON arrangement_sheet(sheet_id);
+		CREATE TABLE IF NOT EXISTS arrangement_lyrics (
+			arrangement_id INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
+			lyrics_id INTEGER NOT NULL REFERENCES lyrics(id) ON DELETE CASCADE,
+			position INTEGER NOT NULL DEFAULT 1,
+			PRIMARY KEY (arrangement_id, lyrics_id));
+		CREATE INDEX IF NOT EXISTS ix_arrangement_lyrics ON arrangement_lyrics(lyrics_id);
 		CREATE TABLE IF NOT EXISTS recording (
 			arrangement_id INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
 			media_file_id INTEGER NOT NULL REFERENCES media_file(id) ON DELETE CASCADE,
@@ -85,6 +91,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		{"setlist_section", "break_after_sec", "INTEGER NOT NULL DEFAULT 0"},
 		{"lyrics", "color_mode", "TEXT NOT NULL DEFAULT 'voices' CHECK (color_mode IN ('voices','persons'))"},
 		{"arrangement_cast", "is_duet", "INTEGER NOT NULL DEFAULT 0 CHECK (is_duet IN (0,1))"},
+		{"arrangement_cast", "lyrics_id", "INTEGER REFERENCES lyrics(id) ON DELETE SET NULL"},
 		{"sheet", "song_key", "TEXT"},
 		{"setlist_entry", "skip_change", "INTEGER NOT NULL DEFAULT 0"},
 		{"gig", "state", "TEXT NOT NULL DEFAULT 'confirmed' CHECK (state IN ('application','inquiry','confirmed','cancelled'))"},
@@ -114,7 +121,10 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
-	if err := moveSheetLinks(ctx, db); err != nil {
+	if err := moveLinks(ctx, db, "sheet_id", "arrangement_sheet"); err != nil {
+		return err
+	}
+	if err := moveLinks(ctx, db, "lyrics_id", "arrangement_lyrics"); err != nil {
 		return err
 	}
 	if err := addDefaultRecordings(ctx, db); err != nil {
@@ -139,10 +149,10 @@ func addAbsentSingers(ctx context.Context, db *sql.DB) error {
 	return err
 }
 
-// moveSheetLinks takes over the links of the first version with sheets, where a song had at most one
-// (column arrangement.sheet_id), into arrangement_sheet. The key of those sheets stays open.
-func moveSheetLinks(ctx context.Context, db *sql.DB) error {
-	has, err := HasColumn(ctx, db, "arrangement", "sheet_id")
+// moveLinks takes over the links from the time when a song had at most one sheet or text (column of arrangement)
+// into the table that allows several. The key of those sheets stays open.
+func moveLinks(ctx context.Context, db *sql.DB, column, table string) error {
+	has, err := HasColumn(ctx, db, "arrangement", column)
 	if err != nil || !has {
 		return err
 	}
@@ -151,9 +161,17 @@ func moveSheetLinks(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
+	if column == "lyrics_id" {
+		// Until now lyrics named like the old file also applied without a link. As links they stay when others are added.
+		if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET lyrics_id = (SELECT min(t.id) FROM lyrics t JOIN media_file m
+			ON t.title = replace(m.legacy_ref, '.docx', '') COLLATE NOCASE WHERE m.id = arrangement.lyrics_file_id)
+			WHERE lyrics_id IS NULL`); err != nil {
+			return err
+		}
+	}
 	for _, q := range []string{
-		`INSERT OR IGNORE INTO arrangement_sheet (arrangement_id, sheet_id) SELECT id, sheet_id FROM arrangement WHERE sheet_id IS NOT NULL`,
-		`ALTER TABLE arrangement DROP COLUMN sheet_id`,
+		`INSERT OR IGNORE INTO ` + table + ` (arrangement_id, ` + column + `) SELECT id, ` + column + ` FROM arrangement WHERE ` + column + ` IS NOT NULL`,
+		`ALTER TABLE arrangement DROP COLUMN ` + column,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err

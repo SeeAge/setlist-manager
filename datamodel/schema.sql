@@ -138,7 +138,6 @@ CREATE TABLE arrangement (
     is_acoustic_ok  INTEGER NOT NULL DEFAULT 0,     -- derived from the comment "Akustikgeeignet" (suitable for acoustic)
     audio_file_id   INTEGER REFERENCES media_file(id) ON DELETE SET NULL,   -- Sheet: Mp3 Link
     lyrics_file_id  INTEGER REFERENCES media_file(id) ON DELETE SET NULL,   -- Sheet: Lyrics File (.docx)
-    lyrics_id       INTEGER REFERENCES lyrics(id) ON DELETE SET NULL,       -- formatted text in the app
     -- Several versions may use the same file (e.g. "Angels" and "Angels (L)")
     is_active       INTEGER NOT NULL DEFAULT 1,     -- 0 = no longer in the repertoire
     sort_key        TEXT,
@@ -146,6 +145,17 @@ CREATE TABLE arrangement (
     updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX ix_arrangement_song ON arrangement(song_id);
+
+-- Lyrics of a version. A single text applies to all its singer variants. Several if, for example, a duet needs another
+-- text than one singer alone: then arrangement_cast.lyrics_id says which one applies, and until that is chosen the
+-- first one (lowest position) does.
+CREATE TABLE arrangement_lyrics (
+    arrangement_id  INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
+    lyrics_id       INTEGER NOT NULL REFERENCES lyrics(id) ON DELETE CASCADE,
+    position        INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (arrangement_id, lyrics_id)
+);
+CREATE INDEX ix_arrangement_lyrics ON arrangement_lyrics(lyrics_id);
 
 -- Sheets of a version. Several if there is sheet music in different keys: which one applies and by how many
 -- semitones to transpose follows from arrangement_cast.song_key of the singers.
@@ -189,6 +199,8 @@ CREATE TABLE arrangement_cast (
     is_duet         INTEGER NOT NULL DEFAULT 0 CHECK (is_duet IN (0,1)),
                     -- Duet: counts proportionally per singer (2 singers = 0.5 each). Otherwise only the first voice counts,
                     -- the others sing backing vocals. Formerly "Duett" in the title.
+    lyrics_id       INTEGER REFERENCES lyrics(id) ON DELETE SET NULL,
+                    -- which of the lyrics of the version these singers use; only matters if there are several
     UNIQUE (arrangement_id, priority)
 );
 

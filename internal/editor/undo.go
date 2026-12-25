@@ -56,12 +56,13 @@ var undoTables = []undoTable{
 	{"song", []string{"id", "kind", "artist", "title", "year", "genre", "bpm", "original_title", "is_own_work", "gema_relevant",
 		"notes", "created_at"}, 1, `id ` + inSongs},
 	{"arrangement", []string{"id", "song_id", "stage_title", "variant_label", "duration_sec", "solos_info", "stage_light", "start_by",
-		"comment", "is_acoustic_ok", "audio_file_id", "lyrics_file_id", "lyrics_id", "is_active", "sort_key", "created_at"}, 1, `id ` + inArrangements},
+		"comment", "is_acoustic_ok", "audio_file_id", "lyrics_file_id", "is_active", "sort_key", "created_at"}, 1, `id ` + inArrangements},
 	{"arrangement_cast", []string{"id", "arrangement_id", "priority", "singer_mode", "pitch_shift", "guitar_tuning", "song_key",
-		"bass_tuning", "start_note", "is_duet"}, 1, `arrangement_id ` + inArrangements},
+		"bass_tuning", "start_note", "is_duet", "lyrics_id"}, 1, `arrangement_id ` + inArrangements},
 	{"arrangement_cast_singer", []string{"cast_id", "person_id", "position"}, 2,
 		`cast_id IN (SELECT id FROM arrangement_cast WHERE arrangement_id ` + inArrangements + `)`},
 	{"arrangement_readiness", []string{"arrangement_id", "person_id", "readiness", "note"}, 2, `arrangement_id ` + inArrangements},
+	{"arrangement_lyrics", []string{"arrangement_id", "lyrics_id", "position"}, 2, `arrangement_id ` + inArrangements},
 	{"arrangement_sheet", []string{"arrangement_id", "sheet_id"}, 2, `arrangement_id ` + inArrangements},
 	{"recording", []string{"arrangement_id", "media_file_id", "kind", "label"}, 2, `arrangement_id ` + inArrangements},
 	{"transition", []string{"from_arrangement_id", "to_arrangement_id", "note"}, 2,
@@ -80,8 +81,8 @@ const (
 	tArrangement
 	tCast
 	tFirstChild      // tables from here to tPins are plain child rows
-	tGigs       = 11 // gig_participant
-	tPins       = 12
+	tGigs       = 12 // gig_participant
+	tPins       = 13
 )
 
 type rowKey struct {
@@ -365,7 +366,7 @@ func revert(ctx context.Context, tx *sql.Tx, st *undoStep, cur map[rowKey][]any)
 				if c.old != nil && c.old[i] == c.new[i] {
 					continue // not changed by the step
 				}
-				if now[i] != c.new[i] && !mediaMerged(ctx, tx, c.key.table, i, c.new[i]) {
+				if now[i] != c.new[i] && !goneSince(ctx, tx, c.key.table, i, c.new[i]) {
 					same = false
 				}
 			}
@@ -438,7 +439,11 @@ func revert(ctx context.Context, tx *sql.Tx, st *undoStep, cur map[rowKey][]any)
 		var args []any
 		for i := t.keys; i < len(t.cols); i++ {
 			if changed(st, c.key, i) && !(c.key.table == tCast && i == 2) {
-				sets, args = append(sets, t.cols[i]+" = ?"), append(args, old[i])
+				mark := "?"
+				if c.key.table == tCast && t.cols[i] == "lyrics_id" {
+					mark = existingLyrics
+				}
+				sets, args = append(sets, t.cols[i]+" = "+mark), append(args, old[i])
 			}
 		}
 		if len(sets) == 0 {
@@ -497,24 +502,38 @@ func changed(st *undoStep, key rowKey, i int) bool {
 	return false
 }
 
-// mediaMerged: the MP3 scan may replace the new entry of a file name by the one that already holds the file.
-func mediaMerged(ctx context.Context, tx *sql.Tx, table, col int, id any) bool {
-	if table != tArrangement || undoTables[table].cols[col] != "audio_file_id" || id == nil {
+// goneSince: a value that vanished by itself is no conflict. The MP3 scan may replace the new entry of a file name by
+// the one that already holds the file, and lyrics may be deleted in the lyrics editor.
+func goneSince(ctx context.Context, tx *sql.Tx, table, col int, id any) bool {
+	var target string
+	switch {
+	case id == nil:
+		return false
+	case table == tArrangement && undoTables[table].cols[col] == "audio_file_id":
+		target = "media_file"
+	case table == tCast && undoTables[table].cols[col] == "lyrics_id":
+		target = "lyrics"
+	default:
 		return false
 	}
 	var n int
-	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM media_file WHERE id = ?`, id).Scan(&n)
+	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM `+target+` WHERE id = ?`, id).Scan(&n)
 	return err == nil && n == 0
 }
+
+// existingLyrics is a placeholder for lyrics that may have been deleted in the lyrics editor since.
+const existingLyrics = `(SELECT id FROM lyrics WHERE id = ?)`
 
 func insertRow(ctx context.Context, tx *sql.Tx, t undoTable, row []any) error {
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(row)), ",")
 	query := `INSERT INTO ` + t.name + `(` + strings.Join(t.cols, ", ") + `) `
 	row = append([]any{}, row...)
 	switch t.name {
-	case "arrangement":
-		// The lyrics text may have been deleted in the lyrics editor since.
-		query += `VALUES (` + strings.Replace(marks, strings.Repeat("?,", 13), strings.Repeat("?,", 12)+`(SELECT id FROM lyrics WHERE id = ?),`, 1) + `)`
+	case "arrangement_cast": // lyrics_id is the last column
+		query += `VALUES (` + strings.TrimSuffix(marks, "?") + existingLyrics + `)`
+	case "arrangement_lyrics":
+		query += `SELECT ` + marks + ` WHERE EXISTS (SELECT 1 FROM lyrics WHERE id = ?)`
+		row = append(row, row[1])
 	case "arrangement_sheet":
 		query += `SELECT ` + marks + ` WHERE EXISTS (SELECT 1 FROM sheet WHERE id = ?)`
 		row = append(row, row[1])

@@ -34,6 +34,8 @@ type Cast struct {
 	StartNote string  `json:"startNote"`
 	// Duet: every singer counts 1/n in the songs-per-singer figure; otherwise only voice 1 counts.
 	Duet bool `json:"duet"`
+	// LyricsID chooses among several lyrics of the arrangement, 0 = not chosen. With a single text it does not matter.
+	LyricsID int64 `json:"lyricsId"`
 	// Sheet is the sheet of the arrangement that fits this key best (read-only), nil = no sheets.
 	Sheet *CastSheet `json:"sheet,omitempty"`
 }
@@ -43,6 +45,40 @@ type SheetRef struct {
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
 	Key   string `json:"key"`
+}
+
+// LyricsRef is a text of an arrangement (#/lyrics/<id>).
+type LyricsRef struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
+// loadLyricsRefs returns the lyrics per arrangement, the first one first (all arrangements if id is 0).
+func loadLyricsRefs(ctx context.Context, db *sql.DB, id int64) (map[int64][]LyricsRef, error) {
+	out := map[int64][]LyricsRef{}
+	err := eachRow(ctx, db, `
+		SELECT x.arrangement_id, l.id, l.title FROM arrangement_lyrics x JOIN lyrics l ON l.id = x.lyrics_id
+		WHERE ? = 0 OR x.arrangement_id = ? ORDER BY x.position, l.id`, []any{id, id}, func(rows *sql.Rows) error {
+		var arrID int64
+		var l LyricsRef
+		err := rows.Scan(&arrID, &l.ID, &l.Title)
+		out[arrID] = append(out[arrID], l)
+		return err
+	})
+	return out, err
+}
+
+// LyricsFor is the title of the text these singers use: the one chosen for them, otherwise the first.
+// The same rule is implemented in ui/js/editor-core.js (lyricsFor).
+func (a *Arrangement) LyricsFor(c *Cast) string {
+	if c != nil {
+		for _, l := range a.LyricsTexts {
+			if l.ID == c.LyricsID {
+				return l.Title
+			}
+		}
+	}
+	return a.Lyrics
 }
 
 // CastSheet is a sheet as used for a cast.
@@ -106,12 +142,13 @@ type Arrangement struct {
 	DurationSec int               `json:"durationSec"`
 	Solos       string            `json:"solos"`
 	Comment     string            `json:"comment"`
-	StartBy     string            `json:"startBy"`    // who counts in
-	StageLight  string            `json:"stageLight"` // notes for the light technician
-	Lyrics      string            `json:"lyrics"`     // lyrics file name without .docx
-	LyricsID    int64             `json:"lyricsId"`   // text in the lyrics editor (#/lyrics/<id>), 0 = none
-	Sheets      []SheetRef        `json:"sheets"`     // sheets for the keyboarder, one per key
-	Audio       string            `json:"audio"`      // MP3 name or path in Nextcloud
+	StartBy     string            `json:"startBy"`     // who counts in
+	StageLight  string            `json:"stageLight"`  // notes for the light technician
+	Lyrics      string            `json:"lyrics"`      // title of the first text, or lyrics file name without .docx
+	LyricsID    int64             `json:"lyricsId"`    // first text in the lyrics editor (#/lyrics/<id>), 0 = none
+	LyricsTexts []LyricsRef       `json:"lyricsTexts"` // all texts; Cast.LyricsID chooses if there are several
+	Sheets      []SheetRef        `json:"sheets"`      // sheets for the keyboarder, one per key
+	Audio       string            `json:"audio"`       // MP3 name or path in Nextcloud
 	AudioLinked bool              `json:"audioLinked"`
 	AudioID     int64             `json:"audioId,omitempty"`      // linked file (/api/media/<id>), 0 = none
 	AudioSize   int64             `json:"audioSize,omitempty"`    // bytes, for "Offline speichern"
@@ -171,6 +208,11 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		return nil, err
 	}
 
+	texts, err := loadLyricsRefs(ctx, db, 0)
+	if err != nil {
+		return nil, err
+	}
+
 	recordings, err := loadRecordings(ctx, db)
 	if err != nil {
 		return nil, err
@@ -191,7 +233,7 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		FROM arrangement a
 		JOIN song s ON s.id = a.song_id
 		LEFT JOIN media_file m ON m.id = a.lyrics_file_id
-		LEFT JOIN lyrics l ON l.id = a.lyrics_id
+		LEFT JOIN lyrics l ON l.id = (SELECT lyrics_id FROM arrangement_lyrics WHERE arrangement_id = a.id ORDER BY position, lyrics_id LIMIT 1)
 		LEFT JOIN media_file au ON au.id = a.audio_file_id
 		ORDER BY a.stage_title COLLATE NOCASE`)
 	if err != nil {
@@ -208,6 +250,7 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		a.Lyrics = strings.TrimSuffix(a.Lyrics, ".docx")
 		a.Casts = []Cast{}
 		a.Sheets = append([]SheetRef{}, sheets[a.ID]...)
+		a.LyricsTexts = append([]LyricsRef{}, texts[a.ID]...)
 		a.Recordings = recordings[a.ID]
 		a.Readiness = map[string]string{}
 		index[a.ID] = len(rep.Arrangements)
@@ -221,7 +264,7 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 	rows, err = db.QueryContext(ctx, `
 		SELECT c.id, c.arrangement_id, c.priority, c.singer_mode,
 		       COALESCE(c.pitch_shift, ''), COALESCE(c.guitar_tuning, ''), COALESCE(c.song_key, ''),
-		       COALESCE(c.bass_tuning, ''), COALESCE(c.start_note, ''), c.is_duet,
+		       COALESCE(c.bass_tuning, ''), COALESCE(c.start_note, ''), c.is_duet, COALESCE(c.lyrics_id, 0),
 		       COALESCE((SELECT group_concat(person_id) FROM
 		           (SELECT person_id FROM arrangement_cast_singer WHERE cast_id = c.id ORDER BY position)), '')
 		FROM arrangement_cast c ORDER BY c.arrangement_id, c.priority`)
@@ -232,7 +275,7 @@ func LoadRepertoire(ctx context.Context, db *sql.DB) (*Repertoire, error) {
 		var c Cast
 		var arrID int64
 		var singers string
-		if err := rows.Scan(&c.ID, &arrID, &c.Priority, &c.Mode, &c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote, &c.Duet, &singers); err != nil {
+		if err := rows.Scan(&c.ID, &arrID, &c.Priority, &c.Mode, &c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote, &c.Duet, &c.LyricsID, &singers); err != nil {
 			rows.Close()
 			return nil, err
 		}

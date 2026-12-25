@@ -131,7 +131,7 @@ func StageSetlist(sl *Setlist, rep *Repertoire) []setlist.Entry {
 				SongName:       a.Title,
 				Singer:         CastLabel(c, names),
 				Duration:       formatDuration(int(math.Round(float64(a.DurationSec) * factor))),
-				LyricsFileName: a.Lyrics,
+				LyricsFileName: a.LyricsFor(c),
 				Artist:         a.Artist,
 				BPM:            a.BPM,
 				IsMedley:       a.Kind == "medley",

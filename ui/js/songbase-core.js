@@ -1,7 +1,7 @@
 // Songbase logic without DOM: filter, sort and the helpers of the song form.
 // Tested with `node --test jstest`.
 import { locale, t } from './i18n.js';
-import { normalize } from './editor-core.js';
+import { lyricsFor, normalize } from './editor-core.js';
 
 export const KINDS = { song: t('Song'), medley: t('Medley'), filler: t('Filler'), pause: t('Break') };
 export const CAST_MODES = { persons: t('Singer'), all: t('All'), unknown: '?', none: t('no vocals') };
@@ -94,11 +94,14 @@ export function emptySong() {
         gemaRelevant: true, isOwnWork: false, songNotes: '',
         title: '', variant: '', durationSec: 0, solos: '', stageLight: '', startBy: '', comment: '', acousticOk: false,
         active: true, lyrics: '', audio: '', casts: [newCast()], readiness: {}, transitionsTo: [],
-        audioLinked: false, lyricsId: 0, lyricsTitle: '', sheets: [], siblings: [], usedIn: 0, setlists: [], updatedAt: '',
+        audioLinked: false, lyricsTexts: [], sheets: [], siblings: [], usedIn: 0, setlists: [], updatedAt: '',
     };
 }
 
-export const newCast = () => ({ id: 0, priority: 0, mode: 'persons', singers: [], pitch: '', guitar: 'E', key: '', bass: '', startNote: '', duet: false });
+export const newCast = () => ({ id: 0, priority: 0, mode: 'persons', singers: [], pitch: '', guitar: 'E', key: '', bass: '', startNote: '', duet: false, lyricsId: 0 });
+
+/** Casts that still have to choose one of the lyrics (only if the song has several). */
+export const castsWithoutLyrics = song => song.casts.filter(c => lyricsFor(song, c).open);
 
 /** Copy of a song as a new variant of the same work (same casts, no id, empty variant). */
 export function asNewVariant(song) {

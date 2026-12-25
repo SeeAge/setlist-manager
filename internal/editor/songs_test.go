@@ -513,3 +513,82 @@ func TestDeleteSubstitute(t *testing.T) {
 		t.Fatalf("%+v", d.Readiness)
 	}
 }
+
+// Several lyrics per song: every cast chooses one, a single one applies to all casts.
+func TestLyricsPerCast(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	if _, err := s.db.Exec(`INSERT INTO lyrics(id, title, content_html) VALUES (900, 'Solo', ''), (901, 'Duet', ''), (902, 'Other', '')`); err != nil {
+		t.Fatal(err)
+	}
+	save := func(fn func(d *SongDetail)) *SongDetail {
+		t.Helper()
+		d, err := s.GetSong(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn(d)
+		if _, err := s.SaveSong(ctx, d, "t"); err != nil {
+			t.Fatal(err)
+		}
+		if d, err = s.GetSong(ctx, 3); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	// stage returns the text on stage per cast.
+	stage := func() (files []string) {
+		t.Helper()
+		rep, err := LoadRepertoire(ctx, s.db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, _ := s.GetSong(ctx, 3)
+		sec := Section{Kind: "set", Name: "Set 1"}
+		for _, c := range d.Casts {
+			sec.Entries = append(sec.Entries, Entry{ArrangementID: 3, CastID: &c.ID, SkipChange: true})
+		}
+		for _, e := range StageSetlist(&Setlist{Sections: []Section{sec}}, rep) {
+			if !e.IsHeader {
+				files = append(files, e.LyricsFileName)
+			}
+		}
+		return files
+	}
+	d := save(func(d *SongDetail) { d.LyricsTexts = []LyricsRef{{ID: 900}} })
+	if len(d.Casts) != 2 {
+		t.Fatalf("casts: %+v", d.Casts)
+	}
+	if got := stage(); !slices.Equal(got, []string{"Solo", "Solo"}) {
+		t.Errorf("one text: %v", got)
+	}
+	// Not chosen yet: the first one stays.
+	save(func(d *SongDetail) { d.LyricsTexts = append(d.LyricsTexts, LyricsRef{ID: 901}) })
+	if got := stage(); !slices.Equal(got, []string{"Solo", "Solo"}) {
+		t.Errorf("not chosen: %v", got)
+	}
+	d = save(func(d *SongDetail) { d.Casts[0].LyricsID, d.Casts[1].LyricsID = 900, 901 })
+	if got := stage(); !slices.Equal(got, []string{"Solo", "Duet"}) {
+		t.Errorf("chosen: %v", got)
+	}
+	// Without the field (nil) the lyrics stay; lyrics of another song cannot be chosen.
+	d = save(func(d *SongDetail) { d.LyricsTexts, d.Casts[0].LyricsID = nil, 902 })
+	if len(d.LyricsTexts) != 2 || d.Casts[0].LyricsID != 0 || d.Casts[1].LyricsID != 901 {
+		t.Errorf("%+v", d)
+	}
+	// Removing a text takes the choice with it.
+	d = save(func(d *SongDetail) { d.LyricsTexts = d.LyricsTexts[:1] })
+	if got := stage(); !slices.Equal(got, []string{"Solo", "Solo"}) || d.Casts[1].LyricsID != 0 {
+		t.Errorf("removed: %v %+v", got, d.Casts)
+	}
+	// A form opened before somebody assigned other lyrics is refused.
+	if _, err := s.db.Exec(`INSERT INTO arrangement_lyrics VALUES (3, 902, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveSong(ctx, d, "t"); !errors.Is(err, ErrSongConflict) {
+		t.Errorf("stale form: %v", err)
+	}
+	if _, err := s.SaveSong(ctx, &SongDetail{SongTitle: "New", LyricsTexts: []LyricsRef{{ID: 999, Title: "Gone"}}}, "t"); err == nil {
+		t.Error("unknown lyrics accepted")
+	}
+}

@@ -11,7 +11,7 @@ import { singerColor, guitarColor, formatTranspose } from './core.js';
 import { getSettings } from './data.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, viewButtons } from './nav.js';
 import {
-    indexRepertoire, searchSongs, chooseCast, castLabel, analyze, formatDuration, formatCount,
+    indexRepertoire, searchSongs, chooseCast, lyricsFor, castLabel, analyze, formatDuration, formatCount,
     moveEntries, stepTarget, isSong, padded, isMultiVoice, setlistFromTemplate, schedule, targetLevel, formatClockTime, listStats,
     insertSectionAfter, tidySections, nextSectionKind, GUITAR_CHANGE_TITLE, GUITAR_CHANGE_SEC,
     substituteRoleOptions, parseSubstituteRole, substituteRoleKey, helpersFor, substituteIssues, songsToLearn,
@@ -608,6 +608,8 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         }
         const guitarBg = cast ? guitarColor(settings, cast.guitar) : null;
         const warn = [];
+        const lyrics = lyricsFor(a, cast);
+        if (lyrics.open) warn.push(h('span', { class: 'tag warn', title: t('This song has several lyrics. Choose in the repertoire which one these singers use; until then it is “{title}”.', { title: lyrics.title }) }, t('Choose lyrics')));
         if (info.noSinger) warn.push(h('span', { class: 'tag bad' }, t('no singer present')));
         if (info.duplicate) warn.push(h('span', { class: 'tag bad' }, t('duplicate')));
         for (const link of info.transitions) {
@@ -626,7 +628,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
             editable ? h('input', { type: 'checkbox', class: 'ed-box', tabindex: -1, title: t('Select to move several songs together'), 'aria-label': t('Select {title}', { title: a.title }) }) : h('span', { class: 'ed-box' }),
             h('span', { class: 'nr' }, nr),
             h('span', { class: 'title' }, h('span', { class: 'name' }, a.title), a.artist && h('span', { class: 'artist' }, a.artist),
-                a.lyricsId && !substitute ? h('a', { class: 'lyrics-link t-lyrics', href: `#/lyrics/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: () => save() }, t('Lyrics')) : null,
+                lyrics.id && !substitute ? h('a', { class: 'lyrics-link t-lyrics', href: `#/lyrics/${lyrics.id}`, title: t('Open lyrics “{title}”', { title: lyrics.title }), onclick: () => save() }, t('Lyrics')) : null,
                 sheetLink(a, cast),
                 warn.length ? h('span', { class: 'tags' }, warn) : null),
             h('span', { class: 'who' }, singerEl),

@@ -1,0 +1,92 @@
+name: Publish image
+
+# Publishes the Docker image to ghcr.io for amd64 and arm64:
+#   push to main (called by test.yml after all tests)  dev and the short commit hash
+#   release v2.0.0                                     v2.0.0, v2.0, v2 and latest
+#   pre-release                                        only its own version
+on:
+  release:
+    types: [published]
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    # Each platform on its own hardware: compiling in an emulator would be much slower.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    outputs:
+      amd64: ${{ steps.build.outputs.amd64 }}
+      arm64: ${{ steps.build.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # Without a tag for now, so that nobody gets an image with only one platform.
+      - name: Build and push
+        id: build
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker buildx create --use
+          docker buildx build . \
+            --platform "linux/$ARCH" \
+            --provenance=false \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --output "type=image,name=ghcr.io/${GITHUB_REPOSITORY,,},push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file "$RUNNER_TEMP/build.json"
+          echo "$ARCH=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/build.json")" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Set the tags
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Combine both platforms under the tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            tags=("$GITHUB_REF_NAME")
+            if [ "$PRERELEASE" = false ] && [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+              tags+=("v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" "v${BASH_REMATCH[1]}")
+              # Not for a fix of an old version, if "Set as the latest release" is off.
+              latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+              if [ "$latest" = "$GITHUB_REF_NAME" ]; then
+                tags+=(latest)
+              fi
+            fi
+          else
+            tags=(dev "${GITHUB_SHA::7}")
+          fi
+          args=()
+          for tag in "${tags[@]}"; do
+            args+=(--tag "$image:$tag")
+          done
+          docker buildx imagetools create "${args[@]}" "$image@$AMD64" "$image@$ARM64"
+          printf -- '- %s\n' "${tags[@]/#/$image:}" >> "$GITHUB_STEP_SUMMARY"

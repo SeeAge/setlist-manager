@@ -4,6 +4,7 @@
 import { locale, serverError, t, tx } from './i18n.js';
 import { durationInput, h } from './dom.js';
 import { confirmDelete } from './confirm.js';
+import { columnWidths, deviceWidths } from './column-widths.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
 import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
@@ -80,13 +81,16 @@ export function renderGigs(app, startId) {
     const tbody = h('tbody');
     const empty = h('p', { class: 'hint' });
     const table = h('table', { class: 'sb-table gig-table' }, h('thead', {}, h('tr', {}, [
-        t('Date'), t('Status'), t('Occasion'), t('Venue'), t('On site'), t('Soundcheck'), t('Start'), t('Length with breaks'), t('Line-up'), t('Setlist'),
-    ].map((text, i) => h('th', { class: [3, 4, 5, 7].includes(i) ? 'gig-opt' : null }, text)))), tbody);
+        ['date', t('Date')], ['state', t('Status')], ['title', t('Occasion')], ['venue', t('Venue')], ['arrive', t('On site')], ['soundcheck', t('Soundcheck')],
+        ['start', t('Start')], ['duration', t('Length with breaks')], ['lineup', t('Line-up')], ['setlist', t('Setlist')],
+    ].map(([key, text]) => h('th', { 'data-col': key, class: ['venue', 'arrive', 'soundcheck', 'duration'].includes(key) ? 'gig-opt' : null }, text)))), tbody);
     const panel = h('aside', { class: 'sb-panel', hidden: true });
     const body = h('div', { class: 'sb-body' }, h('div', { class: 'sb-main' }, h('div', { class: 'sb-list' }, table, empty)), panel);
+    // Next to the open panel there are fewer columns, and the inputs need more room, so these widths are kept apart.
+    const widths = columnWidths(table, deviceWidths(() => body.classList.contains('with-panel') ? 'gigs-panel' : editing ? 'gigs-edit' : 'gigs'));
     const head = h('div', { class: 'sb-head' }, h('header', { class: 'sb-top' },
         homeLink(), h('h1', {}, TOOLS.gigs.name), h('span', { class: 'gig-years' }, prevYear, yearText, nextYear), stateSel,
-        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), editBtn, newBtn, viewButtons()));
+        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), widths.reset, editBtn, newBtn, viewButtons()));
     const root = h('div', { class: 'songbase gigs' }, head, message, body);
     app.replaceChildren(root);
     const resize = new ResizeObserver(() => root.style.setProperty('--head-h', head.offsetHeight + 'px'));
@@ -231,6 +235,7 @@ export function renderGigs(app, startId) {
         editing = on;
         rowIds = null;
         root.classList.toggle('sb-editing', on);
+        widths.apply();
         editBtn.textContent = on ? t('✓ Done') : t('✎ Edit in the table');
         editBtn.classList.toggle('primary', on);
         if (on) select(null); // the panel and the table do not edit at the same time
@@ -511,6 +516,7 @@ export function renderGigs(app, startId) {
         focusNext = null;
         panel.hidden = !gig;
         body.classList.toggle('with-panel', !!gig);
+        widths.apply();
         panel.dataset.id = gig?.id ?? '';
         if (!gig) { panel.replaceChildren(); return; }
         panel.replaceChildren(

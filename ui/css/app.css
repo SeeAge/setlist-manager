@@ -1228,6 +1228,25 @@ input.lx-color-label { border: 1px solid #444; }
 .sb-table td.sb-acoustic input { margin: 0; cursor: pointer; }
 .sb-table td.sb-acoustic input:disabled { cursor: default; }
 
+/* ---------- Column widths, dragged at the right edge of a heading (js/column-widths.js) ---------- */
+:is(.au-table, .print-table) thead th { position: relative; }
+.au-table thead th:first-child { position: sticky; }
+.col-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.col-grip::after { content: ''; position: absolute; top: 20%; bottom: 20%; right: 1px; width: 2px; border-radius: 1px; background: var(--border-strong); opacity: .6; }
+.col-grip:hover::after, .col-grip.dragging::after { top: 0; bottom: 0; background: var(--accent); opacity: 1; }
+th:last-child > .col-grip { display: none; } /* the last column takes what is left */
+@media (pointer: coarse) { .col-grip { width: 18px; } th:has(> .col-grip) { padding-right: 20px !important; } }
+@media print { .col-grip { display: none; } }
+/* With own widths a column can get narrower than its content: the rest is cut off or breaks. */
+.print-table.own-widths :is(.p-wide, .p-wider) { min-width: 0; }
+.own-widths:not(.print-table) { table-layout: fixed; min-width: 0; }
+.own-widths:not(.print-table) :is(th, td) { overflow: hidden; text-overflow: ellipsis; overflow-wrap: break-word; }
+.sb-table.own-widths :is(.sb-singer, .sb-files) { white-space: normal; }
+.sb-table.own-widths .sb-solos { max-width: none; }
+.sb-table.own-widths .sb-th { display: flex; }
+.sb-table.own-widths .sb-th > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sb-table.own-widths .sb-in { min-width: 0; }
+
 /* ---------- Repertoire: editing right in the table ---------- */
 .sb-editing .sb-table tbody tr { cursor: default; -webkit-user-select: text; user-select: text; }
 .sb-editing .sb-table tbody tr:hover { background: none; }

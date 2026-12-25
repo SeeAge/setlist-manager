@@ -4,6 +4,7 @@
 import { serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
 import { confirmDelete } from './confirm.js';
+import { columnWidths, deviceWidths } from './column-widths.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, toolButton, viewButtons } from './nav.js';
@@ -59,7 +60,8 @@ export function renderAudio(app) {
     const uploadBtn = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => picker.click() }, t('Upload MP3s'));
     const body = h('tbody');
     const table = h('table', { class: 'au-table', hidden: true },
-        h('thead', {}, h('tr', {}, h('th', {}, t('Song')), Object.values(KINDS).map(k => h('th', {}, k)))), body);
+        h('thead', {}, h('tr', {}, h('th', { 'data-col': 'song' }, t('Song')), Object.entries(KINDS).map(([kind, name]) => h('th', { 'data-col': kind }, name)))), body);
+    const widths = columnWidths(table, deviceWidths(() => 'audio'));
     const unassigned = h('div');
 
     function updateSteps() {
@@ -248,6 +250,7 @@ export function renderAudio(app) {
         const rows = searchSongs(active, search.value);
         count.textContent = rows.length === active.length ? tn(rows.length, '{n} song', '{n} songs') : t('{n} of {total} songs', { n: rows.length, total: active.length });
         table.hidden = false;
+        widths.apply();
         body.replaceChildren(...rows.map(song => h('tr', {},
             h('th', { scope: 'row', title: song.artist }, song.title),
             Object.keys(KINDS).map(kind => {
@@ -448,7 +451,7 @@ export function renderAudio(app) {
         h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('practice', TOOLS.practice.href, `${TOOLS.practice.icon} ${TOOLS.practice.name}`),
             h('h1', {}, TOOLS.audio.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message, unassigned,
-        h('div', { class: 'au-tools' }, search, count, uploadBtn, picker),
+        h('div', { class: 'au-tools' }, search, count, widths.reset, uploadBtn, picker),
         h('div', { class: 'au-scroll' }, table),
         bar));
     setTitle(TOOLS.audio.name);

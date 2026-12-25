@@ -308,6 +308,10 @@ is chosen by an administrator under “Bands”.
   car buttons work through the Media Session API. The player remembers song and position for each setlist.
 - **Recordings:** if a song has several recordings (see “Audio”), buttons under the title switch between them, at the same place in the song.
   The choice holds for the song on this device; without a choice the default recording plays.
+- **Passage** (`⇄ Passage` in the player): “Start here” and “End here” mark a part of the song at the current position, which then repeats, also with
+  the screen locked. “−” and “+” move an end by half a second. With a name it can be saved; saved passages are buttons that jump to the
+  passage and repeat it, a second tap stops that. Everybody has their own passages. They belong to the song and apply to all its recordings, so in a recording with
+  another length they may be off. Repeating works offline, saving needs a connection. API: `/api/practice/marks`.
 - **Save offline** (in the list and in the player) loads the setlist, lyrics and the MP3s of the setlist onto the device (Cache Storage of the browser), of each song the chosen
   recording, with “all recordings” all of them;
   they are then played from there, also without a network. “Update offline copy” only fetches changed or new files

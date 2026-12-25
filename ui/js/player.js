@@ -9,6 +9,7 @@ import { h } from './dom.js';
 import { bandKey } from './bands.js';
 import { substituteView } from './session.js';
 import { recordingId, recordingName, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, DEFAULT_VOLUME } from './player-core.js';
+import { createLoop } from './practice-loop.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
 import { isFiller, isEditorSetlist } from './core.js';
 import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
@@ -224,6 +225,8 @@ export function renderPlayer(app, id) {
     const recordings = h('div', { class: 'np-recordings', role: 'group', 'aria-label': t('Recording'), hidden: true });
     const repeatBtn = h('button', { class: 'button small', 'aria-pressed': 'false', title: t('Play the current song again and again') }, t('↻ Repeat song'));
     const textBtn = h('button', { class: 'button small', 'aria-pressed': 'false' }, t('¶ Lyrics'));
+    const loopBtn = h('button', { class: 'button small', 'aria-pressed': 'false', title: t('Mark a passage and repeat it') }, t('⇄ Passage'));
+    const loop = createLoop(audio, showMessage);
     const lyricsBox = h('div', { class: 'player-lyrics lyrics-body', hidden: true });
     const offlineInfo = h('span', { class: 'hint' });
     const offlineBtn = h('button', { class: 'button small' }, t('Save offline'));
@@ -277,10 +280,11 @@ export function renderPlayer(app, id) {
                 t('If it is saved offline, “Update offline copy” helps; otherwise assign the MP3s under “Audio”.')),
             h('section', { class: 'now-playing' },
                 title, sub, recordings,
-                h('div', { class: 'np-seekrow' }, timeNow, seek, timeAll),
+                h('div', { class: 'np-seekrow' }, timeNow, h('div', { class: 'np-seekbox' }, seek, loop.range), timeAll),
                 h('div', { class: 'np-controls' }, prevBtn, playBtn, nextBtn),
                 h('div', { class: 'np-volumerow' }, muteBtn, volume),
-                h('div', { class: 'np-options' }, repeatBtn, textBtn)),
+                h('div', { class: 'np-options' }, repeatBtn, loopBtn, textBtn),
+                loop.panel),
             lyricsBox,
             h('section', { class: 'player-offline' }, offlineInfo, progress, allLabel, offlineBtn, removeBtn),
             list));
@@ -299,6 +303,7 @@ export function renderPlayer(app, id) {
         const track = tracks[i];
         if (!track) return;
         const request = ++loadRequest;
+        loop.setSong(track.songId, i === current);
         current = i;
         showNowPlaying();
         const source = await data.audioSource(track.audio);
@@ -417,6 +422,7 @@ export function renderPlayer(app, id) {
         if (Date.now() - lastSaved > 5000) { lastSaved = Date.now(); savePosition(); updatePositionState(); }
     });
     audio.addEventListener('ended', () => {
+        if (loop.ended()) return;
         const n = nextAfterEnd(current, tracks.length, repeatOne);
         if (n === current) { audio.currentTime = 0; audio.play().catch(() => { }); }
         else if (n >= 0) play(n);
@@ -439,6 +445,12 @@ export function renderPlayer(app, id) {
         repeatOne = !repeatOne;
         repeatBtn.setAttribute('aria-pressed', String(repeatOne));
         repeatBtn.classList.toggle('active', repeatOne);
+    });
+    loopBtn.addEventListener('click', () => {
+        const open = loop.panel.hidden;
+        loop.panel.hidden = !open;
+        loopBtn.setAttribute('aria-pressed', String(open));
+        loopBtn.classList.toggle('active', open);
     });
     textBtn.addEventListener('click', () => {
         showText = !showText;
@@ -534,6 +546,7 @@ export function renderPlayer(app, id) {
     return () => {
         alive = false;
         savePosition();
+        loop.stop();
         audio.pause();
         audio.removeAttribute('src');
         audio.load();

@@ -80,7 +80,12 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			media_file_id INTEGER NOT NULL REFERENCES media_file(id) ON DELETE CASCADE,
 			kind TEXT NOT NULL CHECK (kind IN ('original','transposed','live','karaoke','voice')), label TEXT,
 			PRIMARY KEY (arrangement_id, media_file_id));
-		CREATE INDEX IF NOT EXISTS ix_recording_media ON recording(media_file_id)`); err != nil {
+		CREATE INDEX IF NOT EXISTS ix_recording_media ON recording(media_file_id);
+		CREATE TABLE IF NOT EXISTS practice_mark (
+			id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
+			arrangement_id INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
+			name TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL);
+		CREATE INDEX IF NOT EXISTS ix_practice_mark ON practice_mark(arrangement_id)`); err != nil {
 		return err
 	}
 	// Databases created by the former import from the Songbase or by older versions before a column existed.

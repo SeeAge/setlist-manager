@@ -7,7 +7,7 @@ import { bandKey, bandUrl } from './bands.js';
 import { isSetlistKey } from './bands-core.js';
 import { isEditorSetlist, songGaps, stageDiffers } from './core.js';
 import { chosenAudio } from './player-core.js';
-import { serverFetch } from './session.js';
+import { knownSession, serverFetch } from './session.js';
 
 const DATA_CACHE = 'setlist-data-v1';
 const keyUrl = key => new URL('/__offline__/' + encodeURIComponent(key), location.origin).href;
@@ -300,6 +300,7 @@ export async function refreshRecordings(setlist) {
             if (!f) return;
             const e = setlist.entries[i];
             e.recordings = f.recordings;
+            e.songId = f.songId;
             e.audio ||= f.audio;
         });
         if (JSON.stringify(setlist.entries) === before) return false;
@@ -307,6 +308,27 @@ export async function refreshRecordings(setlist) {
         return true;
     } catch { return false; }
 }
+
+// The passages belong to the user, and somebody else may sign in on this device.
+const marksKey = () => 'marks:' + (knownSession()?.identity?.user || '');
+/** Own passages of all songs of the band; offline the ones last seen on this device. */
+export async function practiceMarks() {
+    try {
+        const list = await api('/api/practice/marks');
+        if (list) { await localSet(marksKey(), list); return list; }
+    } catch { }
+    return await localGet(marksKey()) || [];
+}
+/** Adds a passage (id 0) or changes one; returns it as saved. */
+export async function savePracticeMark(mark) {
+    const { id, ...rest } = mark;
+    const saved = await api('/api/practice/marks' + (id ? `/${id}` : ''), {
+        method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rest),
+    });
+    if (!saved) throw new Error(t('This passage no longer exists.'));
+    return saved;
+}
+export const deletePracticeMark = id => api(`/api/practice/marks/${id}`, { method: 'DELETE' });
 
 /** Which of the setlist's MP3s are on this device: { total, saved, bytes, savedBytes }. */
 export async function audioOfflineState(setlist) {

@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenAudio, recordingName, searchSongs, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume } from '../ui/js/player-core.js';
+import { chosenAudio, recordingName, searchSongs, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, passage, passageStep, nextPassageName, formatTenths } from '../ui/js/player-core.js';
 
 const a = (url, size = 1) => ({ url, size });
 const entries = [
@@ -67,4 +67,28 @@ test('search on the audio page finds title, artist and files', () => {
     const songs = [{ title: 'Angels', artist: 'Robbie Williams', recordings: [{ path: 'Karaoke/x.mp3' }] }, { title: 'Africa', artist: 'Toto', recordings: [] }];
     const found = text => searchSongs(songs, text).map(s => s.title);
     assert.deepEqual([found(''), found('robbie ang'), found('karaoke'), found('toto x')], [['Angels', 'Africa'], ['Angels'], ['Angels'], []]);
+});
+
+test('a passage: start and end in any order of tapping', () => {
+    assert.deepEqual(passage(10, null, 'start', 100), { start: 10, end: null });
+    assert.deepEqual(passage(10, 20, 'end', 100), { start: 10, end: 20 });
+    assert.deepEqual(passage(null, 20, 'end', 100), { start: 0, end: 20 }); // from the beginning
+    assert.deepEqual(passage(30, 20, 'start', 100), { start: 30, end: null }); // a new one further on
+    assert.equal(passage(10, 5, 'end', 100), null);
+    assert.equal(passage(19.8, 20, null, 100), null);
+    assert.deepEqual(passage(-0.5, 101, null, 100), { start: 0, end: 100 });
+});
+
+test('a passage jumps back at its end, timed for the last half second', () => {
+    assert.deepEqual(passageStep(5, 10), { jump: false, wait: null });
+    assert.equal(Math.round(passageStep(9.8, 10).wait), 200);
+    assert.equal(Math.round(passageStep(9.8, 10, 2).wait), 100);
+    assert.equal(passageStep(10, 10).jump, true);
+    assert.equal(passageStep(50, 10).jump, true);
+});
+
+test('names and times of passages', () => {
+    assert.equal(nextPassageName([{ name: 'Stelle 1' }, { name: 'Refrain' }, { name: 'Stelle 3' }], 'Stelle'), 'Stelle 2');
+    assert.equal(formatTenths(62.46), '1:02,5');
+    assert.equal(formatTenths(59.97), '1:00,0');
 });

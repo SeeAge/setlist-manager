@@ -179,6 +179,17 @@ CREATE TABLE recording (
 );
 CREATE INDEX ix_recording_media ON recording(media_file_id);
 
+-- Passages of a version that a user practices in a loop, valid for all its recordings.
+CREATE TABLE practice_mark (
+    id              INTEGER PRIMARY KEY,
+    user_id         INTEGER NOT NULL,               -- user.id in users.sqlite, 0 = without login
+    arrangement_id  INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
+    name            TEXT    NOT NULL,
+    start_ms        INTEGER NOT NULL,
+    end_ms          INTEGER NOT NULL
+);
+CREATE INDEX ix_practice_mark ON practice_mark(arrangement_id);
+
 -- ---------------------------------------------------------------------
 -- Singer variant of a version: 1st singer (priority 1), 2nd singer (priority 2) ...
 -- Each variant has its own pitch/tuning/key (Sheet: "1. TonL" / "2. TonL" etc.)

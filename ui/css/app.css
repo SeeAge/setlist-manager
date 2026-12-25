@@ -1099,6 +1099,9 @@ input.lx-color-label { border: 1px solid #444; }
 .np-title { font-size: 1.25rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-sub { color: var(--muted); font-size: .9rem; min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-seekrow { display: flex; align-items: center; gap: .6rem; margin: .6rem 0 .3rem; font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--muted); }
+.np-seekbox { flex: 1; min-width: 0; position: relative; display: flex; }
+.np-loopbar { position: absolute; left: 0; right: 0; bottom: -.15rem; height: .3rem; pointer-events: none; }
+.np-loopbar i { position: absolute; top: 0; bottom: 0; min-width: 3px; background: var(--accent); border-radius: 2px; }
 .np-seek { flex: 1; accent-color: var(--accent); min-width: 0; height: 1.6rem; }
 .np-controls { display: flex; justify-content: center; align-items: center; gap: 1rem; }
 .np-btn, .np-play, .np-mute { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; line-height: 0; }
@@ -1135,6 +1138,19 @@ input.lx-color-label { border: 1px solid #444; }
 .pl-title .tag { margin-left: .4em; }
 .pl-singer { color: var(--text-2); font-size: .88rem; }
 .pl-missing { color: var(--warn); font-size: .8rem; white-space: nowrap; }
+/* Passage to repeat */
+.np-loop { border-top: 1px solid var(--border); margin-top: .7rem; padding-top: .7rem; }
+.np-loop .hint { margin: .5rem 0 0; text-align: center; }
+.np-edges { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.2rem; }
+.np-edge { display: flex; align-items: center; gap: .35rem; }
+.np-time { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
+.np-nudge { min-width: 2.2rem; }
+.np-markform { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .6rem; }
+.np-markform input { flex: 1 1 9rem; min-width: 0; max-width: 16rem; }
+.np-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; margin-bottom: .6rem; }
+.np-marks .chip { text-decoration: none; font-size: .85rem; padding: .35em .9em; }
+.np-marks .chip.on { --c: var(--accent); color: var(--accent-text); }
+
 /* Choice between the recordings of the current song */
 .np-recordings { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
 .np-recordings .chip { text-decoration: none; font-size: .85rem; padding: .35em .9em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

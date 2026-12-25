@@ -160,3 +160,11 @@ func TestTakeOverFormerFolder(t *testing.T) {
 		})
 	}
 }
+
+func TestCloudNeedsAccount(t *testing.T) {
+	s := newBandServer(t)
+	s.want(404, "PUT", "/api/bands/"+defaultBandID+"/cloud", `{"folder":"Music"}`)
+	if got := s.want(200, "GET", "/api/bands/manage", ""); strings.Contains(got, `"cloud"`) {
+		t.Fatalf("manage: %s", got)
+	}
+}

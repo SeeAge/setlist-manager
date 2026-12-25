@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/SeeAge/setlist-manager/internal/cloud"
 	"github.com/SeeAge/setlist-manager/internal/db"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
@@ -71,6 +72,8 @@ type managedBand struct {
 	Folder   string `json:"folder"`      // MP3 folder in the music folder, "" = none
 	Outside  string `json:"otherFolder"` // MP3 folder in use that was not chosen in the app
 	Import   bool   `json:"importing"`   // the MP3 folder is being taken over
+	// Cloud is the sync with the Nextcloud; nil = no account set.
+	Cloud *cloud.Status `json:"cloud,omitempty"`
 }
 
 func cleanBandName(name string) (string, error) {
@@ -85,6 +88,9 @@ func cleanBandName(name string) (string, error) {
 	}
 	return name, nil
 }
+
+// within reports whether p is the folder dir or lies in it.
+func within(p, dir string) bool { return strings.HasPrefix(p+"/", dir+"/") }
 
 // registerBandAdmin adds the administration of the bands, for admins only.
 func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
@@ -164,6 +170,14 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 				}
 				m.Import = b.Media.ImportState().Running
 			}
+			if b.Cloud != nil {
+				st, err := b.Cloud.Status(r.Context())
+				if err != nil {
+					httpError(w, http.StatusInternalServerError, err)
+					return
+				}
+				m.Cloud = &st
+			}
 			bands = append(bands, m)
 		}
 		deleted, err := files.Deleted(r.Context())
@@ -208,6 +222,76 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 		rep, _ := b.Media.Scan(ctx) // an error is shown in the state of the MP3s
 		slog.Info("MP3 folder chosen", "by", identityOf(r).User, "band", b.ID, "folder", req.Folder)
 		writeJSON(w, http.StatusOK, map[string]int{"files": rep.Files, "linked": rep.Linked})
+	}))
+
+	// The folder in the Nextcloud each band syncs its MP3s with.
+	withCloud := func(w http.ResponseWriter, r *http.Request) (Band, bool) {
+		b, ok := reg.find(r.PathValue("id"))
+		if !ok || b.Cloud == nil {
+			httpError(w, http.StatusNotFound, ErrNoBand)
+			return b, false
+		}
+		return b, true
+	}
+	cloudError := func(w http.ResponseWriter, err error) {
+		if errors.Is(err, cloud.ErrFolder) {
+			httpError(w, http.StatusNotFound, ErrNoFolder)
+			return
+		}
+		httpError(w, http.StatusBadGateway, err)
+	}
+	mux.HandleFunc("GET /api/bands/{id}/cloud/folders", admin(func(w http.ResponseWriter, r *http.Request) {
+		b, ok := withCloud(w, r)
+		if !ok {
+			return
+		}
+		in := r.URL.Query().Get("in")
+		names, n, err := b.Cloud.Folders(r.Context(), in)
+		if err != nil {
+			cloudError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, MusicFolder{Folder: in, Folders: names, Files: n})
+	}))
+	mux.HandleFunc("PUT /api/bands/{id}/cloud", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		b, ok := withCloud(w, r)
+		if !ok {
+			return
+		}
+		var req struct {
+			Folder string `json:"folder"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		// Bands that share a folder would get each other's MP3s, and deleting one would delete it for all.
+		for _, info := range reg.infos() {
+			other, _ := reg.find(info.ID)
+			if req.Folder == "" || other.ID == b.ID || other.Cloud == nil {
+				continue
+			}
+			st, err := other.Cloud.Status(ctx)
+			if err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			if st.Folder != "" && (within(st.Folder, req.Folder) || within(req.Folder, st.Folder)) {
+				httpError(w, http.StatusConflict, msg.New("“{name}” is synced with this folder already or with one that overlaps it", "name", other.Name))
+				return
+			}
+		}
+		if err := b.Cloud.SetFolder(ctx, req.Folder); err != nil {
+			cloudError(w, err)
+			return
+		}
+		slog.Info("folder in the Nextcloud chosen", "by", identityOf(r).User, "band", b.ID, "folder", req.Folder)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("POST /api/bands/{id}/cloud", admin(func(w http.ResponseWriter, r *http.Request) {
+		if b, ok := withCloud(w, r); ok {
+			b.Cloud.Kick()
+			w.WriteHeader(http.StatusAccepted)
+		}
 	}))
 
 	// Taking over the MP3 folder runs in the background, GET tells how far it is.

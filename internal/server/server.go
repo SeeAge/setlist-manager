@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/SeeAge/setlist-manager/internal/accounts"
+	"github.com/SeeAge/setlist-manager/internal/cloud"
 	"github.com/SeeAge/setlist-manager/internal/editor"
 	"github.com/SeeAge/setlist-manager/internal/lyrics"
 	"github.com/SeeAge/setlist-manager/internal/media"
@@ -42,6 +43,9 @@ type Band struct {
 
 	// Transpose makes recordings higher or lower; nil = the programs for it are not installed.
 	Transpose *transpose.Queue
+
+	// Cloud syncs the MP3s with a Nextcloud; nil = no account set.
+	Cloud *cloud.Sync
 
 	// Close ends the background work of the band and closes its database; nil = nothing to close.
 	Close func() error

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SeeAge/setlist-manager/internal/cloud"
 	"github.com/SeeAge/setlist-manager/internal/db"
 	"github.com/SeeAge/setlist-manager/internal/editor"
 	"github.com/SeeAge/setlist-manager/internal/lyrics"
@@ -95,6 +96,20 @@ func formerFirst(dataDir string) formerSetting {
 	return formerSetting{}
 }
 
+// cloudClient returns the connection to the Nextcloud account the MP3s are synced with, nil if none is set.
+func cloudClient(log *slog.Logger) *cloud.Client {
+	address := os.Getenv("SV_NEXTCLOUD_URL")
+	if address == "" {
+		return nil
+	}
+	client, err := cloud.NewClient(address, os.Getenv("SV_NEXTCLOUD_USER"), os.Getenv("SV_NEXTCLOUD_PASSWORD"))
+	if err != nil {
+		log.Warn("no sync with the Nextcloud (SV_NEXTCLOUD_URL, SV_NEXTCLOUD_USER, SV_NEXTCLOUD_PASSWORD)", "err", err)
+		return nil
+	}
+	return client
+}
+
 // openBand opens the database of a band and starts linking its MP3s. Both end
 // with Band.Close.
 func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (server.Band, error) {
@@ -175,7 +190,11 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (s
 	if tools, ok := transpose.FindTools(); ok {
 		transposer = transpose.NewQueue(tools, library, songs)
 	}
-	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", mp3s, "transpose", transposer != nil)
+	var sync *cloud.Sync
+	if client := cloudClient(log); client != nil {
+		sync = cloud.NewSync(client, library, songs)
+	}
+	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", mp3s, "transpose", transposer != nil, "nextcloud", sync != nil)
 	return server.Band{
 		ID: f.id, Name: name,
 		Store:     store,
@@ -185,12 +204,16 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (s
 		Lyrics:    server.NewLyrics(f.lyrics, texts),
 		Transpose: transposer,
 		Media:     library,
+		Cloud:     sync,
 		Close: func() error {
 			stop()
 			if transposer != nil {
 				transposer.Close()
 			}
 			library.Close()
+			if sync != nil {
+				sync.Close()
+			}
 			select {
 			case <-stopped:
 			case <-time.After(5 * time.Second): // slow network folder

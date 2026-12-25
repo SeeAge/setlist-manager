@@ -1,6 +1,6 @@
 // One name per tool, used on the overview (#/) and in every tool's header.
 // Every tool starts its header with homeLink(), so the overview is always one tap away.
-import { language, LANGUAGES, setLanguage, t } from './i18n.js';
+import { language, LANGUAGES, locale, setLanguage, t } from './i18n.js';
 import { h } from './dom.js';
 import { returnSetlist } from './core.js';
 import { allBands, bandKey, currentBand, severalBands, switchBand } from './bands.js';
@@ -8,6 +8,9 @@ import { fullscreenToggle } from './fullscreen.js';
 import './theme.js';
 
 export const APP_NAME = 'Setlist-Manager';
+
+/** Date of a gig in the lists: "2026-01-31" → "Sa., 31.01.2026" */
+export const gigDate = date => new Date(date + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /** The logo in front of the app name; decorative, the name next to it says the same. */
 export function appLogo() {

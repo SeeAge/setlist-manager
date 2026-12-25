@@ -73,7 +73,9 @@ type Setlist struct {
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	Uploaded time.Time `json:"uploaded"`
-	Entries  []Entry   `json:"entries"`
+	// Date of the gig (YYYY-MM-DD, setlists from the editor), empty = unknown.
+	Date    string  `json:"date,omitempty"`
+	Entries []Entry `json:"entries"`
 	// MissingLyrics lists lyrics referenced by the setlist that the server could not find.
 	MissingLyrics []string `json:"missingLyrics"`
 }
@@ -83,6 +85,7 @@ type Summary struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Uploaded  time.Time `json:"uploaded"`
+	Date      string    `json:"date,omitempty"` // as in Setlist
 	SongCount int       `json:"songCount"`
 	// SheetCount is the number of songs with a sheet for the keyboarder (setlists from the editor).
 	SheetCount int `json:"sheetCount"`

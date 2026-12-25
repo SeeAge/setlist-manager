@@ -62,7 +62,7 @@ async function api(path, options = {}, timeout = TIMEOUT_MS) {
 const sheetIds = entries => [...new Set(entries.map(e => e.sheetId).filter(id => id > 0))];
 
 const summary = s => ({
-    id: s.id, name: s.name, uploaded: s.uploaded,
+    id: s.id, name: s.name, uploaded: s.uploaded, date: s.date,
     songCount: s.entries.filter(e => !e.isHeader && e.lyricsFileName).length,
     sheetCount: s.entries.filter(e => e.sheetId > 0 && e.reserve !== 'x').length,
     sheetsSaved: !!s.sheetsSaved, // copies from before there were sheets have none
@@ -77,10 +77,24 @@ export async function listSetlists() {
         if (s) offline.push(summary(s));
     }
     try {
-        return { server: await api('/api/setlists') || [], offline, serverReachable: true };
+        const server = await api('/api/setlists') || [];
+        await updateDates(server, offline);
+        return { server, offline, serverReachable: true };
     } catch (e) {
         if (e instanceof OfflineError) return { server: [], offline, serverReachable: false };
         throw e;
+    }
+}
+
+/** Copies on the device take over the date of the gig, so that they are in the right order offline too. */
+async function updateDates(server, offline) {
+    const dates = new Map(server.map(s => [s.id, s.date]));
+    for (const copy of offline) {
+        if (!dates.has(copy.id) || dates.get(copy.id) === copy.date) continue;
+        const setlist = await localGet('setlist:' + copy.id);
+        if (!setlist) continue;
+        copy.date = setlist.date = dates.get(copy.id);
+        await localSet('setlist:' + copy.id, setlist);
     }
 }
 

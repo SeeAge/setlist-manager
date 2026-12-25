@@ -11,6 +11,7 @@ import { getSettings, saveStageColumns } from './data.js';
 import { tableColumns } from './column-panel.js';
 import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
 import { ROLES } from './songbase-core.js';
+import { isoDate } from './core.js';
 import {
     AUDIENCES, STATES, extraChoices, extraSubstitutes, fieldsOf, gigsOfYear, hoursText, lineup, memberRole, nextAttendance,
     replacementsFor, setAttendance, setReplacement, substituteOf, suggestions, yearsOf,
@@ -40,7 +41,6 @@ async function api(path, options = {}) {
 }
 
 const formatDate = (date, options) => new Date(date + 'T12:00:00').toLocaleDateString(locale, options);
-const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const approx = (gig, field, text) => text && gig.approx.includes(field) ? t('approx. {value}', { value: text }) : text;
 
 /** "3:30" or "03:30" → seconds, "" or invalid → 0 */

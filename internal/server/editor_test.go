@@ -144,7 +144,7 @@ func TestEditorAPIAndRoles(t *testing.T) {
 	var list []setlist.Summary
 	json.NewDecoder(res.Body).Decode(&list)
 	res.Body.Close()
-	if len(list) != 1 || list[0].ID != "e1" || list[0].SongCount != 1 {
+	if len(list) != 1 || list[0].ID != "e1" || list[0].SongCount != 1 || list[0].Date != "2026-12-21" {
 		t.Fatalf("stage list: %+v", list)
 	}
 	// The demo has no lyrics files and no sheets, but tempos.

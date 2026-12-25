@@ -4,6 +4,7 @@ import { h } from './dom.js';
 import { confirmDelete } from './confirm.js';
 import { homeLink, setTitle, viewButtons } from './nav.js';
 import { clearDevice } from './data.js';
+import { formatBytes } from './player-core.js';
 import { fetchSession, knownSession, logout, serverFetch } from './session.js';
 import { describeRights, isAdmin, suggestPassword } from './session-core.js';
 
@@ -79,7 +80,7 @@ export function renderAccount(app) {
             },
         }, t('Sign out')));
 
-    content.append(change, playerAccess(say), leave);
+    content.append(change, androidApp(say), playerAccess(say), leave);
     app.replaceChildren(page(t('My account'), who, box, content));
     (async () => {
         const info = await fetchSession();
@@ -89,6 +90,36 @@ export function renderAccount(app) {
         userName.value = info.identity.user;
         content.hidden = !info.loginRequired;
     })();
+}
+
+/** Download of the Android app; administrators can upload a new version (internal/server/androidapp.go). */
+function androidApp(say) {
+    const state = h('p', {});
+    const download = h('a', { class: 'button primary', href: '/api/android-app/setlist-manager.apk', download: 'setlist-manager.apk', hidden: true }, t('Download the Android app'));
+    const picker = h('input', { type: 'file', accept: '.apk,application/vnd.android.package-archive', hidden: true, onchange: () => { const [file] = picker.files; picker.value = ''; if (file) upload(file); } });
+    const uploadBtn = h('button', { type: 'button', class: 'button', hidden: true, onclick: () => picker.click() }, t('Upload APK'));
+    async function upload(file) {
+        uploadBtn.disabled = true;
+        say(t('Uploading …'));
+        try {
+            const res = await serverFetch('/api/android-app', { method: 'PUT', body: file }).catch(() => { throw new Error(t('Server not reachable.')); });
+            if (!res.ok) throw new Error(serverError(await res.json().catch(() => null), res.status));
+            say(t('Android app uploaded.'));
+            await load();
+        } catch (e) { say(e.message, true); }
+        uploadBtn.disabled = false;
+    }
+    async function load() {
+        const { size, changed } = await api('/api/android-app');
+        state.textContent = size ? t('Version of {date}, {size}', { date: new Date(changed * 1000).toLocaleDateString(locale, { dateStyle: 'medium' }), size: formatBytes(size) })
+            : t('The app is not on this server yet. An administrator can upload it here.');
+        download.hidden = !size;
+        uploadBtn.hidden = !isAdmin(knownSession()?.identity);
+    }
+    fetchSession().then(info => { if (info?.loginRequired) load().catch(e => say(e.message, true)); });
+    return h('section', { class: 'ed-new' }, h('h2', {}, t('Android app')),
+        h('p', { class: 'hint' }, t('Plays your setlists on the phone and in Android Auto, with buttons for the recording and for repeating a passage. Open the file on the phone and allow the installation, then sign in with your username and password.')),
+        state, h('div', { class: 'setlist-actions' }, download, uploadBtn, picker));
 }
 
 /** Password for player apps such as Tempus, which play the setlists in the car, too (internal/server/player.go). */

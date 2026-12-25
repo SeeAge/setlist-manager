@@ -73,6 +73,8 @@ type Config struct {
 	Accounts *accounts.Store
 	// RequireLogin: without a session only the app files are served. When off (local use), everybody is admin.
 	RequireLogin bool
+	// AndroidApp is the path of the installation file of the Android app, which need not exist; "" = not offered.
+	AndroidApp string
 }
 
 // New returns the HTTP handler.
@@ -97,6 +99,9 @@ func New(cfg Config) (http.Handler, error) {
 		registerAccounts(mux, cfg, bands)
 	}
 	registerPlayer(mux, cfg, bands)
+	if cfg.AndroidApp != "" {
+		registerAndroidApp(mux, cfg.AndroidApp)
+	}
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
 

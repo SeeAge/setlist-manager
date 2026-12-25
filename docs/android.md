@@ -10,6 +10,7 @@ plays the same setlists. The source is in `android/`.
   - saved passages, one after the other (only if the song has some).
 
   The second line shows the recording and the passage. Android Auto does not let media apps show lyrics.
+- Setlists are sorted by gig date, the next gig first.
 - **Save offline** (in a setlist) loads all its recordings and lyrics. Everything else that was open once can also be opened without a
   connection. Saving a passage needs one.
 
@@ -17,10 +18,14 @@ The server needs the version with passages (`/api/practice/marks`); with an olde
 
 ## Install
 
-1. Copy the APK to the phone, open it and allow the installation.
+1. On the phone, open the Setlist-Manager in the browser, **My account → Android app → Download**. Open the file and allow the installation.
 2. Open the app, enter the address of the server, user and password.
 3. For Android Auto: Android Auto settings, tap “Version” ten times, then ⋮ > Developer settings > “Unknown sources”. Android Auto otherwise only shows apps from the Play Store.
    After that the app may have to be switched on under “Customize launcher”.
+
+The server only offers the app after an administrator has uploaded the APK on the same page (**Upload APK**), or put it at
+`data/android/setlist-manager.apk`. The server cannot build it, because the signing key is not in the repository. New versions are uploaded
+the same way; the phone installs them over the old one and keeps its data.
 
 ## Build
 

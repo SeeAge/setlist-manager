@@ -45,6 +45,14 @@ type SongRef struct {
 	Active bool   `json:"active"`
 }
 
+// SetlistRef names a setlist that contains the song.
+type SetlistRef struct {
+	ID       int64    `json:"id"`
+	Name     string   `json:"name"`
+	Date     string   `json:"date"`     // of the gig, "" = none
+	Sections []string `json:"sections"` // where the song stands, in order: "Set 1", "Reserve"
+}
+
 // SongDetail is one arrangement with its work, as the Songbase editor loads and saves it.
 // Fields marked read-only are filled when loading and ignored when saving.
 type SongDetail struct {
@@ -80,20 +88,21 @@ type SongDetail struct {
 	Readiness     map[string]string `json:"readiness"`     // substitute person id -> yes, no, prep, partial
 	TransitionsTo []int64           `json:"transitionsTo"` // always followed by these arrangements
 
-	AudioLinked bool       `json:"audioLinked"` // read-only: file found in Nextcloud
-	AudioID     int64      `json:"audioId"`     // read-only: linked file (/api/media/<id>), 0 = none
-	Original    *Recording `json:"original"`    // read-only: the original among the recordings (edited under #/audio), nil = none
-	LyricsID    int64      `json:"lyricsId"`    // read-only: lyrics text in the app (edited under #/lyrics)
-	LyricsTitle string     `json:"lyricsTitle"` // read-only
-	Sheets      []SheetRef `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/sheets)
-	Siblings    []SongRef  `json:"siblings"`    // read-only: other arrangements of the work
-	UsedIn      int        `json:"usedIn"`      // read-only: number of setlists with this arrangement
-	UpdatedAt   string     `json:"updatedAt"`   // state as loaded (songRevision), must match when saving (concurrent edits)
+	AudioLinked bool         `json:"audioLinked"` // read-only: file found in Nextcloud
+	AudioID     int64        `json:"audioId"`     // read-only: linked file (/api/media/<id>), 0 = none
+	Original    *Recording   `json:"original"`    // read-only: the original among the recordings (edited under #/audio), nil = none
+	LyricsID    int64        `json:"lyricsId"`    // read-only: lyrics text in the app (edited under #/lyrics)
+	LyricsTitle string       `json:"lyricsTitle"` // read-only
+	Sheets      []SheetRef   `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/sheets)
+	Siblings    []SongRef    `json:"siblings"`    // read-only: other arrangements of the work
+	UsedIn      int          `json:"usedIn"`      // read-only: number of setlists with this arrangement
+	Setlists    []SetlistRef `json:"setlists"`    // read-only: these setlists, newest gig first
+	UpdatedAt   string       `json:"updatedAt"`   // state as loaded (songRevision), must match when saving (concurrent edits)
 }
 
 // GetSong loads one arrangement for the Songbase editor.
 func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
-	d := &SongDetail{ID: id, Casts: []Cast{}, Readiness: map[string]string{}, TransitionsTo: []int64{}, Siblings: []SongRef{}}
+	d := &SongDetail{ID: id, Casts: []Cast{}, Readiness: map[string]string{}, TransitionsTo: []int64{}, Siblings: []SongRef{}, Setlists: []SetlistRef{}}
 	var audioPath, audioRef, audioStatus string
 	var audioID int64
 	// Before the values: if somebody saves in between, the form is refused later instead of overwriting that.
@@ -108,16 +117,14 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 		       a.stage_title, COALESCE(a.variant_label, ''), COALESCE(a.duration_sec, 0), COALESCE(a.solos_info, ''),
 		       COALESCE(a.stage_light, ''), COALESCE(a.start_by, ''), COALESCE(a.comment, ''), a.is_acoustic_ok, a.is_active,
 		       COALESCE(l.legacy_ref, ''), COALESCE(m.source_path, ''), COALESCE(m.legacy_ref, ''), COALESCE(m.status, ''), COALESCE(m.id, 0),
-		       COALESCE(a.lyrics_id, 0), COALESCE((SELECT title FROM lyrics WHERE id = a.lyrics_id), ''),
-		       (SELECT count(DISTINCT sec.setlist_id) FROM setlist_entry e JOIN setlist_section sec ON sec.id = e.section_id
-		         WHERE e.arrangement_id = a.id)
+		       COALESCE(a.lyrics_id, 0), COALESCE((SELECT title FROM lyrics WHERE id = a.lyrics_id), '')
 		FROM arrangement a JOIN song s ON s.id = a.song_id
 		LEFT JOIN media_file l ON l.id = a.lyrics_file_id
 		LEFT JOIN media_file m ON m.id = a.audio_file_id
 		WHERE a.id = ?`, id).Scan(
 		&d.SongID, &d.Artist, &d.SongTitle, &d.Kind, &d.Genre, &d.Year, &d.BPM, &d.OriginalTitle, &d.GemaRelevant, &d.IsOwnWork,
 		&d.SongNotes, &d.Title, &d.Variant, &d.DurationSec, &d.Solos, &d.StageLight, &d.StartBy, &d.Comment, &d.AcousticOK,
-		&d.Active, &d.Lyrics, &audioPath, &audioRef, &audioStatus, &audioID, &d.LyricsID, &d.LyricsTitle, &d.UsedIn)
+		&d.Active, &d.Lyrics, &audioPath, &audioRef, &audioStatus, &audioID, &d.LyricsID, &d.LyricsTitle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrSongNotFound
 	}
@@ -187,7 +194,39 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 			d.Siblings = append(d.Siblings, r)
 			return nil
 		})
-	return d, err
+	if err != nil {
+		return nil, err
+	}
+	if d.Setlists, err = loadSetlistRefs(ctx, s.db, id); err != nil {
+		return nil, err
+	}
+	d.UsedIn = len(d.Setlists)
+	return d, nil
+}
+
+// loadSetlistRefs returns the setlists with the arrangement in the order of List, each once.
+func loadSetlistRefs(ctx context.Context, q queryer, arrangementID int64) ([]SetlistRef, error) {
+	list := []SetlistRef{}
+	err := eachRow(ctx, q, `
+		SELECT DISTINCT sl.id, sl.name, COALESCE(g.date, ''), sec.name, sec.position
+		FROM setlist_entry e JOIN setlist_section sec ON sec.id = e.section_id
+		JOIN setlist sl ON sl.id = sec.setlist_id LEFT JOIN gig g ON g.id = sl.gig_id
+		WHERE e.arrangement_id = ?
+		ORDER BY g.date DESC, sl.id DESC, sec.position`, []any{arrangementID}, func(rows *sql.Rows) error {
+		var r SetlistRef
+		var section string
+		var position int
+		if err := rows.Scan(&r.ID, &r.Name, &r.Date, &section, &position); err != nil {
+			return err
+		}
+		if len(list) == 0 || list[len(list)-1].ID != r.ID {
+			list = append(list, r)
+		}
+		last := &list[len(list)-1]
+		last.Sections = append(last.Sections, section)
+		return nil
+	})
+	return list, err
 }
 
 // songRevision identifies the state of an arrangement and its work, as far as the song form edits them. It covers the

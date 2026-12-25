@@ -94,7 +94,7 @@ export function emptySong() {
         gemaRelevant: true, isOwnWork: false, songNotes: '',
         title: '', variant: '', durationSec: 0, solos: '', stageLight: '', startBy: '', comment: '', acousticOk: false,
         active: true, lyrics: '', audio: '', casts: [newCast()], readiness: {}, transitionsTo: [],
-        audioLinked: false, lyricsId: 0, lyricsTitle: '', sheets: [], siblings: [], usedIn: 0, updatedAt: '',
+        audioLinked: false, lyricsId: 0, lyricsTitle: '', sheets: [], siblings: [], usedIn: 0, setlists: [], updatedAt: '',
     };
 }
 
@@ -103,7 +103,7 @@ export const newCast = () => ({ id: 0, priority: 0, mode: 'persons', singers: []
 /** Copy of a song as a new variant of the same work (same casts, no id, empty variant). */
 export function asNewVariant(song) {
     const copy = structuredClone(song);
-    Object.assign(copy, { id: 0, variant: '', title: '', updatedAt: '', usedIn: 0, siblings: [], transitionsTo: [] });
+    Object.assign(copy, { id: 0, variant: '', title: '', updatedAt: '', usedIn: 0, setlists: [], siblings: [], transitionsTo: [] });
     copy.casts = copy.casts.map(c => ({ ...c, id: 0 }));
     return copy;
 }

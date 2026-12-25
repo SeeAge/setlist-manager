@@ -6,7 +6,7 @@ import { locale, t, tn, tx } from './i18n.js';
 import { sectionText, breakText, songText, singerText } from './data-texts.js';
 import {
     StageNavigator, hasLyrics, isBreak, parseDuration, singerColor, guitarColor, formatHours, formatMinutes, formatClock,
-    stepZoom, classifyTouch, isDoubleTap, isEditorSetlist, isSong, isMetronomeStop, hasSheet, formatTranspose, isSheetStop, songGaps, shortList,
+    stepZoom, classifyTouch, isDoubleTap, isEditorSetlist, isSong, isMetronomeStop, hasSheet, formatTranspose, isSheetStop, songGaps, shortList, isoDate, sortByGig,
 } from './core.js';
 import * as data from './data.js';
 import { h } from './dom.js';
@@ -34,7 +34,7 @@ import { accountLinks, renderAccount, renderUsers } from './users.js';
 import { renderBands } from './band-admin.js';
 import { registerServiceWorker } from './update.js';
 import { fullscreenToggle } from './fullscreen.js';
-import { APP_NAME, TOOLS, appLogo, bandSwitch, homeLink, languageSelect, setTitle, viewButtons, toolForHash, toolButton, trackReturn } from './nav.js';
+import { APP_NAME, TOOLS, appLogo, bandSwitch, gigDate, homeLink, languageSelect, setTitle, viewButtons, toolForHash, toolButton, trackReturn } from './nav.js';
 
 const app = document.getElementById('app');
 
@@ -141,7 +141,7 @@ function renderHome() {
         const next = gigs.filter(g => g.date >= from && g.state !== 'cancelled').slice(0, 3);
         upcoming.replaceChildren(...next.map(g => {
             const s = setlistOf.get(g.setlistId);
-            const date = new Date(g.date + 'T12:00:00').toLocaleDateString(locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+            const date = gigDate(g.date);
             return h('li', {},
                 h('div', { class: 'setlist-info' },
                     h('a', { class: 'setlist-name', href: s ? `#/editor/${s.id}` : `#/gigs/${g.id}` }, s?.name || g.title || g.venue || t('Gig without a name')),
@@ -243,9 +243,8 @@ async function renderStageList(tool) {
         const offlineIds = new Set(result.offline.filter(s => !keys || s.sheetsSaved).map(s => s.id));
         const copies = new Map(result.offline.filter(s => offlineIds.has(s.id)).map(s => [s.id, s]));
         // An uploaded CSV setlist knows no sheets.
-        const all = [...result.server, ...result.offline.filter(s => !serverIds.has(s.id))]
-            .filter(s => !keys || isEditorSetlist(s.id))
-            .sort((a, b) => b.uploaded.localeCompare(a.uploaded));
+        const all = sortByGig([...result.server, ...result.offline.filter(s => !serverIds.has(s.id))]
+            .filter(s => !keys || isEditorSetlist(s.id)), isoDate(new Date()));
 
         list.replaceChildren(...all.map(s => {
             const onServer = serverIds.has(s.id);
@@ -254,8 +253,8 @@ async function renderStageList(tool) {
             return h('li', {},
                 h('div', { class: 'setlist-info' },
                     h('a', { class: 'setlist-name', href: `#/${tool}/${s.id}` }, s.name),
-                    h('span', { class: 'setlist-meta' }, [!keys ? tn(s.songCount, '{n} song', '{n} songs') : s.sheetCount ? tn(s.sheetCount, '{n} song with sheet music', '{n} songs with sheet music') : t('no sheet music yet'),
-                        isEditorSetlist(s.id) ? t('changed {date}', { date: uploaded }) : t('uploaded {date}', { date: uploaded })].join(' · '),
+                    h('span', { class: 'setlist-meta' }, [s.date && gigDate(s.date), !keys ? tn(s.songCount, '{n} song', '{n} songs') : s.sheetCount ? tn(s.sheetCount, '{n} song with sheet music', '{n} songs with sheet music') : t('no sheet music yet'),
+                        isEditorSetlist(s.id) ? t('changed {date}', { date: uploaded }) : t('uploaded {date}', { date: uploaded })].filter(Boolean).join(' · '),
                         !isEditorSetlist(s.id) && h('span', { class: 'badge badge-csv', title: t('Uploaded from the old setlist spreadsheet, not made in the editor') }, t('CSV import')),
                         offline && h('span', { class: 'badge' }, t('available offline'))),
                     onServer && data.copyOutdated(s, copies.get(s.id)) && h('span', { class: 'setlist-gaps' }, t('Changed since it was saved on this device, please tap “Update offline copy”')),

@@ -11,8 +11,8 @@ import { substituteView } from './session.js';
 import { recordingId, recordingName, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, DEFAULT_VOLUME } from './player-core.js';
 import { createLoop } from './practice-loop.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
-import { isFiller, isEditorSetlist } from './core.js';
-import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
+import { isFiller, isEditorSetlist, isoDate, sortByGig } from './core.js';
+import { TOOLS, gigDate, homeLink, setTitle, viewButtons } from './nav.js';
 
 const POSITION_KEY = () => bandKey('sv-player-position');
 export const VOLUME_KEY = 'sv-player-volume';
@@ -118,7 +118,7 @@ export function renderPracticeList(app) {
         return h('li', {},
             h('div', { class: 'setlist-info' },
                 h('a', { class: 'setlist-name', href: `#/practice/${s.id}` }, s.name),
-                h('span', { class: 'setlist-meta' }, tn(s.songCount, '{n} song', '{n} songs'),
+                h('span', { class: 'setlist-meta' }, s.date && gigDate(s.date) + ' · ', tn(s.songCount, '{n} song', '{n} songs'),
                     audio && (complete ? h('span', { class: 'badge' }, t('available offline'))
                         : ' · ' + t('{saved} of {total} MP3s on this device', { saved: audio.saved, total: audio.total })))),
             h('div', { class: 'setlist-actions' },
@@ -145,9 +145,8 @@ export function renderPracticeList(app) {
         status.className = 'status ' + (result.serverReachable ? 'online' : 'offline');
         // Only setlists from "Setlisten" have MP3s (CSV uploads do not).
         const serverIds = new Set(result.server.map(s => s.id));
-        const all = [...result.server.filter(s => isEditorSetlist(s.id)),
-            ...result.offline.filter(s => !serverIds.has(s.id) && isEditorSetlist(s.id))]
-            .sort((a, b) => b.uploaded.localeCompare(a.uploaded));
+        const all = sortByGig([...result.server.filter(s => isEditorSetlist(s.id)),
+            ...result.offline.filter(s => !serverIds.has(s.id) && isEditorSetlist(s.id))], isoDate(new Date()));
         list.replaceChildren(...all.map(s => row(s, serverIds.has(s.id), saved.get(s.id))));
         if (!all.length) list.append(h('li', { class: 'hint' }, result.serverReachable
             ? substituteView() ? t('No setlists with you as a substitute yet.') : t('No setlists yet. Add new ones under “Setlists”.')

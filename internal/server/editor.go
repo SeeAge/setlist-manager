@@ -281,7 +281,7 @@ func stageSummaries(ctx context.Context, cfg Band) ([]setlist.Summary, error) {
 	out := make([]setlist.Summary, 0, len(list))
 	for _, s := range list {
 		t, _ := time.Parse("2006-01-02 15:04:05", s.UpdatedAt)
-		out = append(out, setlist.Summary{ID: stagePrefix + strconv.FormatInt(s.ID, 10), Name: s.Name, Uploaded: t, SongCount: s.SongCount, SheetCount: sheetCounts[s.ID], Gaps: gaps[s.ID]})
+		out = append(out, setlist.Summary{ID: stagePrefix + strconv.FormatInt(s.ID, 10), Name: s.Name, Uploaded: t, Date: s.Date, SongCount: s.SongCount, SheetCount: sheetCounts[s.ID], Gaps: gaps[s.ID]})
 	}
 	return out, nil
 }
@@ -358,6 +358,7 @@ func stageSetlist(ctx context.Context, store *editor.Store, id int64, base strin
 		ID:            stagePrefix + strconv.FormatInt(id, 10),
 		Name:          sl.Name,
 		Uploaded:      t,
+		Date:          sl.Gig.Date,
 		Entries:       entries,
 		MissingLyrics: []string{},
 	}, nil

@@ -88,6 +88,12 @@ func (reg *registry) find(id string) (Band, bool) {
 	return Band{}, false
 }
 
+// name is the current name of a band, it can change while the band is in use.
+func (reg *registry) name(id string) string {
+	b, _ := reg.find(id)
+	return b.Name
+}
+
 func (reg *registry) isFirst(id string) bool {
 	reg.mu.RLock()
 	defer reg.mu.RUnlock()
@@ -128,22 +134,26 @@ func (reg *registry) remove(id string, wait time.Duration) {
 	}
 }
 
-// serve answers a request to the API of the band id; false if there is no such band.
-func (reg *registry) serve(id string, w http.ResponseWriter, r *http.Request) bool {
+// use returns the band id and keeps it open until done is called; ok is false if there is no such band.
+func (reg *registry) use(id string) (band *openBand, done func(), ok bool) {
 	reg.mu.RLock()
-	var band *openBand
+	defer reg.mu.RUnlock()
 	for _, b := range reg.list {
 		if b.ID == id {
-			band = b
-			band.active.Add(1)
-			break
+			b.active.Add(1)
+			return b, b.active.Done, true
 		}
 	}
-	reg.mu.RUnlock()
-	if band == nil {
+	return nil, nil, false
+}
+
+// serve answers a request to the API of the band id; false if there is no such band.
+func (reg *registry) serve(id string, w http.ResponseWriter, r *http.Request) bool {
+	band, done, ok := reg.use(id)
+	if !ok {
 		return false
 	}
-	defer band.active.Done()
+	defer done()
 	band.handler.ServeHTTP(w, r)
 	return true
 }

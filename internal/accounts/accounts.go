@@ -65,6 +65,12 @@ CREATE TABLE IF NOT EXISTS session (
     last_seen_at    INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_session_user ON session(user_id);
+-- Passwords for player apps, see player.go.
+CREATE TABLE IF NOT EXISTS player_access (
+    user_id         INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    password        TEXT    NOT NULL,                   -- readable, the protocol of the apps needs it
+    created_at      INTEGER NOT NULL
+);
 -- Credentials from the environment that were already taken over (hash), see EnsureEnvUser.
 CREATE TABLE IF NOT EXISTS env_user (key TEXT PRIMARY KEY, hash TEXT NOT NULL);
 -- What concerns all bands: first_band (ID).
@@ -316,8 +322,10 @@ func (s *Store) Update(ctx context.Context, u *User, password, keepToken string,
 // LockSubstitute deactivates the accounts of a substitute who was deleted from the band and signs them out.
 func (s *Store) LockSubstitute(ctx context.Context, band string, person int64) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE user_id IN (SELECT id FROM user WHERE band = ? AND person_id = ?)`, band, person); err != nil {
-			return err
+		for _, table := range []string{"session", "player_access"} {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id IN (SELECT id FROM user WHERE band = ? AND person_id = ?)`, band, person); err != nil {
+				return err
+			}
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE user SET is_active = 0 WHERE band = ? AND person_id = ?`, band, person)
 		return err
@@ -375,7 +383,11 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// dropSessions signs a user out everywhere except for the session keepToken, player apps included.
 func dropSessions(ctx context.Context, tx *sql.Tx, userID int64, keepToken string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM player_access WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM session WHERE user_id = ? AND token_hash <> ?`, userID, tokenHash(keepToken))
 	return err
 }

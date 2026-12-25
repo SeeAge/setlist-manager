@@ -92,6 +92,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Accounts != nil {
 		registerAccounts(mux, cfg, bands)
 	}
+	registerPlayer(mux, cfg, bands)
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
 

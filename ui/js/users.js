@@ -79,7 +79,7 @@ export function renderAccount(app) {
             },
         }, t('Sign out')));
 
-    content.append(change, leave);
+    content.append(change, playerAccess(say), leave);
     app.replaceChildren(page(t('My account'), who, box, content));
     (async () => {
         const info = await fetchSession();
@@ -89,6 +89,44 @@ export function renderAccount(app) {
         userName.value = info.identity.user;
         content.hidden = !info.loginRequired;
     })();
+}
+
+/** Password for player apps such as Tempus, which play the setlists in the car, too (internal/server/player.go). */
+function playerAccess(say) {
+    const state = h('p', {}), shown = h('div', { hidden: true });
+    const row = (label, value) => h('li', {}, `${label}: `, h('code', {}, value));
+    const create = h('button', {
+        type: 'button', class: 'button', onclick: async () => {
+            try {
+                const { password } = await api('/api/session/player', { method: 'POST' });
+                shown.replaceChildren(h('p', {}, t('Enter this in the player app. The password is only shown now:')),
+                    h('ul', {}, row(t('Server'), location.origin), row(t('Username'), knownSession()?.identity.user || ''), row(t('Password'), password)));
+                shown.hidden = false;
+                say('');
+                await load();
+            } catch (e) { say(e.message, true); }
+        },
+    });
+    const remove = h('button', {
+        type: 'button', class: 'button danger', onclick: async () => {
+            try {
+                await api('/api/session/player', { method: 'DELETE' });
+                shown.hidden = true;
+                await load();
+            } catch (e) { say(e.message, true); }
+        },
+    }, t('Remove access'));
+    async function load() {
+        const { created } = await api('/api/session/player');
+        state.textContent = created ? t('A password for player apps was created on {date}.', { date: new Date(created * 1000).toLocaleDateString(locale, { dateStyle: 'medium' }) })
+            : t('No player app has access yet.');
+        create.textContent = created ? t('Create a new password') : t('Create password');
+        remove.hidden = !created;
+    }
+    fetchSession().then(info => { if (info?.loginRequired) load().catch(e => say(e.message, true)); });
+    return h('section', { class: 'ed-new' }, h('h2', {}, t('Player app and Android Auto')),
+        h('p', { class: 'hint' }, t('Apps for Subsonic servers, such as Tempus, show your setlists as playlists, also in the car. They need a password of their own, which only opens the recordings. A new one replaces the old one, and changing your own password removes it.')),
+        state, shown, h('div', { class: 'setlist-actions' }, create, remove));
 }
 
 /** Entries of the overview for the signed-in user: own account and, for admins, bands and users. */

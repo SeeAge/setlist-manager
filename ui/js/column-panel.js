@@ -1,7 +1,8 @@
-// The list where the band chooses the columns of a print version (print.js) or of a live view (app.js).
+// The list where the band chooses the columns of a print version (print.js), of a live view (app.js)
+// or of the tables of the repertoire and the gigs (songbase.js, gigs.js).
 import { t } from './i18n.js';
 import { h } from './dom.js';
-import { FIXED_COLUMN, columnChoices, chosenColumns, moveChoice, columnsToStore } from './columns-core.js';
+import { FIXED_COLUMN, columnChoices, chosenColumns, moveChoice, columnsToStore, visibleColumns } from './columns-core.js';
 
 /**
  * Column list of a print version or live view: check marks show or hide a column, the handle (or the arrow keys on it) moves it.
@@ -94,4 +95,67 @@ export function columnPanel({ name, label: ariaLabel, hint, available, labelOf, 
             h('p', { class: 'hint' }, hint),
             list, status, reset),
     };
+}
+
+/**
+ * Button “Columns” of a table with its list, which opens next to the table (in body).
+ * labels: key -> name in the list, in the order of the standard columns; apply(columns) redraws the table, save(columns) stores
+ * them ([] = standard). beforeOpen() may return false to keep the list closed. note() is added to the status.
+ */
+export function tableColumns({ name, labels, standard, body, apply, save, beforeOpen = () => true, note = () => '' }) {
+    const available = Object.keys(labels);
+    let columns = standard, panel = null;
+    const button = h('button', { type: 'button', class: 'button', hidden: true, 'aria-expanded': 'false', onclick: () => panel ? close(true) : open() }, t('Columns'));
+    let said = '';
+    const say = text => {
+        said = text;
+        panel.status.classList.remove('error');
+        panel.status.textContent = [text, note()].filter(Boolean).join(' · ');
+    };
+    // Also after “Restore defaults”, which is then disabled and loses the focus.
+    const onEscape = e => {
+        if (e.key !== 'Escape' || !(panel.element.contains(e.target) || e.target === document.body)) return;
+        e.stopPropagation();
+        close(true);
+    };
+    // What fits next to the list changes with the window.
+    const resize = new ResizeObserver(() => { if (panel && !panel.status.classList.contains('error')) say(said); });
+    function open() {
+        if (beforeOpen() === false) return;
+        const own = panel = columnPanel({
+            name, label: t('Columns in {tool}', { tool: name }), hint: t('Applies to everybody in the band.'),
+            available, labelOf: k => labels[k], standard, columns,
+            onClose: () => close(true),
+            onChange: next => {
+                columns = next;
+                apply(columns);
+                say(t('Saving …##now'));
+                save(columnsToStore(next, standard)).then(
+                    () => { if (panel === own && columns === next) say(t('Saved')); },
+                    e => {
+                        if (panel !== own || columns !== next) return;
+                        own.status.classList.add('error');
+                        own.status.textContent = t('Not saved: {error}', { error: e.message });
+                    });
+            },
+        });
+        document.addEventListener('keydown', onEscape, true);
+        body.append(own.element);
+        body.classList.add('with-columns');
+        button.setAttribute('aria-expanded', 'true');
+        say('');
+        resize.observe(body.firstElementChild);
+        own.element.querySelector('.pc-head button').focus({ preventScroll: true });
+    }
+    function close(focus) {
+        if (!panel) return;
+        resize.disconnect();
+        document.removeEventListener('keydown', onEscape, true);
+        panel.element.remove();
+        panel = null;
+        body.classList.remove('with-columns');
+        button.setAttribute('aria-expanded', 'false');
+        if (focus) button.focus({ preventScroll: true });
+    }
+    return { button, close, load(stored) { columns = visibleColumns(stored, standard, available); return columns; } };
 }

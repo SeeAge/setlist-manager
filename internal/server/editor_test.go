@@ -96,6 +96,16 @@ func TestStageColumnsAPI(t *testing.T) {
 	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/stage/columns", `{"view":"x","columns":["title"]}`); status != 400 {
 		t.Errorf("unknown view: want 400, got %d", status)
 	}
+	// The tables: who may edit one may choose its columns.
+	for view, columns := range map[string]string{"repertoire": `["title","c1","p1"]`, "gigs": `["date","title"]`} {
+		body := `{"view":"` + view + `","columns":` + columns + `}`
+		if status, _ := call(t, srv, "buehne", "view", "PUT", "/api/stage/columns", body); status != 403 {
+			t.Errorf("%s, viewer: want 403, got %d", view, status)
+		}
+		if status, res := call(t, srv, "band", "pw", "PUT", "/api/stage/columns", body); status != 200 || res[view] == nil {
+			t.Errorf("%s: got %d %v", view, status, res)
+		}
+	}
 }
 
 func TestEditorAPIAndRoles(t *testing.T) {

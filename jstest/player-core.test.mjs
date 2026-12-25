@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenAudio, recordingName, searchSongs, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume } from '../ui/js/player-core.js';
+import { chosenAudio, filesFor, recordingName, searchSongs, songsFor, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume } from '../ui/js/player-core.js';
 
 const a = (url, size = 1) => ({ url, size });
 const entries = [
@@ -67,4 +67,20 @@ test('search on the audio page finds title, artist and files', () => {
     const songs = [{ title: 'Angels', artist: 'Robbie Williams', recordings: [{ path: 'Karaoke/x.mp3' }] }, { title: 'Africa', artist: 'Toto', recordings: [] }];
     const found = text => searchSongs(songs, text).map(s => s.title);
     assert.deepEqual([found(''), found('robbie ang'), found('karaoke'), found('toto x')], [['Angels', 'Africa'], ['Angels'], ['Angels'], []]);
+});
+
+test('a file can be assigned to several songs', () => {
+    const rec = (path, linked = true) => ({ path, linked, kind: 'original' });
+    const songs = [
+        { id: 1, songId: 1, active: true, title: 'Angels', recordings: [rec('Angels.mp3'), rec('gone.mp3', false)] },
+        { id: 2, songId: 2, active: true, title: 'I Will Survive', recordings: [rec('Survive.mp3')] },
+        { id: 3, songId: 2, active: true, title: 'I Will Survive (short)', recordings: [] },
+        { id: 4, songId: 4, active: false, title: 'Old', recordings: [rec('Survive.mp3')] },
+    ];
+    const free = [{ path: 'Zombie.mp3', kind: 'original', songs: [] }, { path: 'Survive live.mp3', kind: 'live', songs: [3] }];
+    assert.deepEqual(filesFor(songs[2], free, songs).map(f => [f.path, f.usedBy]),
+        [['Survive live.mp3', []], ['Survive.mp3', ['I Will Survive', 'Old']], ['Zombie.mp3', []], ['Angels.mp3', ['Angels']]]);
+    assert.deepEqual(filesFor(songs[1], free, songs).map(f => f.path), ['Zombie.mp3', 'Survive live.mp3', 'Angels.mp3']);
+    assert.deepEqual(songsFor({ path: 'Survive.mp3', songs: [] }, songs).map(s => s.id), [3, 1]);
+    assert.deepEqual(songsFor({ path: 'Zombie.mp3', songs: [2] }, songs).map(s => s.id), [2, 1, 3]);
 });

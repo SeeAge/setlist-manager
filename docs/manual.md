@@ -351,7 +351,9 @@ The files come from two places, one of them is enough:
 - **Listening:** tap a recording to play it in the bar at the bottom. Another recording of the same song goes on at the same place, to compare them.
 - **Assigning** (repertoire/admin): “+” in a cell chooses a file, “⋯” changes kind, name and default or removes the recording from the song.
   “Files without a song” lists everything not assigned yet, with suggestions by file name (“-1HT”, “Karaoke”, “Zweitstimmen” in the name or folder),
-  which can be taken over one by one or all at once. Undo and redo work as in the repertoire.
+  which can be taken over one by one or all at once; “Assign …” there takes one or several songs. Undo and redo work as in the repertoire.
+- **One file for several songs**, for example two versions of a song: “⋯” at the recording → “Use for other songs too …”, then tick the songs.
+  Or “+” at the other song, which also offers the files other songs use. Kind, name and default are set per song; the file is there only once.
 - **Uploading** (repertoire/admin): “Upload MP3s” takes several files at once (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, up to 200 MB each); they
   then are among the files without a song, with suggestions. “+” in a cell uploads a file for this song right away. If the name is taken by another file, a number is added.
 - **Renaming and deleting** an uploaded file: “⋯” at the recording or in the list of files. The songs keep a renamed file.

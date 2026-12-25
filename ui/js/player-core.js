@@ -68,6 +68,34 @@ export function searchSongs(songs, text) {
     });
 }
 
+/**
+ * Files that can be assigned to a song: those without a song (unassigned) and those other songs use, with their titles in usedBy.
+ * First what probably belongs to it (suggested, or used by another version of the song), then the files without a song.
+ */
+export function filesFor(song, unassigned, songs) {
+    const own = new Set(song.recordings.map(r => r.path));
+    const used = new Map();
+    for (const s of songs) {
+        for (const r of s.recordings) {
+            if (!r.linked || own.has(r.path)) continue;
+            const f = used.get(r.path) || { path: r.path, kind: r.kind, label: r.label, usedBy: [], related: false };
+            f.usedBy.push(s.title);
+            f.related ||= s.songId === song.songId;
+            used.set(r.path, f);
+        }
+    }
+    const free = unassigned.filter(f => !own.has(f.path)).map(f => ({ ...f, usedBy: [], related: f.songs.includes(song.id) }));
+    return [...free, ...used.values()].sort((a, b) => b.related - a.related); // stable
+}
+
+/** Songs a file can be assigned to: suggested ones first, then other versions of songs that use it. */
+export function songsFor(file, songs) {
+    const uses = s => s.recordings.some(r => r.path === file.path && r.linked);
+    const versions = new Set(songs.filter(uses).map(s => s.songId));
+    const rank = s => file.songs.includes(s.id) ? 0 : versions.has(s.songId) ? 1 : 2;
+    return songs.filter(s => s.active && !uses(s)).sort((a, b) => rank(a) - rank(b));
+}
+
 /** 0:00 / 1:02:03 */
 export function formatTime(sec) {
     if (!Number.isFinite(sec) || sec < 0) sec = 0;

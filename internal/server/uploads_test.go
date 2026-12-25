@@ -151,6 +151,76 @@ func TestUploads(t *testing.T) {
 	is("Black Velvet.mp3* app:/Black Velvet.mp3")
 }
 
+// Two versions of a song share one file: every change of the file reaches both, changes of a song only that one.
+func TestSharedFile(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	db.LoadDemo(ctx, d)
+	lib := media.New(d, "", t.TempDir())
+	store, _ := setlist.NewStore(t.TempDir())
+	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil), Media: lib}},
+		UI:       fstest.MapFS{"index.html": {Data: []byte("x")}, "sw.js": {Data: []byte("x")}},
+		Accounts: testAccounts(t), RequireLogin: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := func(method, path, body string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.AddCookie(signIn(t, h, "band", "pw"))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, want)
+		}
+		return w.Body.String()
+	}
+	var id int64 // of the file, the same for both songs
+	is := func(song2, song3 string) {
+		t.Helper()
+		var list []editor.RecordingSong
+		json.Unmarshal([]byte(ok("GET", "/api/recordings", "", 200)), &list)
+		got := map[int64]string{}
+		for _, s := range list {
+			for _, r := range s.Recordings {
+				got[s.ID] += r.Kind + ":" + r.Path
+				if r.Default {
+					got[s.ID] += "*"
+				}
+				if id == 0 {
+					id = r.MediaID
+				}
+				if r.MediaID != id || !r.Linked {
+					t.Fatalf("%d: %+v", s.ID, r)
+				}
+			}
+		}
+		if got[2] != song2 || got[3] != song3 {
+			t.Fatalf("recordings %v, want %q and %q", got, song2, song3)
+		}
+	}
+	ok("POST", "/api/media/files?name=Same.mp3", "x", 201)
+	ok("POST", "/api/recordings", `[{"arrangementId":2,"path":"app:/Same.mp3","kind":"original"}]`, 201)
+	ok("POST", "/api/recordings", `[{"arrangementId":3,"path":"app:/Same.mp3","kind":"live"}]`, 201) // used already
+	is("original:app:/Same.mp3*", "live:app:/Same.mp3*")
+	if free := ok("GET", "/api/recordings/unassigned", "", 200); strings.TrimSpace(free) != "[]" {
+		t.Fatal(free)
+	}
+	ok("PUT", "/api/media/files", `{"path":"app:/Same.mp3","name":"New"}`, 200)
+	is("original:app:/New.mp3*", "live:app:/New.mp3*")
+	lib.Scan(ctx)
+	is("original:app:/New.mp3*", "live:app:/New.mp3*")
+	ok("DELETE", "/api/recordings/3/"+jsonInt(id), "", 204)
+	is("original:app:/New.mp3*", "")
+	ok("POST", "/api/recordings", `[{"arrangementId":3,"path":"app:/New.mp3","kind":"original"}]`, 201)
+	ok("DELETE", "/api/media/files?path=app:/New.mp3", "", 204)
+	is("", "")
+}
+
 func jsonTime(t *testing.T, song string) string {
 	t.Helper()
 	var x struct{ UpdatedAt string }

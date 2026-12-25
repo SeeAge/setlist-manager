@@ -1187,6 +1187,7 @@ input.lx-color-label { border: 1px solid #444; }
 .au-choose label { display: flex; gap: .5rem; align-items: baseline; padding: .4rem .6rem; border-bottom: 1px solid var(--border); cursor: pointer; overflow-wrap: anywhere; }
 .au-choose label:has(:checked) { background: var(--accent-soft); }
 .au-choose p { padding: .6rem; }
+.au-used { display: block; }
 .au-buttons { display: flex; gap: .5rem; }
 .au-pick:not([hidden]), .au-remove { display: grid; gap: .5rem; justify-items: stretch; }
 .au-remove .button { justify-self: start; }

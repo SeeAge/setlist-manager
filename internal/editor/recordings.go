@@ -48,6 +48,7 @@ func loadRecordings(ctx context.Context, q queryer) (map[int64][]Recording, erro
 // RecordingSong is a row of the audio page.
 type RecordingSong struct {
 	ID         int64       `json:"id"`
+	SongID     int64       `json:"songId"` // the same for all versions of a song
 	Title      string      `json:"title"`
 	Artist     string      `json:"artist"`
 	Active     bool        `json:"active"`
@@ -78,10 +79,10 @@ func (s *Store) ListRecordings(ctx context.Context) ([]RecordingSong, error) {
 		return nil, err
 	}
 	list := []RecordingSong{}
-	err = eachRow(ctx, s.db, `SELECT a.id, a.stage_title, COALESCE(s.artist, ''), a.is_active FROM arrangement a JOIN song s ON s.id = a.song_id
+	err = eachRow(ctx, s.db, `SELECT a.id, a.song_id, a.stage_title, COALESCE(s.artist, ''), a.is_active FROM arrangement a JOIN song s ON s.id = a.song_id
 		WHERE s.kind IN ('song', 'medley') ORDER BY a.stage_title COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var x RecordingSong
-		if err := rows.Scan(&x.ID, &x.Title, &x.Artist, &x.Active); err != nil {
+		if err := rows.Scan(&x.ID, &x.SongID, &x.Title, &x.Artist, &x.Active); err != nil {
 			return err
 		}
 		x.Shifts = shifts[x.ID]

@@ -210,3 +210,17 @@ export function returnSetlist(current, hash) {
 
 /** Setlist from the editor (id "e<number>"), not an uploaded CSV (12 random hex digits, may also start with "e"). */
 export const isEditorSetlist = id => /^e\d{1,10}$/.test(id);
+
+/** Local date as in the data: "2026-01-31". */
+export const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Setlists in the order of their gigs: the next gig (today counts) and those after it, then the past ones, latest first.
+ * Setlists without a date come last. Within the same date the last changed setlist is first.
+ */
+export function sortByGig(setlists, today) {
+    const group = s => !s.date ? 2 : s.date >= today ? 0 : 1;
+    return [...setlists].sort((a, b) => group(a) - group(b)
+        || (group(a) === 0 ? 1 : -1) * (a.date || '').localeCompare(b.date || '')
+        || b.uploaded.localeCompare(a.uploaded));
+}

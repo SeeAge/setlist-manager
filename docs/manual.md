@@ -142,7 +142,8 @@ Repertoire, gigs and setlists are stored in SQLite
   out. Needs the right to edit the repertoire, and can be taken back there with “Undo”.
 - **Saving** happens automatically after every change. If somebody else has saved the setlist in the meantime,
   a message appears instead of silently overwriting it.
-- **Vocals:** every setlist from the editor appears directly in the live views.
+- **Vocals:** every setlist from the editor appears directly in the live views. Vocals, Metronome, Keyboard and Practice list the next gig first,
+  then the later ones, then the past ones with the latest first; CSV setlists have no date and come last.
 - **To the repertoire and back:** “♫ Repertoire” in the header opens the repertoire; the setlist is saved first.
   There, “← Setlist” leads back to the same setlist, also after a detour to lyrics or sheet music. If you did not come from a
   setlist, you see “☰ Setlists” instead.

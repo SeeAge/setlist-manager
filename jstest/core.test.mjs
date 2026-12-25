@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers }
+import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers, sortByGig, isoDate }
     from '../ui/js/core.js';
 
 const song = (name, duration = '', reserve = '') => ({ songName: name, lyricsFileName: name, duration, reserve });
@@ -194,4 +194,13 @@ test('stageDiffers: tells when a copy on the device shows another setlist than t
     assert.equal(stageDiffers(old, server()), false);
     // Deleted on the server or not reachable: the copy stays as it is.
     assert.equal(stageDiffers(copy, null), false);
+});
+
+test('setlists are listed by gig: next one first, then the past ones', () => {
+    const s = (id, date, uploaded = '2026-01-01T00:00:00Z') => ({ id, date, uploaded });
+    const list = [s('csv', undefined, '2026-12-01T00:00:00Z'), s('old', '2025-05-01', '2026-11-01T00:00:00Z'), s('later', '2026-08-01'),
+        s('today', '2026-06-15'), s('yesterday', '2026-06-14'), s('soon', '2026-07-01'), s('soon2', '2026-07-01', '2026-02-01T00:00:00Z'), s('csv2', '')];
+    assert.deepEqual(sortByGig(list, '2026-06-15').map(x => x.id), ['today', 'soon2', 'soon', 'later', 'yesterday', 'old', 'csv', 'csv2']);
+    assert.equal(list[0].id, 'csv'); // the given list stays as it is
+    assert.equal(isoDate(new Date(2026, 0, 5, 0, 30)), '2026-01-05');
 });

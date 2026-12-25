@@ -88,6 +88,16 @@ export function chooseCast(a, castId, present) {
     return null;
 }
 
+/**
+ * The text these singers use, as the server chooses it for the stage (LyricsFor): the one chosen for them among several,
+ * otherwise the first. id 0 = none in the lyrics editor. open: there are several and nobody has chosen yet.
+ */
+export function lyricsFor(a, cast) {
+    const texts = a.lyricsTexts || [];
+    const own = texts.find(l => l.id === cast?.lyricsId);
+    return { id: own?.id ?? a.lyricsId, title: own?.title ?? a.lyrics, open: texts.length > 1 && !own && !!cast && cast.mode !== 'none' };
+}
+
 /** Labels of casts without names, in the language of the app. */
 export const NO_SINGER = t('no singer'), ALL_SINGERS = t('All');
 

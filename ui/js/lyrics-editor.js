@@ -870,7 +870,11 @@ export function renderTextEditor(app, kind, idParam) {
         input.addEventListener('change', async () => {
             const a = arrangements.find(x => x.title === input.value);
             if (!a) return;
-            await setSongs([...text.songs.map(s => s.id), a.id]);
+            if (!await setSongs([...text.songs.map(s => s.id), a.id])) return;
+            if (!sheets && a.texts.some(l => l.id !== text.id)) {
+                show(tx('“{title}” has several lyrics now. {link} which singers use which one.', { title: a.title,
+                    link: h('a', { href: `#/songs/${a.id}`, class: 't-repertoire' }, t('Choose in the repertoire')) }));
+            }
         });
         songs.replaceChildren(...(sheets ? [h('span', { class: 'lx-label' }, t('Key of the sheet music:')), keySelect()] : []),
             h('span', { class: 'lx-label' }, t('Versions:')),
@@ -903,7 +907,8 @@ export function renderTextEditor(app, kind, idParam) {
             if (sheets && !songKey && updated.key) songKey = updated.key; // taken from the songs
             text = { ...text, songs: updated.songs };
             drawSongs();
-        } catch (e) { show(e.message, true); }
+            return true;
+        } catch (e) { show(e.message, true); return false; }
     }
 
     function drawFooter() {
@@ -932,7 +937,7 @@ export function renderTextEditor(app, kind, idParam) {
             colors = loadedColors;
             if (!sheets) applyVoiceColors(colors);
             canWrite = canEdit(me);
-            arrangements = (rep.arrangements || []).map(a => ({ id: a.id, title: a.title }));
+            arrangements = (rep.arrangements || []).map(a => ({ id: a.id, title: a.title, texts: a.lyricsTexts || [] }));
             text = loaded;
             fill();
             if (!canWrite) {

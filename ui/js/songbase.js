@@ -12,7 +12,7 @@ import { isMultiVoice, normalize as normalizeText } from './editor-core.js';
 import { TOOLS, homeLink, setTitle, setlistLink, toolButton, viewButtons } from './nav.js';
 import {
     KINDS, CAST_MODES, READINESS, ROLES, parseLength, formatLength, stageTitle, castText, countHint, filterSongs, sortSongs,
-    emptySong, newCast, asNewVariant, toggleSinger, toPayload, clickSelection, readinessCounts, valueCounts, bulkChange,
+    emptySong, newCast, asNewVariant, toggleSinger, toPayload, castsWithoutLyrics, clickSelection, readinessCounts, valueCounts, bulkChange,
     COLUMN_VALUES, filterColumns, activeColumnFilters, columnValues, menuToHidden,
     startNotes, singerChoices, onlyPlays, cellValue, applyCell, lengthToTime, ROW_FIELDS, WORK_FIELDS,
 } from './songbase-core.js';
@@ -446,8 +446,10 @@ export function renderSongbase(app, sel) {
             ed ? cell('year', 'opt') : h('td', { class: 'num opt' }, a.year || ''),
             ed ? cell('genre', 'opt', 'genre') : h('td', { class: 'opt' }, a.genre),
             h('td', { class: 'opt wide sb-files' },
-                a.lyricsId ? h('a', { class: 'tag ok lyrics-link t-lyrics', href: `#/lyrics/${a.lyricsId}`, title: t('Open lyrics “{title}”', { title: a.lyrics }), onclick: e => e.stopPropagation() }, t('Lyrics'))
+                a.lyricsId ? (a.lyricsTexts?.length ? a.lyricsTexts : [{ id: a.lyricsId, title: a.lyrics }]).map((l, i, all) =>
+                    h('a', { class: 'tag ok lyrics-link t-lyrics', href: `#/lyrics/${l.id}`, title: t('Open lyrics “{title}”', { title: l.title }), onclick: e => e.stopPropagation() }, all.length > 1 ? t('Lyrics {n}', { n: i + 1 }) : t('Lyrics')))
                     : a.lyrics && h('span', { class: 'tag', title: t('Lyrics DOCX “{title}”, not in the lyrics editor yet', { title: a.lyrics }) }, t('Lyrics')),
+                castsWithoutLyrics(a).length > 0 && h('span', { class: 'tag warn', title: t('Several lyrics, but not chosen for all singers yet') }, t('Choose lyrics')),
                 (a.sheets || []).map(s => h('a', { class: 'tag ok lyrics-link t-sheets', href: `#/sheets/${s.id}`, title: t('Open sheet music “{title}”', { title: s.title }), onclick: e => e.stopPropagation() },
                     a.sheets.length > 1 && s.key ? t('Sheet music {key}', { key: s.key }) : t('Sheet music'))),
                 a.audio && h('span', { class: 'tag' + (a.audioLinked ? ' ok' : ''), title: t('MP3: {name}', { name: a.audio }) }, t('MP3'))));
@@ -1100,6 +1102,14 @@ export function renderSongbase(app, sel) {
             sel.value = c.guitar || '';
             return h('label', { class: 'sb-f' }, t('Gtr'), sel);
         };
+        // With a single text it applies to all singers; from two on, every cast chooses.
+        const lyricsField = c => {
+            const chosen = cur.lyricsTexts.some(l => l.id === c.lyricsId);
+            const sel = h('select', { class: 'sb-lyrics' + (chosen ? '' : ' invalid'), onchange: () => { c.lyricsId = Number(sel.value); changed(); sel.classList.toggle('invalid', !c.lyricsId); } },
+                h('option', { value: 0, disabled: true }, t('– please choose –')), cur.lyricsTexts.map(l => h('option', { value: l.id }, l.title)));
+            sel.value = String(chosen ? c.lyricsId : 0);
+            return h('label', { class: 'sb-f' }, t('Lyrics'), sel);
+        };
         function drawCasts() {
             castsBox.replaceChildren(...cur.casts.map((c, i) => {
                 const mode = h('select', { onchange: e => { c.mode = e.target.value; changed(); drawCasts(); } },
@@ -1138,6 +1148,7 @@ export function renderSongbase(app, sel) {
                         h('span', { class: 'hint' }, countHint(c))),
                     c.mode === 'persons' && c.singers.length > 1 && h('div', { class: 'hint' },
                         t('The order counts: 1 = first voice (lyrics white), 2 = second voice/backing (cyan). To change it, deselect and select again.')),
+                    c.mode !== 'none' && cur.lyricsTexts.length > 1 && lyricsField(c),
                     h('div', { class: 'sb-fields' },
                         castField(t('Pitch##short'), 'pitch'),
                         guitarField(c),
@@ -1148,6 +1159,42 @@ export function renderSongbase(app, sel) {
                 cur.casts.length ? t('+ Other singers') : t('+ Singers')));
         }
         drawCasts();
+
+        // Lyrics of the song
+        const lyricsBox = h('div', { class: 'sb-trans' });
+        const lyricsHint = h('p', { class: 'hint' });
+        const lyricsTitles = h('datalist', { id: 'sb-lyrics' });
+        const lyricsInput = h('input', { type: 'text', list: 'sb-lyrics', placeholder: t('Add lyrics …'), 'aria-label': t('Add lyrics …') });
+        let texts = null; // all lyrics of the band, loaded when needed
+        const loadTexts = () => texts ??= api('/api/texts').then(list => {
+            lyricsTitles.replaceChildren(...list.map(l => h('option', { value: l.title })));
+            return list;
+        }).catch(e => { texts = null; fail(e.message); return []; });
+        lyricsInput.addEventListener('focus', loadTexts);
+        lyricsInput.addEventListener('change', async () => {
+            const title = lyricsInput.value.trim().toLowerCase();
+            const l = title && (await loadTexts()).find(x => x.title.toLowerCase() === title);
+            if (!l) return;
+            lyricsInput.value = '';
+            if (cur.lyricsTexts.some(x => x.id === l.id)) return;
+            cur.lyricsTexts.push({ id: l.id, title: l.title });
+            changed(); drawLyrics(); drawCasts();
+        });
+        function drawLyrics() {
+            lyricsBox.replaceChildren(
+                ...cur.lyricsTexts.map((l, i) => h('span', { class: 'sb-pill' },
+                    h('a', { href: `#/lyrics/${l.id}`, class: 'lyrics-link t-lyrics', title: t('Open lyrics “{title}”', { title: l.title }) }, l.title),
+                    editable && h('button', { type: 'button', class: 'icon', title: t('Remove assignment'), 'aria-label': t('Remove {title}', { title: l.title }), onclick: () => {
+                        cur.lyricsTexts.splice(i, 1);
+                        for (const c of cur.casts) if (c.lyricsId === l.id) c.lyricsId = 0;
+                        changed(); drawLyrics(); drawCasts();
+                    } }, '×'))),
+                editable ? lyricsInput : '');
+            lyricsHint.replaceChildren(...(cur.lyricsTexts.length > 1 ? [t('Several lyrics: choose below for all singers which one applies.')]
+                : cur.lyricsTexts.length ? [t('Applies to all singers. With a second text you choose for all singers which one applies.')]
+                    : tx('no text assigned yet – create or import one in the {link}', { link: h('a', { href: '#/lyrics' }, t('lyrics editor')) })));
+        }
+        drawLyrics();
 
         // Substitutes
         const subs = persons.filter(p => !p.isMember && (p.active || cur.readiness[p.id]));
@@ -1178,6 +1225,11 @@ export function renderSongbase(app, sel) {
 
         async function save() {
             if (lengthInput.validity.badInput || parseLength(lengthInput.value) === null) { fail(t('Please enter the length as m:ss, e.g. 4:25.')); return false; }
+            if (castsWithoutLyrics(cur).length) {
+                fail(t('This song has several lyrics. Please choose for all singers which one applies.'));
+                castsBox.querySelector('.sb-lyrics.invalid')?.focus();
+                return false;
+            }
             saveBtn.disabled = true;
             status.textContent = t('Saving …##now');
             try {
@@ -1243,16 +1295,13 @@ export function renderSongbase(app, sel) {
                         text(t('Stage lights'), 'stageLight', { wide: true }),
                         text(t('Comment'), 'comment', { wide: true })),
                     h('div', { class: 'sb-checks' }, check(t('in the repertoire'), 'active'), check(t('suitable for acoustic'), 'acousticOk'))),
+                h('section', {}, h('h3', {}, t('Lyrics')), lyricsBox, lyricsHint),
                 h('section', {}, h('h3', {}, t('Singers##cast')), castsBox),
                 subs.length > 0 && h('section', {}, h('h3', {}, t('Substitutes can play the song')), readinessBox),
                 h('section', {}, h('h3', {}, t('Fixed transition: always followed by')), transBox),
                 h('section', {},
                     h('h3', {}, t('Files')),
                     h('div', { class: 'sb-fields' },
-                        h('div', { class: 'sb-f wide' }, t('Lyrics in the app'),
-                            song.lyricsId
-                                ? h('span', {}, h('a', { href: `#/lyrics/${song.lyricsId}`, class: 'button small tool-link t-lyrics' }, t('Edit “{title}”', { title: song.lyricsTitle })))
-                                : h('span', { class: 'hint' }, tx('no text assigned yet – create or import one in the {link}', { link: h('a', { href: '#/lyrics' }, t('lyrics editor')) }))),
                         h('div', { class: 'sb-f wide' }, t('Sheet music for the keyboard player'),
                             song.sheets?.length
                                 ? h('span', { class: 'sb-sheets' }, song.sheets.map(s => h('a', { href: `#/sheets/${s.id}`, class: 'button small tool-link t-sheets' },
@@ -1266,7 +1315,7 @@ export function renderSongbase(app, sel) {
                             song.original?.linked && h('audio', { class: 'sb-audio', controls: true, preload: 'none', src: bandUrl(`/api/media/${song.original.mediaId}`) }),
                             h('span', {}, toolButton('audio', TOOLS.audio.href, t('All recordings under “Audio”'))))),
                     )),
-            genreList, titles);
+            genreList, titles, lyricsTitles);
 
         form.addEventListener('submit', e => { e.preventDefault(); if (dirty()) save(); });
 

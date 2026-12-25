@@ -123,8 +123,23 @@ func TestSetSongs(t *testing.T) {
 	if err != nil || len(got.Songs) != 1 || got.Songs[0].ID != 2 {
 		t.Fatalf("b %+v %v", got, err)
 	}
-	if got, _ := s.Get(ctx, a.ID); len(got.Songs) != 1 || got.Songs[0].ID != 1 {
-		t.Errorf("a should keep only song 1: %+v", got.Songs)
+	// Song 2 has both now. Taking a text away also takes it from the singers who had chosen it.
+	if got, _ := s.Get(ctx, a.ID); len(got.Songs) != 2 {
+		t.Errorf("a should keep both songs: %+v", got.Songs)
+	}
+	if _, err := s.db.Exec(`UPDATE arrangement_cast SET lyrics_id = ? WHERE arrangement_id = 2`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var chosen int
+	count := func() int {
+		s.db.QueryRow(`SELECT count(*) FROM arrangement_cast WHERE lyrics_id = ?`, a.ID).Scan(&chosen)
+		return chosen
+	}
+	if s.SetSongs(ctx, a.ID, []int64{2, 3}); count() == 0 {
+		t.Error("choice lost although the song still has the text")
+	}
+	if got, err := s.SetSongs(ctx, a.ID, []int64{1}); err != nil || len(got.Songs) != 1 || got.Songs[0].ID != 1 || count() != 0 {
+		t.Errorf("a should keep only song 1: %+v %v, chosen %d", got.Songs, err, chosen)
 	}
 	if err := s.Delete(ctx, a.ID); err != nil {
 		t.Fatal(err)

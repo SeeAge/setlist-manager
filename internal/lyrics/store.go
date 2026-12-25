@@ -6,6 +6,7 @@ package lyrics
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -87,9 +88,9 @@ func (s *Store) List(ctx context.Context) ([]Lyrics, error) {
 // songs returns the arrangements per lyrics id (all lyrics if id is 0).
 func (s *Store) songs(ctx context.Context, id int64) (map[int64][]Song, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT lyrics_id, id, stage_title FROM arrangement
-		WHERE lyrics_id IS NOT NULL AND (? = 0 OR lyrics_id = ?)
-		ORDER BY stage_title COLLATE NOCASE`, id, id)
+		SELECT x.lyrics_id, a.id, a.stage_title FROM arrangement_lyrics x JOIN arrangement a ON a.id = x.arrangement_id
+		WHERE ? = 0 OR x.lyrics_id = ?
+		ORDER BY a.stage_title COLLATE NOCASE`, id, id)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +236,7 @@ func (s *Store) Update(ctx context.Context, id int64, title, html, mode string, 
 	return s.Get(ctx, id)
 }
 
-// Delete removes a text; arrangements lose the link (ON DELETE SET NULL).
+// Delete removes a text; arrangements lose the link (ON DELETE CASCADE).
 func (s *Store) Delete(ctx context.Context, id int64) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM lyrics WHERE id = ?`, id)
 	if err != nil {
@@ -247,7 +248,7 @@ func (s *Store) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-// SetSongs links the text to exactly these arrangements (a song has at most one text).
+// SetSongs links the text to exactly these arrangements (which may have other texts as well).
 func (s *Store) SetSongs(ctx context.Context, id int64, arrangements []int64) (Lyrics, error) {
 	if _, err := s.Get(ctx, id); err != nil {
 		return Lyrics{}, err
@@ -257,13 +258,20 @@ func (s *Store) SetSongs(ctx context.Context, id int64, arrangements []int64) (L
 		return Lyrics{}, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET lyrics_id = NULL WHERE lyrics_id = ?`, id); err != nil {
+	keep, _ := json.Marshal(append([]int64{}, arrangements...))
+	if _, err := tx.ExecContext(ctx, `DELETE FROM arrangement_lyrics WHERE lyrics_id = ?
+		AND arrangement_id NOT IN (SELECT value FROM json_each(?))`, id, string(keep)); err != nil {
 		return Lyrics{}, err
 	}
-	for _, a := range arrangements {
-		if _, err := tx.ExecContext(ctx, `UPDATE arrangement SET lyrics_id = ? WHERE id = ?`, id, a); err != nil {
-			return Lyrics{}, err
-		}
+	if _, err := tx.ExecContext(ctx, `UPDATE arrangement_cast SET lyrics_id = NULL WHERE lyrics_id = ?
+		AND arrangement_id NOT IN (SELECT value FROM json_each(?))`, id, string(keep)); err != nil {
+		return Lyrics{}, err
+	}
+	// New ones go last, so that the first text of a song stays the one that applies until somebody chooses.
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO arrangement_lyrics (arrangement_id, lyrics_id, position)
+		SELECT id, ?, 1 + COALESCE((SELECT max(position) FROM arrangement_lyrics WHERE arrangement_id = arrangement.id), 0)
+		FROM arrangement WHERE id IN (SELECT value FROM json_each(?))`, id, string(keep)); err != nil {
+		return Lyrics{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Lyrics{}, err
@@ -331,20 +339,14 @@ func (s *Store) ImportDocx(ctx context.Context, dir string) (ImportReport, error
 // lyrics file (media_file.legacy_ref, "Titel, Interpret.docx"). Returns the number linked.
 func (s *Store) LinkByFileName(ctx context.Context) (int, error) {
 	res, err := s.db.ExecContext(ctx, `
-		UPDATE arrangement SET lyrics_id = (
-			SELECT l.id FROM lyrics l, media_file m
-			WHERE m.id = arrangement.lyrics_file_id
-			  AND lower(l.title) = lower(CASE WHEN lower(m.legacy_ref) LIKE '%.docx'
-			                                  THEN substr(m.legacy_ref, 1, length(m.legacy_ref) - 5)
-			                                  ELSE m.legacy_ref END)
-			ORDER BY l.id LIMIT 1)
-		WHERE lyrics_id IS NULL AND lyrics_file_id IS NOT NULL
-		  AND EXISTS (
-			SELECT 1 FROM lyrics l, media_file m
-			WHERE m.id = arrangement.lyrics_file_id
-			  AND lower(l.title) = lower(CASE WHEN lower(m.legacy_ref) LIKE '%.docx'
-			                                  THEN substr(m.legacy_ref, 1, length(m.legacy_ref) - 5)
-			                                  ELSE m.legacy_ref END))`)
+		INSERT INTO arrangement_lyrics (arrangement_id, lyrics_id)
+		SELECT a.id, min(l.id) FROM arrangement a
+		JOIN media_file m ON m.id = a.lyrics_file_id
+		JOIN lyrics l ON lower(l.title) = lower(CASE WHEN lower(m.legacy_ref) LIKE '%.docx'
+		                                             THEN substr(m.legacy_ref, 1, length(m.legacy_ref) - 5)
+		                                             ELSE m.legacy_ref END)
+		WHERE NOT EXISTS (SELECT 1 FROM arrangement_lyrics x WHERE x.arrangement_id = a.id)
+		GROUP BY a.id`)
 	if err != nil {
 		return 0, err
 	}

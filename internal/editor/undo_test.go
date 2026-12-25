@@ -82,7 +82,12 @@ func TestUndoRedo(t *testing.T) {
 		"readiness, transitions, files": edit(3, func(d *SongDetail) {
 			d.Readiness, d.TransitionsTo, d.Audio, d.Lyrics = map[string]string{"5": "no"}, []int64{4, 5}, "neu.mp3", ""
 		}),
-		"other work": edit(3, func(d *SongDetail) { d.SongID, d.SongTitle = 0, "Ganz neu" }),
+		"lyrics": edit(4, func(d *SongDetail) {
+			d.LyricsTexts = []LyricsRef{{ID: 901}, {ID: 900}}
+			d.Casts[0].LyricsID = 900
+		}),
+		"remove lyrics": edit(4, func(d *SongDetail) { d.LyricsTexts = d.LyricsTexts[:1] }),
+		"other work":    edit(3, func(d *SongDetail) { d.SongID, d.SongTitle = 0, "Ganz neu" }),
 		"join work": edit(3, func(d *SongDetail) {
 			d.SongID, d.Artist, d.SongTitle, d.Variant = 0, "Robbie Williams", "Angels", "Rock"
 		}),
@@ -123,7 +128,9 @@ func TestUndoRedo(t *testing.T) {
 			}
 			// Song 4 has everything a delete could lose.
 			for _, q := range []string{`INSERT INTO lyrics(id, title, content_html) VALUES (900, 'L', 'x')`,
-				`UPDATE arrangement SET lyrics_id = 900 WHERE id = 4`,
+				`INSERT INTO lyrics(id, title, content_html) VALUES (901, 'L2', 'x')`,
+				`INSERT INTO arrangement_lyrics VALUES (4, 900, 1), (4, 901, 2)`,
+				`UPDATE arrangement_cast SET lyrics_id = 901 WHERE arrangement_id = 4`,
 				`INSERT INTO sheet(id, title, content_html) VALUES (900, 'N', 'x')`,
 				`INSERT INTO arrangement_sheet(arrangement_id, sheet_id) VALUES (4, 900)`,
 				`INSERT OR IGNORE INTO transition(from_arrangement_id, to_arrangement_id, note) VALUES (3, 4, 'n'), (4, 5, NULL)`,
@@ -232,4 +239,34 @@ func TestUndoLimits(t *testing.T) {
 		}
 	}
 	mustUndo(t, s, step)
+}
+
+// Lyrics deleted in the lyrics editor since do not keep a step from being undone.
+func TestUndoDeletedLyrics(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(openDemo(t))
+	if _, err := s.db.Exec(`INSERT INTO lyrics(id, title, content_html) VALUES (900, 'A', ''), (901, 'B', '')`); err != nil {
+		t.Fatal(err)
+	}
+	save := func(texts []LyricsRef, chosen int64) (step int64) {
+		t.Helper()
+		d, err := s.GetSong(ctx, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.LyricsTexts, d.Casts[0].LyricsID = texts, chosen
+		if _, err := s.SaveSong(WithStep(ctx, &step), d, "t"); err != nil {
+			t.Fatal(err)
+		}
+		return step
+	}
+	save([]LyricsRef{{ID: 900}}, 900)
+	step := save([]LyricsRef{{ID: 901}}, 901)
+	if _, err := s.db.Exec(`DELETE FROM lyrics`); err != nil {
+		t.Fatal(err)
+	}
+	mustUndo(t, s, step)
+	if d, _ := s.GetSong(ctx, 3); len(d.LyricsTexts) != 0 || d.Casts[0].LyricsID != 0 {
+		t.Fatalf("%+v", d)
+	}
 }

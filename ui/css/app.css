@@ -754,7 +754,7 @@ button.icon.add { color: var(--accent); border-color: var(--border); }
 .sb-solos { max-width: 18rem; color: var(--text-2); }
 .sb-files { white-space: nowrap; }
 .sb-files .tag { margin-right: .2rem; }
-.sb-files .tag:not(.ok) { background: var(--surface-2); color: var(--muted); }
+.sb-files .tag:not(.ok, .warn) { background: var(--surface-2); color: var(--muted); }
 .sb-table .guitar { display: inline-block; min-width: 2.4em; text-align: center; border-radius: 4px; padding: 0 .3em; font-weight: 700; }
 .with-panel .sb-table .opt { display: none; }
 .with-panel .sb-singer { white-space: normal; }
@@ -806,7 +806,7 @@ button.icon.add { color: var(--accent); border-color: var(--border); }
 .sb-f input, .sb-f select, .sb-f textarea { width: 100%; font-size: .95rem; font-weight: normal; }
 .sb-derived { font-size: .95rem; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .sb-f input.short { min-width: 4rem; }
-input.invalid { border-color: var(--danger); }
+input.invalid, select.invalid { border-color: var(--danger); }
 .sb-checks { display: flex; gap: 1.2rem; margin-top: .5rem; flex-wrap: wrap; }
 .sb-cast { border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--radius); padding: .5rem .7rem .7rem; margin-bottom: .6rem; }
 .sb-cast-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .4rem; }
@@ -818,6 +818,8 @@ input.invalid { border-color: var(--danger); }
 .sb-ready { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .5rem .8rem; }
 .sb-trans { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .sb-trans input { flex: 1; min-width: 12rem; }
+.sb-trans + .hint { margin: .4rem 0 0; }
+.sb-cast > .sb-f:has(.sb-lyrics) { margin-bottom: .5rem; }
 .sb-pill { display: inline-flex; align-items: center; gap: .2rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: .1rem .2rem .1rem .7rem; }
 .sb-actions { position: sticky; bottom: 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; background: var(--surface); border-top: 1px solid var(--border); padding: .6rem 0; margin-top: auto; }
 /* Persons (#/people): roles, screen color on black like the stage, print color on white like paper */

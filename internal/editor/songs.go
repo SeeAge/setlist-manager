@@ -84,6 +84,9 @@ type SongDetail struct {
 	Lyrics      string `json:"lyrics"` // lyrics file name without .docx
 	Audio       string `json:"audio"`  // MP3 name or path in Nextcloud
 
+	// LyricsTexts are the lyrics in the app, the first one applies until a cast has chosen; nil on saving = unchanged.
+	LyricsTexts []LyricsRef `json:"lyricsTexts"`
+
 	Casts         []Cast            `json:"casts"`
 	Readiness     map[string]string `json:"readiness"`     // substitute person id -> yes, no, prep, partial
 	TransitionsTo []int64           `json:"transitionsTo"` // always followed by these arrangements
@@ -91,8 +94,6 @@ type SongDetail struct {
 	AudioLinked bool         `json:"audioLinked"` // read-only: file found in Nextcloud
 	AudioID     int64        `json:"audioId"`     // read-only: linked file (/api/media/<id>), 0 = none
 	Original    *Recording   `json:"original"`    // read-only: the original among the recordings (edited under #/audio), nil = none
-	LyricsID    int64        `json:"lyricsId"`    // read-only: lyrics text in the app (edited under #/lyrics)
-	LyricsTitle string       `json:"lyricsTitle"` // read-only
 	Sheets      []SheetRef   `json:"sheets"`      // read-only: sheets for the keyboarder (edited under #/sheets)
 	Siblings    []SongRef    `json:"siblings"`    // read-only: other arrangements of the work
 	UsedIn      int          `json:"usedIn"`      // read-only: number of setlists with this arrangement
@@ -116,15 +117,14 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 		       COALESCE(s.bpm, 0), COALESCE(s.original_title, ''), s.gema_relevant, s.is_own_work, COALESCE(s.notes, ''),
 		       a.stage_title, COALESCE(a.variant_label, ''), COALESCE(a.duration_sec, 0), COALESCE(a.solos_info, ''),
 		       COALESCE(a.stage_light, ''), COALESCE(a.start_by, ''), COALESCE(a.comment, ''), a.is_acoustic_ok, a.is_active,
-		       COALESCE(l.legacy_ref, ''), COALESCE(m.source_path, ''), COALESCE(m.legacy_ref, ''), COALESCE(m.status, ''), COALESCE(m.id, 0),
-		       COALESCE(a.lyrics_id, 0), COALESCE((SELECT title FROM lyrics WHERE id = a.lyrics_id), '')
+		       COALESCE(l.legacy_ref, ''), COALESCE(m.source_path, ''), COALESCE(m.legacy_ref, ''), COALESCE(m.status, ''), COALESCE(m.id, 0)
 		FROM arrangement a JOIN song s ON s.id = a.song_id
 		LEFT JOIN media_file l ON l.id = a.lyrics_file_id
 		LEFT JOIN media_file m ON m.id = a.audio_file_id
 		WHERE a.id = ?`, id).Scan(
 		&d.SongID, &d.Artist, &d.SongTitle, &d.Kind, &d.Genre, &d.Year, &d.BPM, &d.OriginalTitle, &d.GemaRelevant, &d.IsOwnWork,
 		&d.SongNotes, &d.Title, &d.Variant, &d.DurationSec, &d.Solos, &d.StageLight, &d.StartBy, &d.Comment, &d.AcousticOK,
-		&d.Active, &d.Lyrics, &audioPath, &audioRef, &audioStatus, &audioID, &d.LyricsID, &d.LyricsTitle)
+		&d.Active, &d.Lyrics, &audioPath, &audioRef, &audioStatus, &audioID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrSongNotFound
 	}
@@ -136,6 +136,11 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 		return nil, err
 	}
 	d.Sheets = append([]SheetRef{}, sheets[id]...)
+	texts, err := loadLyricsRefs(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	d.LyricsTexts = append([]LyricsRef{}, texts[id]...)
 	d.Lyrics = strings.TrimSuffix(d.Lyrics, ".docx")
 	d.Audio = audioRef
 	if audioPath != "" {
@@ -233,14 +238,15 @@ func loadSetlistRefs(ctx context.Context, q queryer, arrangementID int64) ([]Set
 // values themselves: changes to the work through another arrangement count, and so do two within the same second.
 func songRevision(ctx context.Context, q queryer, id int64) (string, error) {
 	h := sha256.New()
-	// Lyrics, sheets and recordings are edited elsewhere, and the MP3 scan replaces audio_file_id by itself.
+	// Sheets and recordings are edited elsewhere, and the MP3 scan replaces audio_file_id by itself.
 	for _, query := range []string{
 		`SELECT s.id, s.kind, s.artist, s.title, s.year, s.genre, s.bpm, s.original_title, s.is_own_work, s.gema_relevant, s.notes
 			FROM song s JOIN arrangement a ON a.song_id = s.id WHERE a.id = ?`,
 		`SELECT updated_at, stage_title, variant_label, duration_sec, solos_info, stage_light, start_by, comment, is_acoustic_ok, is_active
 			FROM arrangement WHERE id = ?`,
-		`SELECT id, priority, singer_mode, pitch_shift, guitar_tuning, song_key, bass_tuning, start_note, is_duet
+		`SELECT id, priority, singer_mode, pitch_shift, guitar_tuning, song_key, bass_tuning, start_note, is_duet, lyrics_id
 			FROM arrangement_cast WHERE arrangement_id = ? ORDER BY id`,
+		`SELECT lyrics_id FROM arrangement_lyrics WHERE arrangement_id = ? ORDER BY position, lyrics_id`,
 		`SELECT s.cast_id, s.person_id, s.position FROM arrangement_cast_singer s JOIN arrangement_cast c ON c.id = s.cast_id
 			WHERE c.arrangement_id = ? ORDER BY s.cast_id, s.position`,
 		`SELECT person_id, readiness FROM arrangement_readiness WHERE arrangement_id = ? ORDER BY person_id`,
@@ -430,6 +436,11 @@ func (s *Store) SaveSong(ctx context.Context, d *SongDetail, user string) (int64
 	if err := addDefaultRecording(ctx, tx, id); err != nil {
 		return 0, err
 	}
+	if d.LyricsTexts != nil {
+		if err := writeLyricsLinks(ctx, tx, id, d.LyricsTexts); err != nil {
+			return 0, err
+		}
+	}
 	if err := writeCasts(ctx, tx, id, d.Casts); err != nil {
 		return 0, err
 	}
@@ -464,13 +475,13 @@ func loadCasts(ctx context.Context, q queryer, arrangementID int64) ([]Cast, err
 	var casts []Cast
 	err := eachRow(ctx, q, `
 		SELECT c.id, c.priority, c.singer_mode, COALESCE(c.pitch_shift, ''), COALESCE(c.guitar_tuning, ''),
-		       COALESCE(c.song_key, ''), COALESCE(c.bass_tuning, ''), COALESCE(c.start_note, ''), c.is_duet,
+		       COALESCE(c.song_key, ''), COALESCE(c.bass_tuning, ''), COALESCE(c.start_note, ''), c.is_duet, COALESCE(c.lyrics_id, 0),
 		       COALESCE((SELECT group_concat(person_id) FROM
 		           (SELECT person_id FROM arrangement_cast_singer WHERE cast_id = c.id ORDER BY position)), '')
 		FROM arrangement_cast c WHERE c.arrangement_id = ? ORDER BY c.priority`, []any{arrangementID}, func(rows *sql.Rows) error {
 		c := Cast{Singers: []int64{}}
 		var singers string
-		if err := rows.Scan(&c.ID, &c.Priority, &c.Mode, &c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote, &c.Duet, &singers); err != nil {
+		if err := rows.Scan(&c.ID, &c.Priority, &c.Mode, &c.Pitch, &c.Guitar, &c.Key, &c.Bass, &c.StartNote, &c.Duet, &c.LyricsID, &singers); err != nil {
 			return err
 		}
 		for _, p := range splitList(singers) {
@@ -605,6 +616,20 @@ func normalizeSong(d *SongDetail) error {
 	return nil
 }
 
+// writeLyricsLinks links the arrangement to exactly these lyrics, in this order.
+func writeLyricsLinks(ctx context.Context, tx *sql.Tx, arrangementID int64, texts []LyricsRef) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM arrangement_lyrics WHERE arrangement_id = ?`, arrangementID); err != nil {
+		return err
+	}
+	for i, l := range texts {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO arrangement_lyrics(arrangement_id, lyrics_id, position) VALUES (?,?,?)
+			ON CONFLICT DO NOTHING`, arrangementID, l.ID, i+1); err != nil {
+			return foreignKey(err, "the lyrics “{title}” no longer exist", "title", l.Title)
+		}
+	}
+	return nil
+}
+
 // writeCasts updates the casts in place (setlists may pin a cast id) and replaces their singers.
 func writeCasts(ctx context.Context, tx *sql.Tx, arrangementID int64, casts []Cast) error {
 	existing := map[int64]bool{}
@@ -623,20 +648,23 @@ func writeCasts(ctx context.Context, tx *sql.Tx, arrangementID int64, casts []Ca
 	if _, err := tx.ExecContext(ctx, `UPDATE arrangement_cast SET priority = -id WHERE arrangement_id = ?`, arrangementID); err != nil {
 		return err
 	}
+	// Only one of the lyrics of the arrangement can be chosen.
+	const chosenLyrics = `(SELECT lyrics_id FROM arrangement_lyrics WHERE lyrics_id = ? AND arrangement_id = ?)`
 	keep := map[int64]bool{}
 	for _, c := range casts {
 		// A duet needs at least two singers.
 		duet := c.Duet && c.Mode == "persons" && len(c.Singers) >= 2
-		args := []any{c.Priority, c.Mode, nullIfEmpty(c.Pitch), nullIfEmpty(c.Guitar), nullIfEmpty(c.Key), nullIfEmpty(c.Bass), nullIfEmpty(c.StartNote), duet}
+		args := []any{c.Priority, c.Mode, nullIfEmpty(c.Pitch), nullIfEmpty(c.Guitar), nullIfEmpty(c.Key), nullIfEmpty(c.Bass), nullIfEmpty(c.StartNote), duet,
+			c.LyricsID, arrangementID}
 		id := c.ID
 		if id != 0 && existing[id] {
 			if _, err := tx.ExecContext(ctx, `UPDATE arrangement_cast SET priority=?, singer_mode=?, pitch_shift=?, guitar_tuning=?,
-				song_key=?, bass_tuning=?, start_note=?, is_duet=? WHERE id=?`, append(args, id)...); err != nil {
+				song_key=?, bass_tuning=?, start_note=?, is_duet=?, lyrics_id=`+chosenLyrics+` WHERE id=?`, append(args, id)...); err != nil {
 				return err
 			}
 		} else {
 			res, err := tx.ExecContext(ctx, `INSERT INTO arrangement_cast(arrangement_id, priority, singer_mode, pitch_shift,
-				guitar_tuning, song_key, bass_tuning, start_note, is_duet) VALUES (?,?,?,?,?,?,?,?,?)`, append([]any{arrangementID}, args...)...)
+				guitar_tuning, song_key, bass_tuning, start_note, is_duet, lyrics_id) VALUES (?,?,?,?,?,?,?,?,?,`+chosenLyrics+`)`, append([]any{arrangementID}, args...)...)
 			if err != nil {
 				return err
 			}

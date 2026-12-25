@@ -116,7 +116,8 @@ func substituteAPI(cfg Band, full http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/lyrics/{name}", onlyIf(func(r *http.Request, ids map[int64]bool) (bool, error) {
 		name := strings.TrimSpace(r.PathValue("name"))
 		return anySong(r.Context(), cfg.Editor, ids, func(a *editor.Arrangement) bool {
-			return a.Lyrics != "" && strings.EqualFold(strings.TrimSpace(a.Lyrics), name)
+			return a.Lyrics != "" && strings.EqualFold(strings.TrimSpace(a.Lyrics), name) ||
+				slices.ContainsFunc(a.LyricsTexts, func(l editor.LyricsRef) bool { return strings.EqualFold(strings.TrimSpace(l.Title), name) })
 		})
 	}))
 	mux.HandleFunc("GET /api/sheets/{id}/stage", onlyIf(func(r *http.Request, ids map[int64]bool) (bool, error) {

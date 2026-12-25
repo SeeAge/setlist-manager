@@ -179,7 +179,7 @@ The repertoire as a table and a form for editing, directly on the database.
   GEMA details; applies to all versions), version (variant, length, starts, solos, stage lights,
   comment, in the repertoire), singers in order of preference (1st singer, 2nd singer, …), each with its voices in order
   (1 = lyrics white, 2 = cyan; the singers of the band are offered, substitutes can be unfolded under “▸ Substitutes”) or
-  “All”/“?”/“no vocals”, guitar tuning as a list, which substitutes can play it, fixed transitions and file names for
+  “All”/“?”/“no vocals”, guitar tuning as a list, which substitutes can play it, fixed transitions, lyrics in the app, and file names for
   lyrics and MP3. Save with the button or Ctrl+S; unsaved changes are not lost when you switch songs.
   Title and × stay at the top while scrolling; next to “Save” at the bottom, “Close” closes the side panel.
 - **From the song to its setlists:** “Used in … setlists” at the top of the side panel unfolds the setlists with this version,
@@ -251,7 +251,12 @@ DOCX files are only a source for the import.
   From DOCX, the colors of the convention become voices (white, cyan, green, pink, orange, yellow); other colors stay colors.
 - **Saving:** automatically after every change. If another device has changed the lyrics in the meantime, the editor asks
   which version should apply. Pasting from other apps only takes the text.
-- **Assignment:** lyrics can belong to several versions (“Angels” and “Angels (L)”).
+- **Assignment:** lyrics can belong to several versions (“Angels” and “Angels (L)”), and a version can have several lyrics,
+  for example one for a single singer, one for the duet and one for all. Assign them in the lyrics editor or in the side panel of the repertoire.
+  - A single text applies to all singer variants of the song.
+  - From two on, choose the text for each singer variant in the side panel, under its singers; the song can only be saved there when all have one.
+  - Setlist, “Vocals”, “Practice” and offline copies use the text of the singer variant that is chosen in the setlist or follows from who is there.
+  - Until a choice is made, the text assigned first applies, and repertoire and setlist show “Choose lyrics”.
 - **Deleting:** “Delete” in the list or at the bottom of the editor, after a confirmation. This cannot be undone; the song versions stay.
 - **Access:** tile “Lyrics” on the overview; in setlists and repertoire every song with lyrics
   has a “Lyrics” link. The back button of the lyrics editor then leads back to the setlist or the repertoire.

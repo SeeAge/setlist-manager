@@ -2,7 +2,7 @@ import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    parseLength, formatLength, stageTitle, castText, countHint, filterSongs, sortSongs, toggleSinger, toPayload, emptySong, asNewVariant,
+    parseLength, formatLength, stageTitle, castText, countHint, filterSongs, sortSongs, toggleSinger, toPayload, emptySong, asNewVariant, castsWithoutLyrics,
 } from '../ui/js/songbase-core.js';
 
 const persons = new Map([[1, { id: 1, name: 'Mia' }], [3, { id: 3, name: 'Nora' }], [4, { id: 4, name: 'Ben' }]]);
@@ -214,4 +214,16 @@ test('editing a table cell', async () => {
     const withSub = [...list, song(9, 'Aushilfe', '', { casts: [cast([8, 1])] })];
     const choices = singerChoices(withSub, people, ['p:7']).map(c => c.label);
     assert.deepEqual(choices, ['–', 'Ben', 'Mia', 'Nora', 'Tom', 'Nora&Ben', 'Alle', '?', 'ohne Gesang']);
+});
+
+test('several lyrics: every cast with vocals has to choose', () => {
+    const solo = { ...cast([4]), lyricsId: 0 }, duet = { ...cast([3, 4]), lyricsId: 8 }, none = cast([], 'none');
+    const s = song(1, 'Angels', '', { casts: [solo, duet, none], lyricsId: 7, lyricsTexts: [{ id: 7, title: 'Solo' }] });
+    assert.deepEqual(castsWithoutLyrics(s), []); // a single text applies to all
+    s.lyricsTexts.push({ id: 8, title: 'Duet' });
+    assert.deepEqual(castsWithoutLyrics(s), [solo]);
+    solo.lyricsId = 9; // removed since
+    assert.deepEqual(castsWithoutLyrics(s), [solo]);
+    solo.lyricsId = 7;
+    assert.deepEqual(castsWithoutLyrics(s), []);
 });

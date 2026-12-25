@@ -93,3 +93,41 @@ func TestAddAbsentSingers(t *testing.T) {
 		d.Close()
 	}
 }
+
+// Before a song could have several lyrics, the link was in arrangement.lyrics_id, or only in the name of the old file.
+func TestMoveLyricsLinks(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	d, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`DROP TABLE arrangement_lyrics; ALTER TABLE arrangement_cast DROP COLUMN lyrics_id;
+		ALTER TABLE arrangement ADD COLUMN lyrics_id INTEGER REFERENCES lyrics(id) ON DELETE SET NULL;
+		INSERT INTO lyrics (id, title, content_html) VALUES (7, 'Angels, Robbie Williams', ''), (8, 'Westerland, Die Ärzte', '');
+		INSERT INTO media_file (id, kind, legacy_ref) VALUES (1, 'lyrics', 'westerland, Die Ärzte.docx'), (2, 'lyrics', 'Unknown');
+		INSERT INTO song (id, title) VALUES (1, 'Angels'), (2, 'Westerland');
+		INSERT INTO arrangement (id, song_id, stage_title, lyrics_id, lyrics_file_id) VALUES
+			(1, 1, 'Angels', 7, 1), (2, 2, 'Westerland', NULL, 1), (3, 1, 'Angels (L)', NULL, 2), (4, 1, 'Angels (X)', NULL, NULL);
+		INSERT INTO arrangement_cast (arrangement_id, priority) VALUES (1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	for range 2 { // the second start changes nothing
+		if d, err = Open(ctx, path); err != nil {
+			t.Fatal(err)
+		}
+		var links string
+		if err := d.QueryRow(`SELECT group_concat(arrangement_id || '-' || lyrics_id, ' ') FROM
+			(SELECT * FROM arrangement_lyrics ORDER BY arrangement_id)`).Scan(&links); err != nil || links != "1-7 2-8" {
+			t.Errorf("links: %q %v", links, err)
+		}
+		if has, _ := HasColumn(ctx, d, "arrangement", "lyrics_id"); has {
+			t.Error("old column stays")
+		}
+		if has, _ := HasColumn(ctx, d, "arrangement_cast", "lyrics_id"); !has {
+			t.Error("no choice per cast")
+		}
+		d.Close()
+	}
+}

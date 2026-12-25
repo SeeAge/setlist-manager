@@ -17,5 +17,6 @@ Data model of the web app. It grew out of a repertoire (“Songbase”) that was
   The order of the singers counts: voice 1 = white, voice 2/backing = cyan in the lyrics.
 - **Gig, setlist, sections, entries**: the singers are chosen by attendance unless fixed.
 - **Media** (`media_file`): MP3s stay in the Nextcloud, the database only stores the path.
-- **Lyrics** (`lyrics`): formatted text, edited in the app; `.docx` is only a source for the import.
+- **Lyrics** (`lyrics`): formatted text, edited in the app; `.docx` is only a source for the import. A version can have
+  several (`arrangement_lyrics`), then each singer variant chooses one (`arrangement_cast.lyrics_id`).
 - **Change log** in `change_log`. Users and rights apply to all bands and are in a database of their own (`internal/accounts`).

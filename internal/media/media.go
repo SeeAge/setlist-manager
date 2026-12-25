@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/SeeAge/setlist-manager/internal/id3"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
@@ -42,7 +43,8 @@ type Library struct {
 
 	files sync.Mutex // one change in own at a time
 
-	changed atomic.Pointer[func()] // see OnChange
+	changed atomic.Pointer[func()]                      // see OnChange
+	tagsFor atomic.Pointer[func(file string) *id3.Tags] // see TagNew
 
 	importing importer // taking over the MP3 folder, see import.go
 

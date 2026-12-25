@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/SeeAge/setlist-manager/internal/editor"
+	"github.com/SeeAge/setlist-manager/internal/id3"
 	"github.com/SeeAge/setlist-manager/internal/media"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 	"github.com/SeeAge/setlist-manager/internal/recording"
@@ -290,6 +291,7 @@ func (q *Queue) do(job *Job) error {
 	if err != nil {
 		return err
 	}
+	q.keepTags(in, file, Label(job.Semitones))
 	if err := q.store.AddRecordings(ctx, []editor.NewRecording{{ArrangementID: job.ArrangementID, Path: file, Kind: job.Kind, Label: job.Label,
 		Default: job.makeDefault}}, job.user); err != nil {
 		return err // the file stays among the files without a song
@@ -299,6 +301,30 @@ func (q *Queue) do(job *Job) error {
 		slog.Warn("scan after transposing", "err", err) // e.g. MP3 folder away; the new file is linked all the same
 	}
 	return nil
+}
+
+// keepTags gives the new file the title and artist of the source if its name did not tell them (media.TagNew).
+func (q *Queue) keepTags(source, file, label string) {
+	if t, err := q.lib.TagsOf(file); err != nil || t.Error != nil || t.Title != "" {
+		return
+	}
+	f, err := os.Open(source)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return
+	}
+	tags, err := id3.Read(f, info.Size())
+	if err != nil || tags.Title == "" {
+		return
+	}
+	tags.Title += " " + label
+	if err := q.lib.SetTags(file, "", tags); err != nil {
+		slog.Warn("tags of a transposed recording", "file", file, "err", err)
+	}
 }
 
 func (q *Queue) copySource(ctx context.Context, id int64, to string) error {

@@ -88,7 +88,7 @@ func (l *Library) taken(name string) (string, error) {
 }
 
 // Upload stores a new file and returns its path. If the name is taken by another file, a number is added;
-// uploading the same file again gives the one that is there.
+// uploading the same file again gives the one that is there, also if its tags were changed since.
 func (l *Library) Upload(name string, r io.Reader) (string, error) {
 	name = path.Base(strings.ReplaceAll(name, `\`, "/"))
 	ext := strings.ToLower(path.Ext(name))
@@ -141,13 +141,16 @@ func (l *Library) Upload(name string, r io.Reader) (string, error) {
 			return "", err
 		}
 		if other == "" {
+			if err := l.tagUpload(root, tmpName, file); err != nil {
+				return "", err
+			}
 			if err := root.Rename(tmpName, file); err != nil {
 				return "", err
 			}
 			l.notify()
 			return ownPrefix + file, nil
 		}
-		if same, err := sameContent(root, tmpName, other); err != nil {
+		if same, err := sameRecording(root, tmpName, other); err != nil {
 			return "", err
 		} else if same {
 			return ownPrefix + other, nil

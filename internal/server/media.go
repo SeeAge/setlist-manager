@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/SeeAge/setlist-manager/internal/editor"
+	"github.com/SeeAge/setlist-manager/internal/id3"
 	"github.com/SeeAge/setlist-manager/internal/media"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
@@ -58,6 +59,7 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 
 	if cfg.Editor != nil {
 		registerUploads(mux, lib, cfg.Editor)
+		registerTags(mux, lib, cfg.Editor)
 	}
 
 	mux.HandleFunc("GET /api/media/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -104,9 +106,19 @@ func registerUploads(mux *http.ServeMux, lib *media.Library, store *editor.Store
 		var in struct {
 			Path string `json:"path"`
 			Name string `json:"name"`
+			// For MP3s; without them the tags follow the name.
+			Tags *id3.Tags `json:"tags"`
 		}
 		if !readJSON(w, r, &in) {
 			return
+		}
+		var before fileTags
+		if in.Tags == nil {
+			if t, err := lib.TagsOf(in.Path); err == nil {
+				if n, err := tagNamer(r.Context(), lib, store); err == nil {
+					before = fileTags{t, suggested(n, in.Path, in.Path)}
+				}
+			}
 		}
 		file, err := lib.Rename(in.Path, in.Name)
 		if err != nil {
@@ -124,8 +136,19 @@ func registerUploads(mux *http.ServeMux, lib *media.Library, store *editor.Store
 				return
 			}
 		}
+		// The file has its new name already, so a problem with the tags is only reported.
+		out := map[string]any{"path": file}
+		var tagErr error
+		if in.Tags != nil {
+			tagErr = setTags(lib, file, "", *in.Tags)
+		} else if file != in.Path && before.Path != "" {
+			tagErr = renamedTags(ctx, lib, store, before, file)
+		}
+		if tagErr != nil {
+			out["tagError"] = asMessage(tagErr)
+		}
 		lib.Scan(ctx)
-		writeJSON(w, http.StatusOK, map[string]string{"path": file})
+		writeJSON(w, http.StatusOK, out)
 	}))
 
 	mux.HandleFunc("DELETE /api/media/files", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
@@ -151,7 +174,7 @@ func mediaError(w http.ResponseWriter, err error) {
 		httpError(w, http.StatusNotFound, err)
 	case errors.Is(err, media.ErrExists):
 		httpError(w, http.StatusConflict, err)
-	case errors.Is(err, media.ErrInvalid), errors.Is(err, media.ErrNotOwn):
+	case errors.Is(err, media.ErrInvalid), errors.Is(err, media.ErrNotOwn), errors.Is(err, media.ErrNoTags):
 		httpError(w, http.StatusBadRequest, err)
 	default:
 		httpError(w, http.StatusInternalServerError, err)

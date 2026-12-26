@@ -186,6 +186,7 @@ a.setlist-name:hover { color: var(--tool-hover); }
 .setlist-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .ed-new .setlist-actions + .setlist-actions { margin-top: 1rem; }
 .home footer { margin-top: 2rem; }
+.home footer .privacy-link { margin-left: .8rem; }
 
 /* ---------- Overview of all tools (#/) and the way back ---------- */
 .button.nav-home { white-space: nowrap; }

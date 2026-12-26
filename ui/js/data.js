@@ -133,21 +133,21 @@ function matchRows(setlist, fresh) {
 /** Is the setlist on the server newer than the copy on this device? Both as in the lists (summary). */
 export const copyOutdated = (server, copy) => !!server && !!copy && Date.parse(server.uploaded) > Date.parse(copy.uploaded);
 
-// Fields of the columns a band can add to the live views (stage-columns.js).
-const COLUMN_FIELDS = ['nr', 'durationSec', 'bass', 'startNote', 'startBy', 'solos', 'genre', 'year', 'comment', 'artist', 'key', 'bpm'];
+// Fields of the columns a band can add to the live views (stage-columns.js), and the mark for duets.
+const COLUMN_FIELDS = ['nr', 'durationSec', 'bass', 'startNote', 'startBy', 'solos', 'genre', 'year', 'comment', 'artist', 'key', 'bpm', 'duet'];
 /**
- * Copies saved on the device before the columns could be chosen lack some of their fields. With a connection they are
+ * Copies saved on the device before the columns could be chosen or duets were marked lack some of their fields. With a connection they are
  * added once and kept. Returns true when the setlist got new values.
  */
 export async function addColumnFields(setlist) {
-    if (setlist.columnFields || !(await localGet('setlist:' + setlist.id))) return false;
+    if ((setlist.columnFields && setlist.duetField) || !(await localGet('setlist:' + setlist.id))) return false;
     try {
         const fresh = await api(`/api/setlists/${encodeURIComponent(setlist.id)}`);
         if (!fresh) return false;
         matchRows(setlist, fresh.entries).forEach((f, i) => {
             for (const field of COLUMN_FIELDS) setlist.entries[i][field] ??= f?.[field];
         });
-        setlist.columnFields = true;
+        setlist.columnFields = setlist.duetField = true;
         await localSet('setlist:' + setlist.id, setlist);
         return true;
     } catch { return false; }
@@ -259,7 +259,7 @@ export async function saveOffline(id) {
     }
     setlist.missingLyrics = missing;
     setlist.sheetsSaved = missingSheets.length === 0;
-    setlist.columnFields = true;
+    setlist.columnFields = setlist.duetField = true;
     await localSet('setlist:' + id, setlist);
     await pruneAudio(); // MP3s of an older version of this setlist
     return { setlist, saved, missing, sheets: sheets.length - missingSheets.length, missingSheets };

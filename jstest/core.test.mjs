@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers, sortByGig, isoDate }
+import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, singerParts, titleParts, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers, sortByGig, isoDate }
     from '../ui/js/core.js';
 
 const song = (name, duration = '', reserve = '') => ({ songName: name, lyricsFileName: name, duration, reserve });
@@ -177,6 +177,26 @@ test('returnSetlist: the Repertoire leads back to the setlist the user came from
     }
 });
 
+test('singerParts: every singer in their own color, the & neutral', () => {
+    const settings = { singers: [{ match: 'Mia', color: '#f00' }, { match: 'Ben', color: '#0f0' }] };
+    assert.deepEqual(singerParts(settings, 'Mia&Ben'), [{ text: 'Mia', color: '#f00' }, { text: '&', color: null }, { text: 'Ben', color: '#0f0' }]);
+    assert.deepEqual(singerParts(settings, 'Ben & Paula').map(p => p.color), ['#0f0', null, '#FFFFFF']);
+    assert.deepEqual(singerParts(settings, 'Alle'), [{ text: 'Alle', color: '#FFFFFF' }]);
+    assert.deepEqual(singerParts(settings, undefined), []);
+});
+
+test('titleParts: only a duet divides the title among its singers', () => {
+    const settings = { singers: [{ match: 'Mia', color: '#f00' }, { match: 'Ben', color: '#0f0' }] };
+    const parts = (title, singer, duet) => titleParts(settings, title, { singer, duet }).map(p => [p.text, p.color]);
+    assert.deepEqual(parts('Harbor Lights', 'Mia&Ben', true), [['Harbor ', '#f00'], ['Lights', '#0f0']]);
+    assert.deepEqual(parts('Shallow', 'Mia&Ben', true), [['Shal', '#f00'], ['low', '#0f0']]);
+    assert.deepEqual(parts('One Two Three', 'Mia&Ben&Mia', true).map(p => p[0]), ['One ', 'Two ', 'Three']);
+    assert.deepEqual(parts('Harbor Lights, Some Long Artist', 'Mia&Ben', true).map(p => p[0]), ['Harbor ', 'Lights, Some Long Artist']);
+    assert.deepEqual(parts('X', 'Mia&Ben', true), [['X', '#f00']]);
+    assert.deepEqual(parts('Harbor Lights', 'Mia&Ben', false), [['Harbor Lights', '#f00']]);
+    assert.deepEqual(parts('Harbor Lights', 'Alle', false), [['Harbor Lights', '#FFFFFF']]);
+});
+
 test('stageDiffers: tells when a copy on the device shows another setlist than the server', () => {
     const server = () => ({ name: 'Gig', entries: [{ songName: 'A', singer: 'Mia', guitar: 'E', bpm: 100, transpose: 0 }, { songName: 'B', singer: '' }] });
     const changed = change => { const s = server(); change(s); return s; };
@@ -188,6 +208,8 @@ test('stageDiffers: tells when a copy on the device shows another setlist than t
     assert.equal(stageDiffers(copy, changed(s => { s.entries[0].singer = 'Lena'; })), true);
     assert.equal(stageDiffers(copy, changed(s => { s.entries[0].bpm = 104; })), true);
     assert.equal(stageDiffers(copy, changed(s => { delete s.entries[0].transpose; })), true);
+    assert.equal(stageDiffers(copy, changed(s => { s.entries[0].duet = true; })), false); // saved before duets were marked
+    assert.equal(stageDiffers({ ...copy, duetField: true }, changed(s => { s.entries[0].duet = true; })), true);
     // A copy from before there were more columns does not count as changed because it lacks them.
     const old = server();
     delete old.entries[0].bpm;

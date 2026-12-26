@@ -322,6 +322,25 @@ func TestStageColumnFields(t *testing.T) {
 	}
 }
 
+func TestStageDuet(t *testing.T) {
+	persons := []Person{{ID: 1, Name: "Mia"}, {ID: 2, Name: "Ben"}}
+	rep := &Repertoire{Persons: persons, Arrangements: []Arrangement{
+		{ID: 1, Kind: "song", Title: "A", Casts: []Cast{
+			{ID: 1, Mode: "persons", Singers: []int64{1, 2}, Duet: true}, {ID: 2, Mode: "persons", Singers: []int64{1}}}},
+		{ID: 2, Kind: "song", Title: "B", Casts: []Cast{{ID: 3, Mode: "persons", Singers: []int64{1, 2}}}},
+	}}
+	solo := int64(2)
+	got := StageSetlist(&Setlist{Present: []int64{1, 2}, Sections: []Section{
+		{Kind: "set", Name: "Set 1", Entries: []Entry{{ArrangementID: 1}, {ArrangementID: 1, CastID: &solo}, {ArrangementID: 2}}},
+	}}, rep)
+	if !got[1].Duet || got[1].Singer != "Mia&Ben" {
+		t.Errorf("duet: %+v", got[1])
+	}
+	if got[2].Duet || got[3].Duet {
+		t.Errorf("one singer or backing vocals are no duet: %+v %+v", got[2], got[3])
+	}
+}
+
 // The setlist editor's song list filters on "Akustikgeeignet", so the repertoire must carry it.
 func TestRepertoireAcousticOK(t *testing.T) {
 	ctx := context.Background()

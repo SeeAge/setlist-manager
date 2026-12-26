@@ -11,8 +11,10 @@ import (
 type Entry struct {
 	SongName string `json:"songName"`
 	Singer   string `json:"singer"`
-	Tune     string `json:"tune"`
-	Guitar   string `json:"guitar"`
+	// Duet marks a song whose singers sing it as a duet (from the editor), not lead voice and backing vocals.
+	Duet   bool   `json:"duet,omitempty"`
+	Tune   string `json:"tune"`
+	Guitar string `json:"guitar"`
 	// Duration as exported by Google Sheets: fraction of a day ("0.0025" / "0,0025") or "m:ss" / "h:mm:ss".
 	Duration string `json:"duration"`
 	// Reserve "x" marks a reserve song that is not counted in the remaining time.

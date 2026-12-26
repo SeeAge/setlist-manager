@@ -178,6 +178,7 @@ func StageSetlist(sl *Setlist, rep *Repertoire) []setlist.Entry {
 			if c != nil {
 				// "Tune" of the stage view = pitch (e.g. "-1HT"), "Guitar" = guitar tuning (E, Es, DDs),
 				// as in the guitar colors of the settings.
+				x.Duet = c.Duet && c.Mode == "persons" && len(c.Singers) > 1
 				x.Tune = c.Pitch
 				x.Guitar = c.Guitar
 				x.Key = c.Key

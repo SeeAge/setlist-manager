@@ -136,6 +136,8 @@ Repertoire, gigs and setlists are stored in SQLite
   last set does not count. On stage the break becomes a row of its own that counts towards the remaining time and the ETA; it
   shows a break card with “back at …” (from the moment the card is opened) and a countdown. The printout shows breaks and
   clock times.
+- **Duet:** songs whose singers are marked as a duet in the repertoire show “Duet” next to the title, in the setlist and in the song list.
+  It follows the singers chosen for the setlist: if one is absent and somebody sings alone, the mark is gone.
 - **Rules, checked live:** singers by attendance (1st singer, otherwise 2nd singer, otherwise “no singer”;
   can also be fixed per song), songs per singer without reserve (solo 1, duet 0.5 each, “All” 1 for everyone),
   length per section and in total with padding in % and the deviation from the target length (always including breaks;
@@ -416,6 +418,10 @@ separately for list and lyrics; line height and spacing grow along. The setting
 applies per device and is remembered, also offline.
 At the top: clock, remaining time up to the reserve (without songs marked as reserve), ETA.
 Breaks from the editor are stops of their own with a break card instead of lyrics. The lyrics view also shows the time since the start of the song. The screen stays on (Wake Lock).
+
+In Vocals, Metronome and Keyboard every singer has their own color in the singer column, the “&” between them is neutral.
+Vocals marks duets with “Duet” and divides their title in the colors of the singers. Several singers without the duet
+mark in the repertoire (lead voice and backing vocals) keep the title in the color of the first one.
 
 ### Columns of the live views
 

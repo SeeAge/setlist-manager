@@ -586,16 +586,19 @@ entries, by month, on the phone as a list by day. Absences are still entered in 
 The app needs a Google app of its own, which costs nothing. The names of the pages are those of the [Google Cloud console](https://console.cloud.google.com/); Google changes them now and then.
 
 1. Create a project, then under **APIs & Services → Library** enable the **Google Calendar API**.
-2. Under **Google Auth Platform** fill in **Branding** (name of the app and e-mail addresses) and choose **External** as audience.
-3. Under **Audience** click **Publish app**. As long as the app is in “Testing”, Google ends the access after 7 days. If the button is disabled, something is missing under “Branding”.
-   A check by Google is not needed for this use.
-4. Under **Clients** create a client of the type **Web application** with the redirect URI `https://<address of the app>/api/google/callback`,
+2. Enter who runs the server as `SV_OPERATOR_NAME` (best with the address) and `SV_OPERATOR_CONTACT` (e-mail address) and restart the app. It then has two pages everyone can
+   read without signing in: `/about` describes the app, `/privacy` is the privacy policy. See [Privacy policy](#privacy-policy).
+3. Under **Google Auth Platform** choose **External** as audience and fill in **Branding**: name of the app, e-mail addresses, home page `https://<address of the app>/about`,
+   privacy policy `https://<address of the app>/privacy`, and as authorized domain the domain without subdomain, e.g. `example.com`. The terms of service can stay empty.
+4. Under **Audience** click **Publish app**. As long as the app is in “Testing”, Google ends the access after 7 days. If the button is disabled, something is missing under “Branding”.
+   A check by Google is not needed for fewer than 100 users.
+5. Under **Clients** create a client of the type **Web application** with the redirect URI `https://<address of the app>/api/google/callback`,
    exactly the address the app is opened with. For a PC: `http://localhost:8080/api/google/callback`.
-5. Enter client ID and secret as `SV_GOOGLE_CLIENT_ID` and `SV_GOOGLE_CLIENT_SECRET` and restart the app. With Docker, recreate the container.
-6. “Bands” → **Google calendar** → **Sign in with Google**, with an account that may change the calendar. The invitations come from this account. Google warns that it has not verified
+6. Enter client ID and secret as `SV_GOOGLE_CLIENT_ID` and `SV_GOOGLE_CLIENT_SECRET` and restart the app. With Docker, recreate the container.
+7. “Bands” → **Google calendar** → **Sign in with Google**, with an account that may change the calendar. The invitations come from this account. Google warns that it has not verified
    the app: **Advanced → Go to …**, then tick all permissions.
-7. Choose the calendar. Before anything is written, the app shows how many gigs that concerns and on which of their days there are entries already.
-8. Enter the e-mail addresses under “People”.
+8. Choose the calendar. Before anything is written, the app shows how many gigs that concerns and on which of their days there are entries already.
+9. Enter the e-mail addresses under “People”.
 
 ### What is written
 
@@ -616,6 +619,12 @@ The app needs a Google app of its own, which costs nothing. The names of the pag
 - The entries are visible to everyone signed in to the band except substitutes.
 - API: `GET /api/calendar?from=<date>&to=<date>`; for admins `/api/bands/<id>/calendar` (`PUT` chooses the calendar, `POST` syncs now, `DELETE` disconnects).
 
+## Privacy policy
+
+With `SV_OPERATOR_NAME` and `SV_OPERATOR_CONTACT` the app has a privacy policy at `/privacy` and a page about the app at `/about`, in English and German (`?lang=de`), without signing in. Name and contact
+are visible to everyone there. The text describes what this app does with data, and mentions Google and the Nextcloud only if they are set up; it is in `internal/server/pages/`.
+Whoever runs the server is responsible for it: check that it fits, for example if a proxy keeps its own access log. It is not legal advice.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Meaning |
@@ -625,6 +634,7 @@ The app needs a Google app of its own, which costs nothing. The names of the pag
 | `SV_NEXTCLOUD_URL` | – | Nextcloud to [sync the MP3s](#syncing-the-mp3s-with-a-nextcloud) with, e.g. `https://cloud.example.com` |
 | `SV_NEXTCLOUD_USER` / `SV_NEXTCLOUD_PASSWORD` | – | its user name (not the e-mail address) and an app password |
 | `SV_GOOGLE_CLIENT_ID` / `SV_GOOGLE_CLIENT_SECRET` | – | Google app for the [Google calendar of the band](#google-calendar-of-the-band) |
+| `SV_OPERATOR_NAME` / `SV_OPERATOR_CONTACT` | – | who runs the server; both together turn on the public pages `/about` and `/privacy`, see [Privacy policy](#privacy-policy) |
 | `SV_BANDS_DIR` | `/data/bands` | the bands, one folder each, see [Several bands](#several-bands). The folder above it is the data folder |
 | `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything, but only on the computer itself (`http://localhost:8080`), not from the network |
 | `SV_VIEWER_USER` / `SV_VIEWER_PASSWORD` | `buehne` / empty | optional view-only account for the first band, e.g. for stage devices; also created on the first start |

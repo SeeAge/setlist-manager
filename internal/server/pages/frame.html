@@ -1,0 +1,15 @@
+{{define "head"}}<meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" href="/icons/favicon.ico">
+    <style>
+        body { font: 1rem/1.6 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+        header { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.2rem; border-bottom: 1px solid #8886; padding-bottom: .8rem; }
+        header img { width: 2.5rem; height: 2.5rem; }
+        header b { margin-right: auto; font-size: 1.2rem; }
+        h1 { line-height: 1.25; }
+        h2 { margin-top: 2rem; font-size: 1.25rem; }
+        li { margin: .3rem 0; }
+    </style>{{end}}
+
+{{define "contact"}}{{.Name}}<br>{{if .Mail}}<a href="mailto:{{.Mail}}">{{.Mail}}</a>{{else}}{{.Contact}}{{end}}{{end}}

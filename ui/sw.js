@@ -30,6 +30,7 @@ self.addEventListener('fetch', event => {
     const req = event.request;
     const url = new URL(req.url);
     if (req.method !== 'GET' || url.origin !== location.origin || /^\/(bands\/[^/]+\/)?api\//.test(url.pathname)) return;
+    if (/^\/(about|privacy)$/.test(url.pathname)) return; // pages of the server, see internal/server/public.go
     // App files: from the cache (fast and offline), network as fallback.
     event.respondWith(caches.open(APP_CACHE).then(async cache => {
         const cached = await cache.match(req.mode === 'navigate' ? '/' : req, { ignoreSearch: true });

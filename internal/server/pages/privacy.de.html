@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    {{template "head"}}
+    <title>Datenschutzerklärung – Setlist-Manager</title>
+</head>
+<body>
+    <header><img src="/icons/icon-128.png" alt=""><b>Setlist-Manager</b><a href="/privacy?lang=en" lang="en">English</a><a href="/about?lang=de">Über die App</a></header>
+    <h1>Datenschutzerklärung des Setlist-Managers</h1>
+    <p>Diese Erklärung gilt für den Setlist-Manager auf diesem Server. Das ist eine Web-App, mit der Bands ihre Gigs und Setlisten planen.</p>
+
+    <h2>Verantwortlich</h2>
+    <p>{{template "contact" .}}</p>
+
+    <h2>Was die App speichert</h2>
+    <ul>
+        <li><b>Konten:</b> Benutzername, Name, Rechte und ein Hash des Passworts. Wer einen Zugang für eine Player-App anlegt, dessen erzeugtes Passwort wird ebenfalls gespeichert.</li>
+        <li><b>Personen einer Band:</b> Name, Rollen, Farben, die Songs, die sie singen oder spielen, und die E-Mail-Adresse, falls eingetragen.</li>
+        <li><b>Gigs:</b> Datum, Zeiten, Ort, Veranstalter, Technik, Gage, Notizen und wer dabei ist oder fehlt.</li>
+        <li><b>Songs und Setlisten</b> mit Lyrics, Noten, Aufnahmen und Markierungen zum Üben, und wer wann etwas geändert hat.</li>
+        <li><b>Fehlgeschlagene Anmeldungen:</b> die IP-Adresse, im Speicher und im Protokoll des Servers, um das Erraten von Passwörtern zu verhindern. Im Protokoll steht auch, wer Konten und Einstellungen geändert hat.</li>
+    </ul>
+    <p>Die Daten dienen nur dazu, der Band die Funktionen der App bereitzustellen. Sie liegen auf dem Server des Betreibers. Es gibt keine Werbung und keine Auswertung des Nutzungsverhaltens, und es werden
+        keine Inhalte von anderen Servern geladen.</p>
+
+    <h2>Cookies und Daten auf deinem Gerät</h2>
+    <p>Nach der Anmeldung sorgt das Cookie <code>sv_session</code> dafür, dass du angemeldet bleibst, bis zu 180 Tage nach dem letzten Besuch. Außerdem legt die App Einstellungen und, damit sie ohne Internet funktioniert,
+        ihre eigenen Dateien, Setlisten, Lyrics, Noten und Aufnahmen im Speicher des Browsers ab. All das ist nötig, damit die App funktioniert.</p>
+
+    {{if .Calendar}}<h2 id="google">Daten aus dem Google-Konto</h2>
+    <p>Ein Administrator kann eine Band mit einem Google Kalender verbinden. Das ist freiwillig. Der Administrator meldet sich dazu bei Google an und gibt der App diese Berechtigungen:</p>
+    <ul>
+        <li><b>Liste der Kalender ansehen</b>, die es in diesem Google-Konto gibt, um den Kalender der Band auszuwählen.</li>
+        <li><b>Termine ansehen und bearbeiten</b>. Google erteilt diese Berechtigung für alle Kalender des Kontos. Die App nutzt sie nur für den ausgewählten Kalender und für einen, der vor der Auswahl geprüft wird.</li>
+    </ul>
+    <p><b>Was die App liest:</b> Namen und Zeitzonen der Kalender und die Termine des ausgewählten Kalenders: Titel, Zeit, Ort, Link, wer sie angelegt hat, und die Gäste der Termine, die die App angelegt hat.</p>
+    <p><b>Wofür:</b> um die Termine den angemeldeten Mitgliedern der Band in der App zu zeigen, zum Beispiel Abwesenheiten am Tag eines Gigs, und um die Gigs im Kalender aktuell zu halten.
+        Die App ändert und löscht nur Termine, die sie selbst angelegt hat.</p>
+    <p><b>Was die App an Google schickt:</b> zu jedem Gig Status, Anlass, Ort, Adresse, Zeiten und Technik, die Namen fehlender Mitglieder und, sobald der Gig bestätigt ist, die E-Mail-Adressen aller, die dabei sind.
+        Google verschickt an sie die Einladungen. Wer den Kalender sehen kann, sieht auch diese Termine. Für die Daten dort gilt die <a href="https://policies.google.com/privacy?hl=de">Datenschutzerklärung von Google</a>.</p>
+    <p><b>Was gespeichert wird:</b> der Zugriff auf den Kalender (ein Token von Google), der Name des Kalenders und zu den eigenen Terminen der App deren Kennung, das Datum und die eingeladenen Adressen. Die anderen Termine des Kalenders werden
+        nicht gespeichert, sie bleiben nur kurz im Arbeitsspeicher.</p>
+    <p><b>Weitergabe:</b> Daten aus dem Google-Konto sehen nur die angemeldeten Mitglieder der Band, sonst werden sie an niemanden weitergegeben. Sie werden nicht verkauft, nicht für Werbung und nicht zur Prüfung der Kreditwürdigkeit verwendet.
+        Der Betreiber sieht sie nur ein, soweit es für die Sicherheit, mit Zustimmung der Betroffenen für die Behebung eines Fehlers oder gesetzlich nötig ist.</p>
+    <p><b>Schutz:</b> Die Verbindung zu Google ist verschlüsselt. Das Token bleibt auf dem Server und wird nie an einen Browser geschickt. Den Kalender sehen in der App nur angemeldete Benutzer der Band.</p>
+    <p><b>Speicherdauer und Löschung:</b> „Trennen“ in der App löscht das Token und den Namen des Kalenders sofort. Die Termine bleiben im Google Kalender und können dort gelöscht werden. Der Zugriff lässt sich auch jederzeit im
+        <a href="https://myaccount.google.com/connections">Google-Konto</a> entziehen. Die übrigen Daten löscht der Betreiber auf Anfrage.</p>
+    <p>Die Verwendung der Daten, die die App über Google APIs erhält, entspricht der <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a> einschließlich der Anforderungen
+        zur eingeschränkten Nutzung („Limited Use“). Google Workspace APIs werden nicht verwendet, um nicht personalisierte KI- oder ML-Modelle zu entwickeln, zu verbessern oder zu trainieren.</p>
+    {{end}}
+    <h2>Wer sonst Daten bekommt</h2>
+    <p>Angemeldete Benutzer sehen die Daten ihrer eigenen Band, soweit ihre Rechte reichen. Darüber hinaus gehen Daten nur{{if .Calendar}} wie oben beschrieben an Google{{end}}{{if .Nextcloud}}{{if .Calendar}} und{{end}} an die Nextcloud,
+        die der Betreiber verbunden hat (nur die Aufnahmen){{end}}{{if not (or .Calendar .Nextcloud)}} weiter, wenn das Gesetz es verlangt{{end}}.</p>
+
+    <h2>Wie lange Daten bleiben</h2>
+    <p>Daten bleiben, bis sie in der App gelöscht werden oder der Betreiber sie auf Anfrage löscht. Gelöschte Bands und Sicherungen bewahrt der Betreiber auf, bis sie von Hand entfernt werden. Anmeldungen enden nach 180 Tagen ohne Besuch.</p>
+
+    <h2>Deine Rechte</h2>
+    <p>Du kannst beim Betreiber erfragen, welche Daten über dich gespeichert sind, und sie berichtigen, löschen, einschränken oder dir herausgeben lassen. Du kannst der Verwendung widersprechen und eine Einwilligung jederzeit widerrufen. Du kannst dich auch bei einer
+        Datenschutzbehörde beschweren. Rechtsgrundlage ist das berechtigte Interesse der Band, ihre Gigs gemeinsam zu planen (Art. 6 Abs. 1 lit. f DSGVO), und deine Einwilligung, soweit du sie gegeben hast (Art. 6 Abs. 1 lit. a DSGVO).</p>
+
+    <h2>Änderungen</h2>
+    <p>Diese Seite zeigt immer den aktuellen Stand.{{if .Calendar}} Verwendet die App Daten von Google künftig anders, erfahren die Benutzer das vorher.{{end}}</p>
+</body>
+</html>

@@ -404,8 +404,9 @@ export function renderAudio(app) {
         const open = showFiles || unassigned.querySelector('details')?.open;
         showFiles = false;
         const row = f => h('li', {},
-            h('span', { class: 'au-path' }, displayPath(f.path), isOwnFile(f.path) && canUpload && [' ', h('span', { class: 'tag' }, t('uploaded'))]),
-            f.songs.length > 0 && h('span', { class: 'au-guess' }, '→ ', f.songs.map(title).join(', '), ' · ', KINDS[f.kind], f.label ? ` · ${f.label}` : ''),
+            h('div', { class: 'au-file' },
+                h('span', { class: 'au-path' }, displayPath(f.path), isOwnFile(f.path) && canUpload && [' ', h('span', { class: 'tag' }, t('uploaded'))]),
+                f.songs.length > 0 && h('span', { class: 'au-guess' }, '→ ', f.songs.map(title).join(', '), ' · ', KINDS[f.kind], f.label ? ` · ${f.label}` : '')),
             h('span', { class: 'au-actions' },
                 f.songs.length > 0 && h('button', { type: 'button', class: 'button small', onclick: () => assign(fileName(f.path), entries(f)) }, t('Assign')),
                 h('button', { type: 'button', class: 'button small', onclick: () => addDialog({ file: f }) }, f.songs.length ? t('Other …') : t('Assign …')),

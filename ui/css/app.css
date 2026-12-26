@@ -170,11 +170,12 @@ h1, h2, h3 { letter-spacing: -.01em; }
 .message { border: 1px solid var(--ok); border-left-width: 4px; background: var(--surface); padding: .7em 1em; margin: 1rem 0; border-radius: var(--radius-sm); }
 .message.error { border-color: var(--warn); background: var(--warn-soft); }
 .setlists { list-style: none; padding: 0; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
-.setlists li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .7rem; padding: .8rem 1rem; border-bottom: 1px solid var(--border); }
+.setlists { container-type: inline-size; }
+.setlists li { display: flex; flex-direction: column; align-items: flex-start; gap: .7rem; padding: .8rem 1rem; border-bottom: 1px solid var(--border); }
 .setlists li:last-child { border-bottom: 0; }
 /* Hints are running text with links; as flex items their parts would be spread across the row. */
 .setlists li.hint { display: block; }
-.setlist-info { display: flex; flex-direction: column; gap: .2rem; }
+.setlist-info { display: flex; flex-direction: column; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
 .setlist-name { font-weight: 600; font-size: 1.05rem; }
 a.setlist-name { color: var(--text); text-decoration: none; }
 a.setlist-name:hover { color: var(--tool-hover); }
@@ -184,6 +185,19 @@ a.setlist-name:hover { color: var(--tool-hover); }
 .setlist-gaps { color: var(--warn); font-size: .85rem; }
 .setlist-gaps.ok { color: var(--muted); }
 .setlist-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+/* The buttons of a list are either all on the right or all in a line of their own, never mixed: this depends on the
+   width of the list and on the most buttons one of its rows has, not on the length of the text in the single row.
+   Long texts wrap next to the buttons; with four or more buttons there is no room for them. */
+@container (min-width: 560px) {
+    .setlists:not(:has(.setlist-actions > :nth-child(3))) > li:not(.hint) { flex-direction: row; align-items: center; }
+    .setlists:not(:has(.setlist-actions > :nth-child(3))) > li > .setlist-info { flex: 1; }
+    .setlists:not(:has(.setlist-actions > :nth-child(3))) > li > .setlist-actions { flex: none; }
+}
+@container (min-width: 760px) {
+    .setlists:not(:has(.setlist-actions > :nth-child(4))) > li:not(.hint) { flex-direction: row; align-items: center; }
+    .setlists:not(:has(.setlist-actions > :nth-child(4))) > li > .setlist-info { flex: 1; }
+    .setlists:not(:has(.setlist-actions > :nth-child(4))) > li > .setlist-actions { flex: none; }
+}
 .ed-new .setlist-actions + .setlist-actions { margin-top: 1rem; }
 .home footer { margin-top: 2rem; }
 .home footer .privacy-link { margin-left: .8rem; }
@@ -1236,11 +1250,18 @@ input.lx-color-label { border: 1px solid #444; }
 .au-more:hover, .au-add:hover { background: var(--surface-3); color: var(--text); }
 .au-files { border: 1px solid var(--border); border-left: 4px solid var(--accent); background: var(--surface); border-radius: var(--radius-sm); padding: .6em 1em; margin: 1rem 0; }
 .au-files summary { cursor: pointer; font-weight: 600; }
-.au-files ul { list-style: none; padding: 0; margin: .5rem 0 0; max-height: 50vh; overflow-y: auto; }
-.au-files li { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; padding: .35rem 0; border-top: 1px solid var(--border); font-size: .9rem; }
+.au-files ul { list-style: none; padding: 0; margin: .5rem 0 0; max-height: 50vh; overflow-y: auto; container-type: inline-size; }
+.au-files li { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem .8rem; padding: .35rem 0; border-top: 1px solid var(--border); font-size: .9rem; }
 .au-path { overflow-wrap: anywhere; }
 .au-guess { color: var(--accent); }
-.au-actions { margin-left: auto; display: flex; gap: .4rem; }
+.au-file { display: flex; flex-wrap: wrap; gap: .2rem .8rem; min-width: 0; }
+.au-actions { display: flex; gap: .4rem; }
+/* Like .setlists: the buttons are on the right in all rows or below the name in all rows. */
+@container (min-width: 560px) {
+    .au-files li { flex-direction: row; align-items: center; }
+    .au-file { flex: 1; }
+    .au-actions { flex: none; }
+}
 .au-dialog { width: min(36rem, 94vw); max-height: 92vh; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
 .au-dialog::backdrop { background: rgb(0 0 0 / .5); }
 .au-dialog h2 { margin: 0 0 .6rem; font-size: 1.15rem; }

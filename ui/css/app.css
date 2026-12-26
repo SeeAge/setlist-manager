@@ -561,6 +561,8 @@ button.link { background: none; border: 0; color: var(--tool); cursor: pointer; 
 .ed-settings .setlist-actions { align-items: center; }
 .ed-fields { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin: .5rem 0 .8rem; }
 .ed-fields label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; color: var(--muted); font-weight: 500; }
+/* A list of setlists is as wide as its longest name: never wider than the page. */
+.ed-fields label, .ed-fields select { max-width: 100%; min-width: 0; }
 .ed-fields input[type=text] { min-width: 10rem; }
 
 .editor { --side: 360px; }

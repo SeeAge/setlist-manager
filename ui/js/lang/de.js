@@ -1288,7 +1288,7 @@ const texts = {
     'Angels (Second Voice Anna) - Robbie Williams.mp3': 'Angels (Zweitstimme Anna) - Robbie Williams.mp3',
     'German additions count too: Probe, Proberaum, Auftritt, Mitschnitt, Zweitstimme, Einzelstimme, Stimmen.': 'Englische Zusätze gehen auch: Rehearsal, Gig, Backing Track, Second Voice, 2nd Voice, Single Voice, Harmony.',
     'Without the artist: enough for rehearsals, gigs, karaoke and second voices, if only one song in the repertoire has the title.': 'Ohne Interpret: reicht bei Probe, Auftritt, Karaoke und Zweitstimme, wenn nur ein Song im Repertoire so heißt.',
-    'Versions of a song keep their own addition: Angels (Acoustic) (Karaoke).mp3': 'Eigene Fassungen eines Songs behalten ihren Zusatz: Angels (Akustik) (Karaoke).mp3',
+    'Versions of a song keep their own addition: Angels (Acoustic) (Karaoke).mp3. If the repertoire has no such version, the song without a version is suggested.': 'Eigene Fassungen eines Songs behalten ihren Zusatz: Angels (Akustik) (Karaoke).mp3. Gibt es die Fassung im Repertoire nicht, wird der Song ohne Variante vorgeschlagen.',
     'A date or name in the brackets of a rehearsal, gig or second voice becomes the name of the recording.': 'Datum oder Name in der Klammer wird bei Probe, Auftritt und Zweitstimme zum Namen der Aufnahme.',
     'A subfolder such as “Karaoke” works as well, but is not in the ID3 title. The pitch (-1HT) has to be in the file name.': 'Ein Unterordner wie „Karaoke“ geht auch, steht dann aber nicht im ID3-Titel. Die Tonhöhe (-1HT) muss im Dateinamen stehen.',
     '“Live” does not count as a gig, because it is usually a published live version.': '„Live“ zählt nicht als Auftritt, weil es meist eine veröffentlichte Live-Version ist.',

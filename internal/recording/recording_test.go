@@ -64,7 +64,7 @@ func TestMatch(t *testing.T) {
 		"4 Non Blondes - Whats Up.mp3":                       {3},
 		"Karaoke/What's Up - KaraokeVersion (4 Non Blondes)": {3},
 		"Stimmen/Hallelujah (AVI) - Pentatonix Einzelstimme": {4},
-		"Hallelujah (Live) - Pentatonix.mp3":                 nil, // another version of the song
+		"Hallelujah (Live) - Pentatonix.mp3":                 {4}, // no such version in the repertoire
 		"Whats Up.mp3":                                       {3},
 		"Zombie.mp3":                                         nil, // not clear which
 		"Zombie - Bad Wolves -2HT.mp3":                       {6},
@@ -131,6 +131,47 @@ func TestMatchKinds(t *testing.T) {
 		"app:/Lite/Angels - Robbie Williams.mp3":         nil, // a copy
 		"Axel F (Instrumental) - Harold.mp3":             {5}, // part of the title
 		"Axel F (Karaoke) - Harold.mp3":                  {4},
+	} {
+		if got := m.Match(file); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", file, got, want)
+		}
+	}
+}
+
+// A version that is not in the repertoire belongs to the song without a version.
+func TestMatchUnknownVersion(t *testing.T) {
+	m := NewMatcher([]Song{
+		{1, "Angels", "Robbie Williams", []string{"Angels - Robbie Williams.mp3"}},
+		{2, "Angels (L)", "Robbie Williams", []string{"Angels - Robbie Williams.mp3"}},
+		{3, "Hello", "Adele", nil},
+		{4, "Hello (Acoustic)", "Adele", nil},
+		{5, "Halo (Duett)", "Beyonce", nil},
+		{6, "Zombie", "The Cranberries", nil},
+		{7, "Walk (Kwabs)", "Kwabs", nil},
+		{8, "Walk (Pantera)", "Pantera", nil},
+		{9, "Heavy", "Linkin Park (Rock Cover)", nil},
+	})
+	for file, want := range map[string][]int64{
+		"Angels (Duett) - Robbie Williams.mp3":           {1},
+		"Robbie Williams - Angels (Akustik).mp3":         {1},
+		"Angels (Akustik).mp3":                           {1},
+		"Angels (Akustik) - Robbie Williams -1HT.mp3":    {1},
+		"Angels (Duett) (Karaoke) - Robbie Williams.mp3": {1},
+		"Angels (Duett) (Probe 12.05.2026).mp3":          {1},
+		"Karaoke/Angels (Duett).mp3":                     {1},
+		"Angels (Piano) - Robbie Williams.mp3":           {1},
+		"Angels (L) - Robbie Williams.mp3":               {2},
+		"Hello (Duett) - Adele.mp3":                      {3},
+		"Hello (Akustik) - Adele.mp3":                    {4}, // the version, in the other language
+		"Hello (Akustik).mp3":                            {4},
+		"Hello (Akustik) (Karaoke).mp3":                  {4},
+		"Halo (Duet) - Beyonce.mp3":                      {5},
+		"Halo (Akustik) - Beyonce.mp3":                   nil, // there is only another version
+		"Zombie (Bad Wolves).mp3":                        nil, // may be another song
+		"Zombie (Bad Wolves) (Karaoke).mp3":              nil,
+		"Zombie (Akustik) - Bad Wolves.mp3":              nil,
+		"Heavy (Duett) - Linkin Park.mp3":                {9},
+		"Walk (Akustik).mp3":                             nil,
 	} {
 		if got := m.Match(file); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %v, want %v", file, got, want)

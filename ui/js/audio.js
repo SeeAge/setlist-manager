@@ -59,6 +59,7 @@ export function renderAudio(app) {
     const picker = h('input', { type: 'file', multiple: true, accept: AUDIO_TYPES, hidden: true, onchange: () => { const list = [...picker.files]; picker.value = ''; uploadAll(list); } });
     const uploadBtn = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => picker.click() }, t('Upload MP3s'));
     const tagsBtn = h('button', { type: 'button', class: 'button', hidden: true, title: t('Set title and artist in the MP3s from the file names'), onclick: () => tagsDialog() }, t('ID3 tags …'));
+    const syncBtn = h('button', { type: 'button', class: 'button', hidden: true, title: t('Sync the MP3s with the Nextcloud now'), onclick: () => syncCloud() }, t('Sync Nextcloud'));
     const body = h('tbody');
     const table = h('table', { class: 'au-table', hidden: true },
         h('thead', {}, h('tr', {}, h('th', { 'data-col': 'song' }, t('Song')), Object.entries(KINDS).map(([kind, name]) => h('th', { 'data-col': kind }, name)))), body);
@@ -267,6 +268,42 @@ export function renderAudio(app) {
         });
         if (alive && failed.length) show(t('Not changed: {files}', { files: failed.join(' · ') }), true);
         return ok;
+    }
+
+    // ------------------------------------------------------------ Nextcloud
+
+    let syncTimer = 0;
+    /** Starts the sync with the Nextcloud and follows it to its end. */
+    async function syncCloud() {
+        show('');
+        syncBtn.disabled = true;
+        syncBtn.textContent = t('syncing …');
+        try { await api('/api/media/sync', { method: 'POST' }); } catch (e) {
+            if (alive) { show(e.message, true); syncEnded(); }
+            return;
+        }
+        if (alive) followSync();
+    }
+    function syncEnded() {
+        syncBtn.disabled = false;
+        syncBtn.textContent = t('Sync Nextcloud');
+    }
+    async function followSync() {
+        let now = null;
+        try { now = (await api('/api/media/sync')).data; } catch { /* the server may be starting anew */ }
+        if (!alive) return;
+        if (now?.running && now.changes) syncBtn.textContent = tn(now.changes, 'syncing, {n} change so far …', 'syncing, {n} changes so far …');
+        if (!now || now.running || busy) { // busy: a change is being saved, load the files after it
+            syncTimer = setTimeout(followSync, now ? 1000 : 5000);
+            return;
+        }
+        syncEnded();
+        try { await load(); } catch (e) { if (alive) show(e.message, true); return; }
+        if (!alive) return;
+        draw();
+        if (now.error) { show(t('sync stopped: {error}', { error: serverError({ details: now.error }) }), true); return; }
+        status.textContent = now.changes ? tn(now.changes, 'Nextcloud synced, {n} change', 'Nextcloud synced, {n} changes') : t('Nextcloud synced, nothing new');
+        if (now.problems.length) show(t('left out: {files}', { files: now.problems.map(p => `${p.file} (${serverError({ details: p.error })})`).join(', ') }), true);
     }
 
     // ------------------------------------------------------------ transposing
@@ -558,7 +595,7 @@ export function renderAudio(app) {
         h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('practice', TOOLS.practice.href, `${TOOLS.practice.icon} ${TOOLS.practice.name}`),
             h('h1', {}, TOOLS.audio.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message, unassigned,
-        h('div', { class: 'au-tools' }, search, count, widths.reset, tagsBtn, uploadBtn, picker),
+        h('div', { class: 'au-tools' }, search, count, widths.reset, syncBtn, tagsBtn, uploadBtn, picker),
         h('div', { class: 'au-scroll' }, table),
         bar));
     setTitle(TOOLS.audio.name);
@@ -587,6 +624,7 @@ export function renderAudio(app) {
             const media = (await api('/api/media')).data;
             canUpload = editable && !!media.canUpload;
             canTranspose = editable && !!media.canTranspose;
+            syncBtn.hidden = !media.canSync;
             if (!alive) return;
             draw();
             updateSteps();
@@ -596,6 +634,7 @@ export function renderAudio(app) {
     return () => {
         alive = false;
         clearTimeout(timer);
+        clearTimeout(syncTimer);
         audio.pause();
         audio.removeAttribute('src');
         audio.load();

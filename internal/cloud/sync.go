@@ -58,6 +58,7 @@ type Sync struct {
 	store  *editor.Store
 	db     *sql.DB
 	kick   chan struct{}
+	now    chan struct{}
 	stop   context.CancelFunc
 	ended  chan struct{}
 
@@ -65,6 +66,7 @@ type Sync struct {
 
 	mu     sync.Mutex
 	cancel context.CancelFunc // of the running sync
+	asked  bool               // somebody waits for the next sync, see Start
 	status Status
 }
 
@@ -80,7 +82,7 @@ func NewSync(client *Client, lib *media.Library, store *editor.Store) *Sync {
 }
 
 func newSync(client *Client, lib *media.Library, store *editor.Store) *Sync {
-	return &Sync{client: client, lib: lib, store: store, db: store.DB(), kick: make(chan struct{}, 1), ended: make(chan struct{}),
+	return &Sync{client: client, lib: lib, store: store, db: store.DB(), kick: make(chan struct{}, 1), now: make(chan struct{}, 1), ended: make(chan struct{}),
 		status: Status{Problems: []Problem{}}}
 }
 
@@ -98,6 +100,17 @@ func (s *Sync) Kick() {
 	}
 }
 
+// Start asks for a sync at once. Until it is over, Status says that a sync is running.
+func (s *Sync) Start() {
+	s.mu.Lock()
+	s.asked = true
+	s.mu.Unlock()
+	select {
+	case s.now <- struct{}{}:
+	default: // asked for already
+	}
+}
+
 func (s *Sync) loop(ctx context.Context) {
 	defer close(s.ended)
 	t := time.NewTicker(interval)
@@ -107,10 +120,12 @@ func (s *Sync) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-s.now:
 		case <-s.kick:
 			select {
 			case <-ctx.Done():
 				return
+			case <-s.now:
 			case <-time.After(settle):
 			}
 		}
@@ -125,6 +140,7 @@ func (s *Sync) Status(ctx context.Context) (Status, error) {
 	defer s.mu.Unlock()
 	st := s.status
 	st.Folder, st.Problems = folder, slices.Clone(st.Problems)
+	st.Running = folder != "" && (st.Running || s.asked)
 	return st, err
 }
 
@@ -194,12 +210,15 @@ func (s *Sync) once(ctx context.Context) {
 	defer s.run.Unlock()
 	folder, err := s.folder(ctx)
 	if err == nil && folder == "" {
+		s.mu.Lock()
+		s.asked = false
+		s.mu.Unlock()
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.mu.Lock()
-	s.cancel = cancel
+	s.cancel, s.asked = cancel, false
 	s.status.Running, s.status.Changes, s.status.Problems = true, 0, []Problem{}
 	s.mu.Unlock()
 	files := 0

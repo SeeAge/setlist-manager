@@ -435,3 +435,37 @@ func TestLoop(t *testing.T) {
 	}
 	s.Close()
 }
+
+// Somebody who presses the button and then waits for the end must see what this sync did.
+func TestStart(t *testing.T) {
+	f := newFixture(t)
+	s := NewSync(f.client, f.lib, f.store)
+	defer s.Close()
+	wait := func() Status {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			if st, err := s.Status(t.Context()); err != nil || !st.Running {
+				return st
+			}
+		}
+		t.Fatal("does not end")
+		return Status{}
+	}
+	s.Start()
+	wait()
+	f.nc.put("Music/Band/new.mp3", "n", day)
+	s.Start()
+	if st, _ := s.Status(t.Context()); !st.Running {
+		t.Fatalf("not running: %+v", st)
+	}
+	if st := wait(); st.Changes != 1 || st.Files != 1 || st.Error != nil {
+		t.Fatalf("%+v", st)
+	}
+	if err := s.SetFolder(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	s.Start()
+	if st, _ := s.Status(t.Context()); st.Running {
+		t.Error("running without a folder")
+	}
+}

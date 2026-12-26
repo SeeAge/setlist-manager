@@ -314,7 +314,7 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 	}))
 	mux.HandleFunc("POST /api/bands/{id}/cloud", admin(func(w http.ResponseWriter, r *http.Request) {
 		if b, ok := withCloud(w, r); ok {
-			b.Cloud.Kick()
+			b.Cloud.Start()
 			w.WriteHeader(http.StatusAccepted)
 		}
 	}))

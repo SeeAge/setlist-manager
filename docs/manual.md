@@ -392,7 +392,8 @@ The files come from two places, one of them is enough:
 - API: `GET /api/recordings`, `GET /api/recordings/unassigned`, `POST /api/recordings`, `PUT` and `DELETE /api/recordings/<song>/<file>`;
   uploaded files: `POST /api/media/files?name=<name>` (the body is the file), `PUT /api/media/files` (`path`, `name`, optional `tags` with `title`, `artist`), `DELETE /api/media/files?path=<path>`;
   ID3 tags: `GET /api/media/tags` (all, or `?path=<path>`), `POST /api/media/tags` (list of `path`, `version`, `title`, `artist`);
-  transposing: `POST /api/recordings/<song>/<file>/transpose` (`semitones`, `default`), `GET /api/transpose` (waiting, running and just finished).
+  transposing: `POST /api/recordings/<song>/<file>/transpose` (`semitones`, `default`), `GET /api/transpose` (waiting, running and just finished);
+  sync with the Nextcloud: `POST /api/media/sync` starts it, `GET` tells how far it is.
 
 ## Controls on stage
 
@@ -567,7 +568,7 @@ so the Nextcloud may be on any server.
 3. “Bands” → **Nextcloud** → choose the folder. Every band needs one of its own.
 
 - **Both directions:** new, changed, renamed and deleted audio files are carried over, with their subfolders. Changes in the app are sent within seconds, the Nextcloud
-  is asked every 5 minutes. Songs keep files that are renamed or moved within the folder. Other files in the folder are ignored.
+  is asked every 5 minutes, or at once with **Sync Nextcloud** at the band under “Bands” (administrators) and on the page “Audio” (repertoire/admin). Songs keep files that are renamed or moved within the folder. Other files in the folder are ignored.
 - **Deleting** on one side deletes on the other without asking. Files deleted in the Nextcloud by the app are in its trash bin; the app itself has none.
   Nothing is deleted if the Nextcloud cannot be reached or if one side is suddenly empty or gone as a whole.
 - **Changed on both sides** since the last sync: both files are kept, the one from the Nextcloud gets “(Nextcloud)” in its name. A changed file wins over deleting it.

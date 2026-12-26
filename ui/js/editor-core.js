@@ -468,12 +468,11 @@ export const solosAcoustic = a => /akustik/i.test(a?.solos || '');
  * Body for a new setlist based on an older one: same sets with all songs (incl. fixed casts,
  * reserve marks and notes), genre filter, target duration and start time. The padding is left out,
  * so the server applies the configured default (general padding, 7 %).
- * New gig data (date, venue, occasion) comes from the form; the name follows from it on the server.
+ * New gig data (date, venue, occasion) comes from the form; the server makes the name from it.
  * Attendance and substitutes are not copied (new gig, all singers of the band present).
  */
 export function setlistFromTemplate(src, gig) {
     return {
-        name: '',
         genreFilter: src.genreFilter || '',
         gig: { ...gig, targetDurationSec: src.gig?.targetDurationSec || 0, startTime: src.gig?.startTime || '' },
         sections: src.sections.map(s => ({

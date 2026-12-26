@@ -68,10 +68,28 @@ func TestChooseCast(t *testing.T) {
 	}
 }
 
+func TestSetlistName(t *testing.T) {
+	for _, c := range []struct{ band, date, occasion, venue, want string }{
+		{"First Band", "2026-12-21", "Christmas market", "Springfield", "First Band - 26-12-21 - Christmas market Springfield"},
+		{"First Band", "2026-12-21", " Christmas  market springfield", "Springfield", "First Band - 26-12-21 - Christmas  market springfield"},
+		{"First Band", "2026-12-21", "Autumn party", "Au", "First Band - 26-12-21 - Autumn party Au"},
+		{"First Band", "2026-12-21", "", "Springfield", "First Band - 26-12-21 - Springfield"},
+		{"First Band", "2026-12-21", "Christmas market", "", "First Band - 26-12-21 - Christmas market"},
+		{"First Band", "2026-12-21", "", "", "First Band - 26-12-21"},
+		{"", "2026-12-21", "", "Springfield", "26-12-21 - Springfield"},
+		{"First Band", "", "", "", "First Band"},
+	} {
+		if got := setlistName(c.band, c.date, c.occasion, c.venue); got != c.want {
+			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+}
+
 func TestStoreRoundTripAndConflict(t *testing.T) {
 	ctx := context.Background()
 	s := NewStore(openDemo(t))
-	id, err := s.Create(ctx, &Setlist{Gig: Gig{Date: "2026-12-21", Venue: "Springfield"}}, "test")
+	s.SetBand("First Band")
+	id, err := s.Create(ctx, &Setlist{Name: "ignored", Gig: Gig{Date: "2026-12-21", Venue: "Springfield"}}, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +97,7 @@ func TestStoreRoundTripAndConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sl.Name != "Setliste - 26-12-21 - Springfield" || len(sl.Sections) != 4 || len(sl.Present) != 4 {
+	if sl.Name != "First Band - 26-12-21 - Springfield" || len(sl.Sections) != 4 || len(sl.Present) != 4 {
 		t.Fatalf("new setlist: %+v", sl)
 	}
 

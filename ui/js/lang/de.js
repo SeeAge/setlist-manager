@@ -1128,7 +1128,6 @@ const texts = {
     'unknown person': 'unbekannte Person',
     'unknown substitute': 'unbekannte Aushilfe',
     'unknown song or singers': 'unbekannter Song oder unbekannte Besetzung',
-    'the name is missing or too long': 'Name fehlt oder ist zu lang',
     'the date is missing or invalid (YYYY-MM-DD)': 'Datum fehlt oder ist ungültig (JJJJ-MM-TT)',
     'invalid start time (HH:MM)': 'Beginn ungültig (HH:MM)',
     'invalid target length': 'Soll-Dauer ungültig',

@@ -78,7 +78,7 @@ export async function listSetlists() {
     }
     try {
         const server = await api('/api/setlists') || [];
-        await updateDates(server, offline);
+        await updateNames(server, offline);
         return { server, offline, serverReachable: true };
     } catch (e) {
         if (e instanceof OfflineError) return { server: [], offline, serverReachable: false };
@@ -86,14 +86,16 @@ export async function listSetlists() {
     }
 }
 
-/** Copies on the device take over the date of the gig, so that they are in the right order offline too. */
-async function updateDates(server, offline) {
-    const dates = new Map(server.map(s => [s.id, s.date]));
+/** Copies on the device take over the name and the date of the gig, so that they are found and in the right order offline too. */
+async function updateNames(server, offline) {
+    const current = new Map(server.map(s => [s.id, s]));
     for (const copy of offline) {
-        if (!dates.has(copy.id) || dates.get(copy.id) === copy.date) continue;
+        const now = current.get(copy.id);
+        if (!now || now.date === copy.date && now.name === copy.name) continue;
         const setlist = await localGet('setlist:' + copy.id);
         if (!setlist) continue;
-        copy.date = setlist.date = dates.get(copy.id);
+        copy.date = setlist.date = now.date;
+        copy.name = setlist.name = now.name;
         await localSet('setlist:' + copy.id, setlist);
     }
 }

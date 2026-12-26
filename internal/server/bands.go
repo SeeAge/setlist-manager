@@ -61,6 +61,9 @@ func (reg *registry) add(b Band) error {
 	if len(reg.list) > 0 {
 		b.base = "/bands/" + b.ID
 	}
+	if b.Editor != nil {
+		b.Editor.SetBand(b.Name)
+	}
 	api := bandAPI(b)
 	reg.list = append(reg.list, &openBand{Band: b, handler: http.StripPrefix(b.base, bandOnly(b.ID, api, substituteAPI(b, api)))})
 	return nil
@@ -106,6 +109,9 @@ func (reg *registry) rename(id, name string) {
 	for _, b := range reg.list {
 		if b.ID == id {
 			b.Name = name
+			if b.Editor != nil {
+				b.Editor.SetBand(name)
+			}
 		}
 	}
 }

@@ -578,6 +578,8 @@ button.link { background: none; border: 0; color: var(--tool); cursor: pointer; 
 .editor { --side: 360px; }
 .ed-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow); }
 .ed-top h1 { color: var(--text); font-size: 1.15rem; margin: 0; flex: 1; min-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name is long: below the buttons where there is no room for it in full. */
+@media (max-width: 1700px) { .ed-top h1 { order: 1; flex: 1 0 100%; white-space: normal; } }
 .ed-save { font-size: .85rem; color: var(--muted); }
 .ed-save.ok { color: var(--ok); }
 .ed-save.error { color: var(--danger); }

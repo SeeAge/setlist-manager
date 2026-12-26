@@ -246,7 +246,12 @@ func registerEditor(mux *http.ServeMux, cfg Band) {
 			editorError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]int{"version": version})
+		saved, err := store.Get(r.Context(), id) // the name follows the gig
+		if err != nil {
+			editorError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"version": version, "name": saved.Name})
 	}))
 
 	mux.HandleFunc("DELETE /api/editor/setlists/{id}", requireRole(RoleSetlist, func(w http.ResponseWriter, r *http.Request) {

@@ -95,7 +95,7 @@ func TestSongSetlists(t *testing.T) {
 	song := []Entry{{ArrangementID: 3}}
 	create := func(date string, sections ...Section) int64 {
 		t.Helper()
-		id, err := s.Create(ctx, &Setlist{Gig: Gig{Date: date}, Name: "Gig " + date, Sections: sections}, "test")
+		id, err := s.Create(ctx, &Setlist{Gig: Gig{Date: date}, Sections: sections}, "test")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,8 +111,8 @@ func TestSongSetlists(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []SetlistRef{
-		{ID: newer, Name: "Gig 2026-12-24", Date: "2026-12-24", Sections: []string{"Set 1", "Reserve"}},
-		{ID: older, Name: "Gig 2026-05-01", Date: "2026-05-01", Sections: []string{"Set 2"}},
+		{ID: newer, Name: "26-12-24", Date: "2026-12-24", Sections: []string{"Set 1", "Reserve"}},
+		{ID: older, Name: "26-05-01", Date: "2026-05-01", Sections: []string{"Set 2"}},
 	}
 	if d.UsedIn != 2 || !reflect.DeepEqual(d.Setlists, want) {
 		t.Fatalf("got %d %+v, want %+v", d.UsedIn, d.Setlists, want)

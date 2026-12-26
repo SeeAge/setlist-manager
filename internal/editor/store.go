@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/SeeAge/setlist-manager/internal/msg"
@@ -102,11 +103,20 @@ type Summary struct {
 // Store reads and writes setlists in SQLite.
 type Store struct {
 	db   *sql.DB
-	undo undoLog // steps of the Repertoire, see undo.go
+	undo undoLog      // steps of the Repertoire, see undo.go
+	band atomic.Value // string: name of the band, see SetBand
 }
 
 // NewStore returns a store on db.
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
+
+// SetBand tells the store the name of its band, with which the names of the setlists begin.
+func (s *Store) SetBand(name string) { s.band.Store(name) }
+
+func (s *Store) bandName() string {
+	name, _ := s.band.Load().(string)
+	return name
+}
 
 // DB returns the database.
 func (s *Store) DB() *sql.DB { return s.db }
@@ -154,7 +164,7 @@ func (s *Store) SubstituteSetlists(ctx context.Context, personID int64) (map[int
 // List returns all setlists of gigs, newest gig first.
 func (s *Store) List(ctx context.Context) ([]Summary, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT sl.id, sl.name, COALESCE(g.date, ''), COALESCE(g.venue_name, ''), sl.updated_at,
+		SELECT sl.id, COALESCE(g.date, ''), COALESCE(g.title, ''), COALESCE(g.venue_name, ''), sl.updated_at,
 		       (SELECT count(*) FROM setlist_entry e
 		          JOIN setlist_section sec ON sec.id = e.section_id
 		          JOIN arrangement a ON a.id = e.arrangement_id
@@ -178,9 +188,11 @@ func (s *Store) List(ctx context.Context) ([]Summary, error) {
 		var x Summary
 		var pct float64
 		var dur int
-		if err := rows.Scan(&x.ID, &x.Name, &x.Date, &x.Venue, &x.UpdatedAt, &x.SongCount, &pct, &dur); err != nil {
+		var title string
+		if err := rows.Scan(&x.ID, &x.Date, &title, &x.Venue, &x.UpdatedAt, &x.SongCount, &pct, &dur); err != nil {
 			return nil, err
 		}
+		x.Name = setlistName(s.bandName(), x.Date, title, x.Venue)
 		x.DurationSec = int(math.Round(float64(dur) * (1 + pct/100)))
 		byID[x.ID] = len(list)
 		list = append(list, x)
@@ -226,11 +238,11 @@ func (s *Store) Get(ctx context.Context, id int64) (*Setlist, error) {
 	sl := &Setlist{ID: id, Present: []int64{}, Substitutes: []Substitute{}, Sections: []Section{}}
 	var gigID sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `
-		SELECT sl.version, sl.name, sl.duration_padding_pct, COALESCE(sl.genre_filter, ''), sl.updated_at, sl.gig_id,
+		SELECT sl.version, sl.duration_padding_pct, COALESCE(sl.genre_filter, ''), sl.updated_at, sl.gig_id,
 		       COALESCE(g.date, ''), COALESCE(g.start_time, ''), COALESCE(g.title, ''), COALESCE(g.venue_name, ''),
 		       COALESCE(g.target_duration_sec, 0), COALESCE(g.notes, '')
 		FROM setlist sl LEFT JOIN gig g ON g.id = sl.gig_id WHERE sl.id = ?`, id).Scan(
-		&sl.Version, &sl.Name, &sl.PaddingPct, &sl.GenreFilter, &sl.UpdatedAt, &gigID,
+		&sl.Version, &sl.PaddingPct, &sl.GenreFilter, &sl.UpdatedAt, &gigID,
 		&sl.Gig.Date, &sl.Gig.StartTime, &sl.Gig.Title, &sl.Gig.Venue, &sl.Gig.TargetDurationSec, &sl.Gig.Notes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -239,6 +251,7 @@ func (s *Store) Get(ctx context.Context, id int64) (*Setlist, error) {
 		return nil, err
 	}
 	sl.Gig.ID = gigID.Int64
+	sl.Name = setlistName(s.bandName(), sl.Gig.Date, sl.Gig.Title, sl.Gig.Venue)
 
 	if gigID.Valid {
 		rows, err := s.db.QueryContext(ctx, `
@@ -347,9 +360,6 @@ func (s *Store) Create(ctx context.Context, sl *Setlist, user string) (int64, er
 	if len(sl.Sections) == 0 {
 		sl.Sections = DefaultSections()
 	}
-	if strings.TrimSpace(sl.Name) == "" {
-		sl.Name = defaultName(sl.Gig)
-	}
 	if err := normalize(sl); err != nil {
 		return 0, err
 	}
@@ -374,7 +384,7 @@ func (s *Store) Create(ctx context.Context, sl *Setlist, user string) (int64, er
 		}
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO setlist(gig_id, name, genre_filter, duration_padding_pct, updated_at)
-		VALUES (?, ?, ?, ?, ?)`, gigID, sl.Name, nullIfEmpty(sl.GenreFilter), sl.PaddingPct, now())
+		VALUES (?, ?, ?, ?, ?)`, gigID, setlistName(s.bandName(), sl.Gig.Date, sl.Gig.Title, sl.Gig.Venue), nullIfEmpty(sl.GenreFilter), sl.PaddingPct, now())
 	if err != nil {
 		return 0, err
 	}
@@ -425,8 +435,8 @@ func (s *Store) Save(ctx context.Context, id int64, sl *Setlist, user string) (i
 		return 0, err
 	}
 	version++
-	if _, err := tx.ExecContext(ctx, `UPDATE setlist SET gig_id = ?, name = ?, genre_filter = ?, duration_padding_pct = ?,
-		version = ?, updated_at = ? WHERE id = ?`, gigID.Int64, sl.Name, nullIfEmpty(sl.GenreFilter), sl.PaddingPct,
+	if _, err := tx.ExecContext(ctx, `UPDATE setlist SET gig_id = ?, genre_filter = ?, duration_padding_pct = ?,
+		version = ?, updated_at = ? WHERE id = ?`, gigID.Int64, nullIfEmpty(sl.GenreFilter), sl.PaddingPct,
 		version, now(), id); err != nil {
 		return 0, err
 	}
@@ -494,10 +504,6 @@ func writeSections(ctx context.Context, tx *sql.Tx, setlistID int64, sl *Setlist
 }
 
 func normalize(sl *Setlist) error {
-	sl.Name = strings.TrimSpace(sl.Name)
-	if sl.Name == "" || len(sl.Name) > 200 {
-		return invalid("the name is missing or too long")
-	}
 	if _, err := time.Parse("2006-01-02", sl.Gig.Date); err != nil {
 		return invalid("the date is missing or invalid (YYYY-MM-DD)")
 	}
@@ -553,16 +559,24 @@ func foreignKey(err error, text string, params ...any) error {
 	return err
 }
 
-func defaultName(g Gig) string {
-	// Like the old file names: "Setliste - YY-MM-DD - venue"
-	name := "Setliste"
-	if t, err := time.Parse("2006-01-02", g.Date); err == nil {
-		name += " - " + t.Format("06-01-02")
+// setlistName names a setlist after its band and gig: "band - YY-MM-DD - occasion venue". What is missing is left out,
+// and so is a venue that the occasion already contains ("Christmas market Springfield").
+func setlistName(band, date, occasion, venue string) string {
+	var parts []string
+	if band != "" {
+		parts = append(parts, band)
 	}
-	if g.Venue != "" {
-		name += " - " + g.Venue
+	if t, err := time.Parse(time.DateOnly, date); err == nil {
+		parts = append(parts, t.Format("06-01-02"))
 	}
-	return name
+	words := func(text string) string { return " " + strings.ToLower(strings.Join(strings.Fields(text), " ")) + " " }
+	if strings.Contains(words(occasion), words(venue)) {
+		venue = ""
+	}
+	if place := strings.TrimSpace(strings.TrimSpace(occasion) + " " + strings.TrimSpace(venue)); place != "" {
+		parts = append(parts, place)
+	}
+	return strings.Join(parts, " - ")
 }
 
 func now() string { return time.Now().UTC().Format("2006-01-02 15:04:05") }

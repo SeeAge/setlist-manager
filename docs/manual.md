@@ -85,7 +85,7 @@ The table shows date, status, occasion, venue, on site, soundcheck, start, lengt
 - **Technology, organizer, notes** and more are free text, with suggestions from earlier gigs. **Fee and admission** are visible to administrators and to users
   with the right “See fee and admission of the gigs”; the server does not send them to anybody else.
 - **Setlist:** “Create” leads to a new setlist for this gig, empty or from a template. Gig and setlist share date, start, venue, occasion, length and
-  line-up: a change on one side is there on the other. For the setlist, “not known yet” counts as not present. A default name of the setlist follows date and venue.
+  line-up: a change on one side is there on the other. For the setlist, “not known yet” counts as not present.
 - **Calendar:** once a date is entered, the form lists what else is in the [Google calendar of the band](#google-calendar-of-the-band) on that day, such as absences.
 - **Saving** happens at once after every change, with undo and redo for your own changes on this page.
 - **Deleting:** deleting a setlist keeps its gig. A gig can only be deleted when it has no setlist.
@@ -97,6 +97,8 @@ Repertoire, gigs and setlists are stored in SQLite
 (one database per band, schema in `datamodel/schema.sql`).
 
 - **Create a setlist** for a planned gig, or with date and venue for a new one, optionally with the songs of an earlier setlist as a template.
+- **Name:** made from the band and the gig, “band - YY-MM-DD - occasion venue”, such as “First Band - 26-12-21 - Christmas market Springfield”, and
+  follows every change. If the occasion already contains the venue, it is not repeated.
 - **New setlist from an old one:** “Use as template” in the list or “New setlist from this” in the editor.
   Copies all sets with songs, order, reserve, fixed singers, target length and start time;
   attendance and substitutes are entered anew for the new gig, and the padding comes from the general setting.
@@ -354,7 +356,7 @@ speaks the read-only part of that protocol under `/rest/` (`internal/server/play
 | Album | all recordings of one kind (original, transposed, karaoke …) of the songs in use |
 | Artist | the band |
 
-- Everyone hears what they may open in Setlist-Manager: administrators all bands (the band is then in front of the name), substitutes only their own setlists.
+- Everyone hears what they may open in Setlist-Manager: administrators all bands, substitutes only their own setlists.
 - The app shows the lyrics of the song on the phone, without the colors. If a song has several lyrics, the first one.
 - Setlists cannot be changed in the app. A recording chosen for a song under “Practice” only applies in the browser.
 - For playing without a network, download the setlist in the app. If a file is replaced later under the same name, download it again there.

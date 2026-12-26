@@ -4,6 +4,7 @@ package recording
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -36,9 +37,12 @@ var (
 	parensRE  = regexp.MustCompile(`\(([^)]*)\)`)
 	voiceRE   = regexp.MustCompile(`(?i)zweitstimm|einzelstimm|\bstimmen\b|second voice|\bharmony\b|\bpart only\b`)
 	karaokeRE = regexp.MustCompile(`(?i)karaoke|playback|backing track|\binstrumental\b`)
-	liveRE    = regexp.MustCompile(`(?i)\bprobe\b|proberaum|\brehearsal\b|\bauftritt\b|mitschnitt`)
+	liveRE    = regexp.MustCompile(`(?i)\bproben?\b|proberaum|\brehearsals?\b|\bauftritte?\b|mitschnitt`)
 	// Words that describe the recording, not the song.
 	noiseRE = regexp.MustCompile(`(?i)karaoke\s?version(en)?|karaoke|zoom|playback|backing (track|vocals)|einzelstimmen?|zweitstimmen?|\bwith\b|\b(fe)?male part only\b|\b[a-h](is|es|s)?[- ](dur|moll|major|minor)\b`)
+	// The same for the words in front of a date or name: "(Probe 12.05.)", "(Zweitstimme Anja)".
+	kindWordRE = regexp.MustCompile(`(?i)zweitstimmen?|einzelstimmen?|\bstimmen\b|second voice|\bharmony\b|\bproben?\b|proberaum|\brehearsals?\b|\bauftritte?\b|mitschnitte?`)
+	dateRE     = regexp.MustCompile(`\b\d{1,4}[-.]\d{1,2}([-.](\d{4}|\d{1,2})?)?`)
 )
 
 var pitchRE = regexp.MustCompile(`(?i)^\s*([+-]\s?\d{1,2})\s?HT\s*$`)
@@ -95,18 +99,33 @@ func Guess(file string) (kind, label string) {
 	shift := strings.Join(strings.Fields(shiftRE.FindString(name)), "")
 	switch {
 	case voiceRE.MatchString(file):
-		if m := parensRE.FindStringSubmatch(name); m != nil {
-			label = strings.TrimSpace(m[1])
+		if label = addition(name, voiceRE); label == "" {
+			label = addition(name, parensRE)
 		}
 		return Voice, strings.TrimSpace(label + " " + shift)
 	case karaokeRE.MatchString(file):
 		return Karaoke, shift
 	case liveRE.MatchString(file):
-		return Live, shift
+		return Live, strings.TrimSpace(addition(name, liveRE) + " " + shift)
 	case shift != "":
 		return Transposed, shift
 	}
 	return Original, ""
+}
+
+// addition returns what the first brackets that match re say besides the kind and the pitch: "Anja" for
+// "(Zweitstimme Anja)", "" for "(Zweitstimme)".
+func addition(name string, re *regexp.Regexp) string {
+	for _, m := range parensRE.FindAllStringSubmatch(name, -1) {
+		if !re.MatchString(m[0]) {
+			continue
+		}
+		s := kindWordRE.ReplaceAllString(shiftRE.ReplaceAllString(m[1], " "), " ")
+		if s = strings.Trim(strings.Join(strings.Fields(s), " "), " -–,:"); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 func stem(file string) string {
@@ -141,6 +160,21 @@ func fileWords(file string) words {
 	return wordsOf(noiseRE.ReplaceAllString(shiftRE.ReplaceAllString(stem(file), " "), " "))
 }
 
+// songWords are the words of the file name without what tells the kind of recording. Brackets with such a word are
+// left out as a whole: "Angels (Probe 12.05.) - Robbie Williams" is "Angels - Robbie Williams".
+func songWords(file, kind string) words {
+	name := parensRE.ReplaceAllStringFunc(stem(file), func(s string) string {
+		if voiceRE.MatchString(s) || karaokeRE.MatchString(s) || liveRE.MatchString(s) {
+			return " "
+		}
+		return s
+	})
+	if kind == Live {
+		name = dateRE.ReplaceAllString(name, " ")
+	}
+	return fileWords(kindWordRE.ReplaceAllString(name, " "))
+}
+
 func (w words) in(o words) bool {
 	for k := range w {
 		if !o[k] {
@@ -159,7 +193,13 @@ type matchSong struct {
 	id          int64
 	title, full words
 	files       []words
-	names       map[string]bool
+	names       map[string]bool // see copyKey
+}
+
+// copyKey is the same for copies of a file in other folders. "Karaoke/Angels.mp3" is no copy of "Angels.mp3".
+func copyKey(file string) string {
+	kind, _ := Guess(file)
+	return kind + "/" + strings.ToLower(stem(file))
 }
 
 // NewMatcher prepares the songs for Match.
@@ -169,7 +209,7 @@ func NewMatcher(songs []Song) *Matcher {
 		x := matchSong{id: s.ID, title: wordsOf(s.Title), full: wordsOf(s.Title + " " + s.Artist), names: map[string]bool{}}
 		for _, f := range s.Files {
 			x.files = append(x.files, fileWords(f))
-			x.names[strings.ToLower(stem(f))] = true
+			x.names[copyKey(f)] = true
 		}
 		m.songs = append(m.songs, x)
 	}
@@ -179,31 +219,30 @@ func NewMatcher(songs []Song) *Matcher {
 // Match returns the songs file is a further recording of, by its name; none when it is not clear.
 // Songs that have a file of the same name already (a copy in another folder) are left out.
 func (m *Matcher) Match(file string) []int64 {
-	w, name := fileWords(file), strings.ToLower(stem(file))
 	kind, _ := Guess(file)
+	w, song, name := fileWords(file), songWords(file, kind), copyKey(file)
+	sameFile := func(w words) func(s matchSong) bool {
+		return func(s matchSong) bool { return slices.ContainsFunc(s.files, w.equal) }
+	}
+	sameSong := func(w words) func(s matchSong) bool {
+		return func(s matchSong) bool { return s.full.equal(w) }
+	}
+	sameTitle := func(w words) func(s matchSong) bool {
+		return func(s matchSong) bool { return s.title.equal(w) }
+	}
 	// The clearest rule that finds something decides.
+	// With all words first, as "Probe" or "Instrumental" may be part of the title.
+	const fromFiles = 2 // the first rules compare with files, which several versions of a song can share
 	rules := []func(s matchSong) bool{
+		sameFile(w), sameFile(song),
+		sameSong(w), sameSong(song),
 		func(s matchSong) bool {
-			for _, f := range s.files {
-				if f.equal(w) {
-					return true
-				}
-			}
-			return false
-		},
-		func(s matchSong) bool { return s.full.equal(w) },
-		func(s matchSong) bool {
-			if kind != Voice && kind != Karaoke {
+			if kind != Voice && kind != Karaoke && kind != Live {
 				return false
 			}
-			for _, f := range s.files {
-				if f.in(w) {
-					return true
-				}
-			}
-			return s.full.in(w)
+			return s.full.in(w) || slices.ContainsFunc(s.files, func(f words) bool { return f.in(w) })
 		},
-		func(s matchSong) bool { return s.title.equal(w) },
+		sameTitle(w), sameTitle(song),
 	}
 	for i, rule := range rules {
 		var ids []int64
@@ -215,7 +254,7 @@ func (m *Matcher) Match(file string) []int64 {
 				ids = append(ids, s.id)
 			}
 		}
-		if len(ids) == 1 || len(ids) > 1 && i == 0 {
+		if len(ids) == 1 || len(ids) > 1 && i < fromFiles {
 			return ids
 		}
 		if len(ids) > 1 {

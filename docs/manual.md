@@ -374,6 +374,19 @@ The files come from two places, one of them is enough:
 - **Assigning** (repertoire/admin): “+” in a cell chooses a file, “⋯” changes kind, name and default or removes the recording from the song.
   “Files without a song” lists everything not assigned yet, with suggestions by file name (“-1HT”, “Karaoke”, “Zweitstimmen” in the name or folder),
   which can be taken over one by one or all at once; “Assign …” there takes one or several songs. Undo and redo work as in the repertoire.
+- **File names:** “Title - Artist.mp3” or “Artist - Title.mp3”, both as in the repertoire. An addition tells the kind, best in brackets behind the title,
+  because it then is in the title of the ID3 tags too. It may also stand at the end of the name or be the name of a subfolder (not the pitch).
+
+  | Kind | Addition | Example |
+  |---|---|---|
+  | Original | none | `Angels - Robbie Williams.mp3` |
+  | Transposed | `-1HT`, `+2HT` | `Angels - Robbie Williams -1HT.mp3` |
+  | Rehearsal/gig | `Probe`, `Proberaum`, `Rehearsal`, `Auftritt`, `Mitschnitt` | `Angels (Probe 12.05.2026) - Robbie Williams.mp3` |
+  | Karaoke | `Karaoke`, `Playback`, `Backing Track`, `Instrumental` | `Angels (Karaoke) - Robbie Williams.mp3`, `Karaoke/Angels - Robbie Williams.mp3` |
+  | Second voice | `Zweitstimme`, `Einzelstimme`, `Stimmen`, `Second Voice`, `Harmony` | `Angels (Zweitstimme Anna) - Robbie Williams.mp3` |
+
+  What else stands in the brackets of a rehearsal or second voice (“12.05.2026”, “Anna”) becomes the name of the recording. “Live” does not count
+  as a gig, because it is usually a published live version.
 - **One file for several songs**, for example two versions of a song: “⋯” at the recording → “Use for other songs too …”, then tick the songs.
   Or “+” at the other song, which also offers the files other songs use. Kind, name and default are set per song; the file is there only once.
 - **Uploading** (repertoire/admin): “Upload MP3s” takes several files at once (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, up to 200 MB each); they

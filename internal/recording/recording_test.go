@@ -19,6 +19,16 @@ func TestGuess(t *testing.T) {
 		"Probe 12-05 Africa.wav":                            {Live, ""},
 		`Lite\Creep (Acoustic) - Radiohead +3HT.mp3`:        {Transposed, "+3HT"},
 		"99 Luftballons - Nena.mp3":                         {Original, ""},
+		"Angels (Probe) - Robbie Williams.mp3":              {Live, ""},
+		"Angels (Probe 12.05.2026) - Robbie Williams.mp3":   {Live, "12.05.2026"},
+		"Auftritte/Angels - Robbie Williams.mp3":            {Live, ""},
+		"Angels (Karaoke) - Robbie Williams -1HT.mp3":       {Karaoke, "-1HT"},
+		"Angels (Karaoke -1HT) - Robbie Williams.mp3":       {Karaoke, "-1HT"},
+		"Angels (Zweitstimme) - Robbie Williams.mp3":        {Voice, ""},
+		"Angels (Zweitstimme Anna) - Robbie Williams.mp3":   {Voice, "Anna"},
+		"Angels (L) (Zweitstimme Anna -1HT) - X.mp3":        {Voice, "Anna -1HT"},
+		"Angels - Robbie Williams Zweitstimme (Anna).mp3":   {Voice, "Anna"},
+		"app:/Zweitstimmen/Angels - Robbie Williams.mp3":    {Voice, ""},
 	} {
 		kind, label := Guess(file)
 		if kind != want[0] || label != want[1] {
@@ -51,6 +61,52 @@ func TestMatch(t *testing.T) {
 		"Atemlos durch die Nacht.mp3":                        {7},
 		"Stimmen/Halleluja (ALTO) - Choir Einzelstimme.mp3":  {8},
 		"-1HT.mp3": nil,
+	} {
+		if got := m.Match(file); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", file, got, want)
+		}
+	}
+}
+
+// The kind can stand behind the title, at the end or in the folder.
+func TestMatchKinds(t *testing.T) {
+	m := NewMatcher([]Song{
+		{1, "Angels", "Robbie Williams", []string{"app:/Angels - Robbie Williams.mp3"}},
+		{2, "Angels (L)", "Robbie Williams", []string{"app:/Angels - Robbie Williams.mp3"}},
+		{3, "Africa", "Toto", nil},
+		{4, "Axel F", "Harold", nil},
+		{5, "Axel F (Instrumental)", "Harold", nil},
+		{6, "Hello (Acoustic)", "Adele", nil},
+		{7, "Hello", "Adele", nil},
+	})
+	for _, kind := range []string{"Probe", "Probe 12.05.2026", "Proberaum", "Auftritt", "Mitschnitt", "Karaoke", "Karaoke Version", "Playback",
+		"Instrumental", "Zweitstimme", "Zweitstimme Anna", "Einzelstimme", "Stimmen", "Probe -1HT"} {
+		for file, want := range map[string][]int64{
+			"Angels (" + kind + ") - Robbie Williams.mp3":  {1, 2},
+			"Robbie Williams - Angels (" + kind + ").mp3":  {1, 2},
+			"Angels - Robbie Williams (" + kind + ").mp3":  {1, 2},
+			"Africa (" + kind + ") - Toto.mp3":             {3},
+			"Africa - Toto " + kind + ".mp3":               {3},
+			"Africa (" + kind + ").mp3":                    {3},
+			"Hello (Acoustic) (" + kind + ") - Adele.mp3":  {6},
+			"Hello (" + kind + ") - Adele -1HT.mp3":        {7},
+			"Unknown (" + kind + ") - Robbie Williams.mp3": nil,
+		} {
+			if got := m.Match(file); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: %v, want %v", file, got, want)
+			}
+		}
+	}
+	for file, want := range map[string][]int64{
+		// The same name as the original, only the folder differs.
+		"app:/Karaoke/Angels - Robbie Williams.mp3":      {1, 2},
+		"app:/Zweitstimmen/Angels - Robbie Williams.mp3": {1, 2},
+		"Lite/Zweitstimmen/Africa - Toto.mp3":            {3},
+		"Proben/Africa.mp3":                              {3},
+		"Probe 12-05 Africa.wav":                         {3},
+		"app:/Lite/Angels - Robbie Williams.mp3":         nil, // a copy
+		"Axel F (Instrumental) - Harold.mp3":             {5}, // part of the title
+		"Axel F (Karaoke) - Harold.mp3":                  {4},
 	} {
 		if got := m.Match(file); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %v, want %v", file, got, want)

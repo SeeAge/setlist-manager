@@ -12,6 +12,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/cloud"
 	"github.com/SeeAge/setlist-manager/internal/db"
 	"github.com/SeeAge/setlist-manager/internal/editor"
+	"github.com/SeeAge/setlist-manager/internal/gcal"
 	"github.com/SeeAge/setlist-manager/internal/lyrics"
 	"github.com/SeeAge/setlist-manager/internal/media"
 	"github.com/SeeAge/setlist-manager/internal/server"
@@ -195,7 +196,11 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (s
 	if client := cloudClient(log); client != nil {
 		sync = cloud.NewSync(client, library, songs)
 	}
-	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", mp3s, "transpose", transposer != nil, "nextcloud", sync != nil)
+	var calendar *gcal.Sync
+	if id, secret := os.Getenv("SV_GOOGLE_CLIENT_ID"), os.Getenv("SV_GOOGLE_CLIENT_SECRET"); id != "" && secret != "" {
+		calendar = gcal.NewSync(gcal.NewClient(id, secret), songs)
+	}
+	log.Info("band opened", "name", name, "db", f.db, "lyrics", f.lyrics, "media", mp3s, "transpose", transposer != nil, "nextcloud", sync != nil, "calendar", calendar != nil)
 	return server.Band{
 		ID: f.id, Name: name,
 		Store:     store,
@@ -206,6 +211,7 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (s
 		Transpose: transposer,
 		Media:     library,
 		Cloud:     sync,
+		Calendar:  calendar,
 		Close: func() error {
 			stop()
 			if transposer != nil {
@@ -214,6 +220,9 @@ func openBand(ctx context.Context, f bandFiles, music musicFolder, demo bool) (s
 			library.Close()
 			if sync != nil {
 				sync.Close()
+			}
+			if calendar != nil {
+				calendar.Close()
 			}
 			select {
 			case <-stopped:

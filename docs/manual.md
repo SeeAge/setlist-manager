@@ -13,6 +13,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 | Name | Address | Purpose |
 |---|---|---|
 | **Gigs** | `#/gigs` | the gigs of the year with times, venue, line-up, technology |
+| **Calendar** | `#/calendar` | the Google calendar of the band with gigs and absences |
 | **Setlists** | `#/editor` | put songs together, print versions |
 | **Vocals** | `#/vocals` | setlist and lyrics at the gig for the singers, offline, foot switch |
 | **Metronome** | `#/metronome` | setlist with tempo and a metronome for each song for the drummer, offline |
@@ -85,6 +86,7 @@ The table shows date, status, occasion, venue, on site, soundcheck, start, lengt
   with the right “See fee and admission of the gigs”; the server does not send them to anybody else.
 - **Setlist:** “Create” leads to a new setlist for this gig, empty or from a template. Gig and setlist share date, start, venue, occasion, length and
   line-up: a change on one side is there on the other. For the setlist, “not known yet” counts as not present. A default name of the setlist follows date and venue.
+- **Calendar:** once a date is entered, the form lists what else is in the [Google calendar of the band](#google-calendar-of-the-band) on that day, such as absences.
 - **Saving** happens at once after every change, with undo and redo for your own changes on this page.
 - **Deleting:** deleting a setlist keeps its gig. A gig can only be deleted when it has no setlist.
 - Everyone signed in may view the gigs, only the roles setlist and admin may edit. Substitutes see only their own gigs: times, venue, address and line-up.
@@ -232,6 +234,7 @@ tile on the overview; buttons in the repertoire and in the lyrics colors lead he
 - **Screen color** (`person.color`): applies to setlists, repertoire, lyrics and the stage.
   Singers with a color get a button in the lyrics editor.
 - **Print color** (`person.print_color`): title color in the print versions; without one the screen color is used.
+- **E-mail** (`person.email`): for the invitations to confirmed gigs, see [Google calendar of the band](#google-calendar-of-the-band). Only visible to those who may edit people.
 - **Saving:** at once after every change. Undo and redo work as in the repertoire, also for colors; each page
   only reverts its own changes.
 - Everyone signed in may view, only the roles repertoire and admin may edit.
@@ -508,6 +511,8 @@ data/android/setlist-manager.apk        optional: the Android app, see docs/andr
     API: `POST /api/bands/<id>/import` starts it, `GET` tells how far it is.
   - **Nextcloud** syncs the MP3s of the band with a folder of a Nextcloud, see [below](#syncing-the-mp3s-with-a-nextcloud). The button is only there with
     an account in the settings (`SV_NEXTCLOUD_URL`).
+  - **Google calendar** connects the band with its calendar, see [below](#google-calendar-of-the-band). The button is only there with
+    a Google app in the settings (`SV_GOOGLE_CLIENT_ID`).
   - **Delete** asks for the name as confirmation and moves the folder to `data/bands/_geloescht/<id>_<time>`.
     It can be restored under “Deleted bands”. The data is only gone for good once this folder is deleted
     by hand. MP3s in the music folder are not touched.
@@ -570,6 +575,46 @@ so the Nextcloud may be on any server.
 - State: “Bands” shows the last sync, files that were left out and errors. What both sides had after the last sync is in `.sync.json` in the folder `audio` of the band.
 - API (admin): `GET /api/bands/<id>/cloud/folders?in=<folder>`, `PUT /api/bands/<id>/cloud` (`folder`, empty = off), `POST` syncs now.
 
+## Google calendar of the band
+
+The gigs are written into an existing Google calendar, for example the one the band already enters its absences in. The page **Calendar** (`#/calendar`) shows all its
+entries, by month, on the phone as a list by day. Absences are still entered in the Google calendar.
+
+### Setting it up
+
+The app needs a Google app of its own, which costs nothing. The names of the pages are those of the [Google Cloud console](https://console.cloud.google.com/); Google changes them now and then.
+
+1. Create a project, then under **APIs & Services → Library** enable the **Google Calendar API**.
+2. Under **Google Auth Platform** fill in **Branding** (name of the app and e-mail addresses) and choose **External** as audience.
+3. Under **Audience** click **Publish app**. As long as the app is in “Testing”, Google ends the access after 7 days. If the button is disabled, something is missing under “Branding”.
+   A check by Google is not needed for this use.
+4. Under **Clients** create a client of the type **Web application** with the redirect URI `https://<address of the app>/api/google/callback`,
+   exactly the address the app is opened with. For a PC: `http://localhost:8080/api/google/callback`.
+5. Enter client ID and secret as `SV_GOOGLE_CLIENT_ID` and `SV_GOOGLE_CLIENT_SECRET` and restart the app. With Docker, recreate the container.
+6. “Bands” → **Google calendar** → **Sign in with Google**, with an account that may change the calendar. The invitations come from this account. Google warns that it has not verified
+   the app: **Advanced → Go to …**, then tick all permissions.
+7. Choose the calendar. Before anything is written, the app shows how many gigs that concerns and on which of their days there are entries already.
+8. Enter the e-mail addresses under “People”.
+
+### What is written
+
+- **Up to three entries per gig:** “On site” until the soundcheck, “Soundcheck” (30 minutes), and the gig with its length, 3 hours if none is entered. Without a start time the gig is an entry for
+  the whole day. Titles are in the language of whoever chose the calendar.
+- **Title of the gig:** `<status>: <occasion> - <venue> (without <missing people>)`. The address is in the location field, the technology in the description. Fee, admission and notes are never sent to Google.
+- **When:** about a minute after the last change to a gig, at most 5 minutes after the first. If Google cannot be reached, the app tries again every 15 minutes. Only gigs from today on are added.
+- **Invitations:** as soon as a gig is confirmed, everybody who takes part and has an e-mail address is invited, substitutes too; people “not known yet” are not. Google sends another mail when time, venue, address or
+  guests change, not for other changes, and never for past gigs. Guests added by hand in Google and all answers are kept.
+- **Gigs confirmed before the calendar was chosen:** their guests are entered without a mail, unless you tick “Also send mails …”.
+- **Cancelled and deleted gigs** disappear from the calendar, and Google tells the guests. A cancelled gig stays under “Gigs”; if its status changes back, it is entered again.
+- The app only changes entries it created. **Changes made to them in Google** are overwritten with the next change to the gig.
+
+### Good to know
+
+- “Bands” shows the last sync and errors, for example when the access was withdrawn; then **Sign in again**. **Disconnect** keeps the entries in the calendar.
+- The access is stored in the database of the band. A copy of the data on another computer only writes into the calendar if the two variables are set there as well, so leave them out for a trial.
+- The entries are visible to everyone signed in to the band except substitutes.
+- API: `GET /api/calendar?from=<date>&to=<date>`; for admins `/api/bands/<id>/calendar` (`PUT` chooses the calendar, `POST` syncs now, `DELETE` disconnects).
+
 ## Configuration (environment variables)
 
 | Variable | Default | Meaning |
@@ -578,6 +623,7 @@ so the Nextcloud may be on any server.
 | `SV_MUSIC_DIR` | `/music` | music folder of all bands (read-only); the subfolder of each band is chosen in the app. Without Docker there is no default |
 | `SV_NEXTCLOUD_URL` | – | Nextcloud to [sync the MP3s](#syncing-the-mp3s-with-a-nextcloud) with, e.g. `https://cloud.example.com` |
 | `SV_NEXTCLOUD_USER` / `SV_NEXTCLOUD_PASSWORD` | – | its user name (not the e-mail address) and an app password |
+| `SV_GOOGLE_CLIENT_ID` / `SV_GOOGLE_CLIENT_SECRET` | – | Google app for the [Google calendar of the band](#google-calendar-of-the-band) |
 | `SV_BANDS_DIR` | `/data/bands` | the bands, one folder each, see [Several bands](#several-bands). The folder above it is the data folder |
 | `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything, but only on the computer itself (`http://localhost:8080`), not from the network |
 | `SV_VIEWER_USER` / `SV_VIEWER_PASSWORD` | `buehne` / empty | optional view-only account for the first band, e.g. for stage devices; also created on the first start |

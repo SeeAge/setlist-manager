@@ -16,7 +16,8 @@ CREATE TABLE person (
     is_active       INTEGER NOT NULL DEFAULT 1,
     notes           TEXT,
     color           TEXT,                           -- #rrggbb: lyrics in people mode, singer color in setlists (NULL = none)
-    print_color     TEXT                            -- #rrggbb: singer color on white paper (print versions; NULL = same as color)
+    print_color     TEXT,                           -- #rrggbb: singer color on white paper (print versions; NULL = same as color)
+    email           TEXT                            -- for invitations to gigs in the Google calendar
 );
 
 -- Roles/instruments of a person (several possible)
@@ -298,6 +299,19 @@ CREATE TABLE gig_participant (
     -- Members: NULL = present, 'open' = not known yet, 'sought' = absent and a substitute is being looked for.
     attendance      TEXT    CHECK (attendance IN ('open','absent','sought')),
     PRIMARY KEY (gig_id, person_id)
+);
+
+-- Entries the app has written into the Google calendar (internal/gcal). Not deleted with the gig, so that the sync finds what to remove.
+CREATE TABLE gcal_event (
+    event_id        TEXT    PRIMARY KEY,            -- at Google
+    gig_id          INTEGER NOT NULL,
+    gig_created     TEXT    NOT NULL,               -- gig.created_at, because the id of a deleted gig may be used again
+    part            TEXT    NOT NULL,               -- 'arrive', 'soundcheck', 'gig'
+    calendar_id     TEXT    NOT NULL,
+    hash            TEXT    NOT NULL,               -- of what was written last, '' = not through yet
+    notice          TEXT    NOT NULL,               -- hash of what guests get a mail about
+    invited         TEXT    NOT NULL,               -- mail addresses the app has entered as guests, with spaces between
+    gig_date        TEXT    NOT NULL
 );
 
 -- ---------------------------------------------------------------------

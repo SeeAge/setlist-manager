@@ -12,6 +12,7 @@ import { tableColumns } from './column-panel.js';
 import { TOOLS, homeLink, setTitle, viewButtons } from './nav.js';
 import { ROLES } from './songbase-core.js';
 import { isoDate } from './core.js';
+import { calendarDay, dayText } from './calendar.js';
 import {
     AUDIENCES, STATES, extraChoices, extraSubstitutes, fieldsOf, gigsOfYear, hoursText, lineup, memberRole, nextAttendance,
     replacementsFor, setAttendance, setReplacement, substituteOf, suggestions, yearsOf,
@@ -62,6 +63,8 @@ export function renderGigs(app, startId) {
     const undo = [], redo = []; // own changes on this page: { id, patch, label }, patch = the former values
     let queue = Promise.resolve(); // one request after the other, each based on the result of the last
     let waiting = 0;
+    let dayNote = ''; // what the calendar has on the new date of a gig
+    const onDay = calendarDay();
 
     const message = h('div', { class: 'message', hidden: true });
     const show = (text, isError) => {
@@ -186,9 +189,10 @@ export function renderGigs(app, startId) {
         status.textContent = t('Saving …##now');
         updateSteps();
         queue = queue.then(async () => {
+            dayNote = '';
             try {
                 const text = await job();
-                if (alive) { show(''); status.textContent = text; }
+                if (alive) { show(dayNote); status.textContent = text; }
             } catch (e) {
                 if (alive) { show(e.message, true); status.textContent = t('Not saved'); }
             }
@@ -221,7 +225,9 @@ export function renderGigs(app, startId) {
 
     const save = (id, patch) => enqueue(async () => {
         const before = await put(id, patch);
-        const label = titleOf(gigs.find(g => g.id === id));
+        const saved = gigs.find(g => g.id === id);
+        const label = titleOf(saved);
+        if (editing && 'date' in before && before.date !== saved.date) dayNote = await dayText(saved.date, id); // the form shows it by itself
         undo.push({ id, patch: before, label });
         if (undo.length > MAX_STEPS) undo.shift();
         redo.length = 0;
@@ -478,6 +484,7 @@ export function renderGigs(app, startId) {
             h('section', {}, h('div', { class: 'sb-fields' },
                 field(t('Date'), dateInput(gig)),
                 choice('state', t('Status'), STATES),
+                onDay.element,
                 text('title', t('Occasion'), 'wide'),
                 text('venue', t('Venue')), !substituteView() && text('kind', t('Kind of event')),
                 text('address', t('Address'), 'wide'),
@@ -568,6 +575,7 @@ export function renderGigs(app, startId) {
         widths.apply();
         panel.dataset.id = gig?.id ?? '';
         if (!gig) { panel.replaceChildren(); return; }
+        if (!substituteView()) onDay.show(gig.date, gig.id);
         panel.replaceChildren(
             h('div', { class: 'sb-panel-head' }, h('h2', {}, titleOf(gig)),
                 h('button', { type: 'button', class: 'icon', title: t('Close (Esc)'), onclick: () => open(null) }, '×')),

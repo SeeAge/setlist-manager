@@ -14,6 +14,8 @@
 //	SV_NEXTCLOUD_URL  Nextcloud to sync the MP3s with, e.g. https://cloud.example.com (default: none). The folder
 //	                  of each band is chosen in the app under "Bands"
 //	SV_NEXTCLOUD_USER, SV_NEXTCLOUD_PASSWORD  its account, with an app password
+//	SV_GOOGLE_CLIENT_ID, SV_GOOGLE_CLIENT_SECRET  OAuth client to write the gigs into a Google calendar (default: none).
+//	                  Each band is connected in the app under "Bands"
 //	SV_BANDS_DIR      the bands, one folder each: <id>/setlist.sqlite (repertoire, gigs, setlists), <id>/setlists,
 //	                  <id>/audio (uploaded MP3s), optional <id>/lyrics (DOCX files for the import)
 //	                  (default "data/bands"; its parent is the data folder)
@@ -30,6 +32,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	_ "time/tzdata" // the time zones of calendars, not in the Docker image
 
 	"github.com/SeeAge/setlist-manager/internal/accounts"
 	"github.com/SeeAge/setlist-manager/internal/server"

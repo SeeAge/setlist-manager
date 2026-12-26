@@ -15,6 +15,11 @@ func registerPersons(mux *http.ServeMux, cfg Band) {
 			httpError(w, http.StatusInternalServerError, err)
 			return
 		}
+		if !identityOf(r).Can(RoleRepertoire) {
+			for i := range list {
+				list[i].Email = nil
+			}
+		}
 		writeJSON(w, http.StatusOK, list)
 	})
 

@@ -1,5 +1,5 @@
 // Administration of the bands (#/bands), for admins: create, rename, delete, restore, choose or take over the MP3 folder.
-import { locale, serverError, t, tn } from './i18n.js';
+import { language, locale, serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
 import { setTitle } from './nav.js';
 import { currentBand, refreshBands, switchBand } from './bands.js';
@@ -14,6 +14,18 @@ function cloudText(c) {
     return [tn(c.files, '{n} file synced', '{n} files synced'), t('last on {date}', { date: at }),
         c.problems.length && t('left out: {files}', { files: c.problems.map(p => `${p.file} (${serverError({ details: p.error })})`).join(', ') })].filter(Boolean).join(' · ');
 }
+/** How writing into the Google calendar is going. */
+function calendarText(c) {
+    if (c.error) return t('sync stopped: {error}', { error: serverError({ details: c.error }) });
+    if (!c.calendar) return t('signed in, no calendar chosen yet');
+    return c.syncAt ? t('last on {date}', { date: new Date(c.syncAt * 1000).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) }) : t('waiting for the first sync …');
+}
+/** Results of the sign-in with Google (internal/server/calendar.go); anything else is the band that was connected. */
+const SIGN_IN_ERRORS = {
+    expired: t('The sign-in with Google took too long or was started elsewhere. Please try again.'),
+    denied: t('The sign-in with Google was cancelled.'),
+    failed: t('The sign-in with Google did not work. Please try again and tick all permissions.'),
+};
 const IMPORT_KEY = 'sv-band-import'; // band whose MP3s this device has started to take over
 const MAX_NAME = 60; // as in internal/server/bandadmin.go
 
@@ -45,7 +57,7 @@ export function renderBands(app) {
         try { state = await api('/api/bands/manage'); } catch (e) {
             list.replaceChildren();
             say(e.message, true);
-            return;
+            return null;
         }
         add.hidden = false;
         music = state.music;
@@ -59,6 +71,7 @@ export function renderBands(app) {
         timer = setTimeout(() => { if (root.isConnected) reload(); }, syncing ? 2000 : 30000);
         deletedList.replaceChildren(...state.deleted.map(deletedRow));
         deleted.hidden = !state.deleted.length;
+        return state;
     }
 
     /** Sends a change and shows the result; false if it failed. */
@@ -92,7 +105,8 @@ export function renderBands(app) {
                 h('span', { class: 'setlist-name' }, b.name, current && t(' (open)')),
                 h('span', { class: 'setlist-meta' }, contents(b)),
                 h('span', { class: 'setlist-meta' }, t('MP3 folder: {folder}', { folder: folderText(b) })),
-                b.cloud?.folder && h('span', { class: 'setlist-meta' }, t('Nextcloud: {folder}', { folder: b.cloud.folder }), ' · ', cloudText(b.cloud))),
+                b.cloud?.folder && h('span', { class: 'setlist-meta' }, t('Nextcloud: {folder}', { folder: b.cloud.folder }), ' · ', cloudText(b.cloud)),
+                b.calendar?.connected && h('span', { class: 'setlist-meta' }, t('Google calendar: {name}', { name: b.calendar.name || '–' }), ' · ', calendarText(b.calendar))),
             h('div', { class: 'setlist-actions' },
                 !current && h('button', { type: 'button', class: 'button', onclick: () => switchBand(b.id) }, t('Open')),
                 h('button', { type: 'button', class: 'button', onclick: () => openNameForm(b) }, t('Rename')),
@@ -101,6 +115,7 @@ export function renderBands(app) {
                     : h('button', { type: 'button', class: 'button', disabled: true, title: t('There is no music folder on the server (SV_HOST_MUSIC). It is not needed: all MP3s are in the app.') }, t('MP3 folder')),
                 (b.folder || b.otherFolder) && h('button', { type: 'button', class: 'button', disabled: Boolean(busy), onclick: () => openImportForm(b) }, t('Take over MP3s')),
                 b.cloud && h('button', { type: 'button', class: 'button', onclick: () => openCloudForm(b) }, t('Nextcloud')),
+                b.calendar && h('button', { type: 'button', class: 'button', onclick: () => openCalendarForm(b) }, t('Google calendar')),
                 b.first ? h('button', { type: 'button', class: 'button danger', disabled: true, title: t('The first band cannot be deleted.') }, t('Delete'))
                     : h('button', { type: 'button', class: 'button danger', onclick: () => openDeleteForm(b) }, t('Delete'))));
     }
@@ -206,6 +221,64 @@ export function renderBands(app) {
         await browser.go(b.cloud.folder || '.');
     }
 
+    async function openCalendarForm(b) {
+        const path = `/api/bands/${b.id}/calendar`;
+        const signIn = h('button', {
+            type: 'button', class: 'button' + (b.calendar.connected ? '' : ' primary'), onclick: async () => {
+                try { location.assign((await api(`${path}/connect`, { method: 'POST', body: { origin: location.origin } })).url); } catch (e) { say(e.message, true); }
+            },
+        }, b.calendar.connected ? t('Sign in again') : t('Sign in with Google'));
+        const heading = h('h2', {}, t('Google calendar of {name}', { name: b.name }));
+        const intro = h('p', {}, t('The gigs from today on are written into the calendar and follow every change within a few minutes. As soon as a gig is confirmed, everybody who takes part and has an e-mail address under “People” is invited.'));
+        if (!b.calendar.connected) {
+            showForm(h('div', { class: 'ed-new' }, heading, intro,
+                h('p', { class: 'hint' }, t('Use an account that may change the calendar. The invitations come from it.')), h('div', { class: 'setlist-actions' }, signIn, cancel())), signIn);
+            return;
+        }
+        const calendar = h('select', { disabled: true }, h('option', { value: '' }, t('Loading …')));
+        const preview = h('div', {});
+        const invite = h('input', { type: 'checkbox' });
+        const use = h('button', { type: 'submit', class: 'button primary', disabled: true }, t('Use this calendar'));
+        const look = async () => {
+            const id = calendar.value;
+            use.disabled = true;
+            preview.replaceChildren(h('p', { class: 'hint' }, id ? t('Loading …') : ''));
+            if (!id) return;
+            try {
+                const p = await api(`${path}/preview?calendar=${encodeURIComponent(id)}`);
+                if (calendar.value !== id) return;
+                const date = d => new Date(d + 'T12:00:00').toLocaleDateString(locale, { dateStyle: 'medium' });
+                preview.replaceChildren(...[
+                    h('p', {}, tn(p.gigs, '{n} gig from today on is in the app.', '{n} gigs from today on are in the app.')),
+                    p.days.length && h('p', {}, t('There are entries on these days already. If one of them is the gig, delete it in the Google calendar, otherwise it is there twice:')),
+                    p.days.length && h('ul', { class: 'cal-preview' }, p.days.map(d => h('li', {}, `${date(d.date)}, ${d.gig || t('Gig without a name')}: ${d.entries.join(' · ')}`))),
+                    p.guests && h('p', {}, h('label', { class: 'check' }, invite, tn(p.guests, 'Also send mails for gigs that are confirmed already ({n} person)', 'Also send mails for gigs that are confirmed already ({n} people)'))),
+                    p.guests && h('p', { class: 'hint' }, t('Without the tick they are entered as guests, but get no mail about it. Later changes and newly confirmed gigs always send mails.')),
+                ].filter(Boolean));
+                use.disabled = false;
+            } catch (e) { preview.replaceChildren(h('p', { class: 'message error' }, e.message)); }
+        };
+        calendar.addEventListener('change', look);
+        showForm(h('form', {
+            class: 'ed-new', onsubmit: e => {
+                e.preventDefault();
+                change(path, { method: 'PUT', body: { calendar: calendar.value, language, invite: invite.checked } }, () => t('The gigs of “{name}” are now being written into the calendar.', { name: b.name }));
+            },
+        }, heading, intro, h('div', { class: 'ed-fields' }, h('label', {}, t('Calendar'), calendar)), preview,
+        h('div', { class: 'setlist-actions' }, use,
+            b.calendar.calendar && h('button', { type: 'button', class: 'button', onclick: () => change(path, { method: 'POST' }, () => t('Calendar synced.')) }, t('Sync now')),
+            signIn,
+            h('button', { type: 'button', class: 'button', onclick: () => change(path, { method: 'DELETE' }, () => t('“{name}” is no longer connected. The entries stay in the calendar.', { name: b.name })) }, t('Disconnect')),
+            cancel())), calendar);
+        try {
+            const list = await api(`${path}/calendars`);
+            calendar.replaceChildren(h('option', { value: '' }, t('please choose')), ...list.map(c => h('option', { value: c.id }, c.name)));
+            calendar.value = list.some(c => c.id === b.calendar.calendar) ? b.calendar.calendar : '';
+            calendar.disabled = false;
+            await look();
+        } catch (e) { calendar.replaceChildren(h('option', { value: '' }, '–')); say(e.message, true); }
+    }
+
     function openImportForm(b) {
         const submit = h('button', { type: 'submit', class: 'button primary' }, t('Take over'));
         showForm(h('form', {
@@ -277,5 +350,12 @@ export function renderBands(app) {
     }
 
     draw();
-    reload();
+    const back = new URLSearchParams(location.hash.split('?')[1]).get('calendar'); // from the sign-in with Google
+    if (back) history.replaceState(null, '', '#/bands');
+    reload().then(state => {
+        if (!back || !root.isConnected) return;
+        if (Object.hasOwn(SIGN_IN_ERRORS, back)) { say(SIGN_IN_ERRORS[back], true); return; }
+        const b = state?.bands.find(x => x.id === back);
+        if (b?.calendar?.connected) openCalendarForm(b);
+    });
 }

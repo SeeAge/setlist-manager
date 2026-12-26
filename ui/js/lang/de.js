@@ -1224,6 +1224,8 @@ const texts = {
     'Original': 'Original',
     'Transposed': 'Transponiert',
     'Rehearsal/gig': 'Probe/Auftritt',
+    'Rehearsal': 'Probe',
+    'Gig##recording': 'Auftritt',
     'Karaoke': 'Karaoke',
     'Assign the files to the songs under “Audio”.': 'Ordne die Dateien den Songs unter „Audio“ zu.',
     'Recording': 'Aufnahme',

@@ -8,7 +8,7 @@ import { columnWidths, deviceWidths } from './column-widths.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, toolButton, viewButtons } from './nav.js';
-import { KINDS, displayPath, filesFor, formatTime, isOwnFile, searchSongs, songsFor, startVolume } from './player-core.js';
+import { KINDS, displayPath, filesFor, formatTime, isOwnFile, searchSongs, shortName, songsFor, startVolume } from './player-core.js';
 import { VOLUME_KEY, icon, setIcon } from './player.js';
 
 const MAX_STEPS = 100;
@@ -363,7 +363,7 @@ export function renderAudio(app) {
     const isPlaying = (song, rec) => playing?.song.id === song.id && playing.rec.mediaId === rec.mediaId;
 
     function recording(song, rec) {
-        const name = rec.label || fileName(rec.path);
+        const name = shortName(rec, song);
         return h('div', { class: 'au-rec' + (isPlaying(song, rec) ? ' current' : '') },
             h('button', {
                 type: 'button', class: 'au-play', disabled: !rec.linked, title: rec.linked ? displayPath(rec.path) : t('File not found: {path}', { path: displayPath(rec.path) }),
@@ -578,7 +578,8 @@ export function renderAudio(app) {
 
     const failed = e => { if (alive && e?.name !== 'AbortError') show(t('“{title}” cannot be played.', { title: playing.song.title }), true); };
     const toggle = () => { if (!playing) return; if (audio.paused) audio.play().catch(failed); else audio.pause(); };
-    const playingName = () => [KINDS[playing.rec.kind], playing.rec.label || fileName(playing.rec.path)].join(' · ');
+    // The whole file name, as touch screens cannot show it by hovering over the short one.
+    const playingName = () => [KINDS[playing.rec.kind], fileName(playing.rec.path)].join(' · ');
     function play(song, rec) {
         if (isPlaying(song, rec)) { toggle(); return; }
         // Another recording of the same song goes on at the same place, to compare them.

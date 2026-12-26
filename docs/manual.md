@@ -364,6 +364,10 @@ speaks the read-only part of that protocol under `/rest/` (`internal/server/play
 A table of the repertoire with one column per kind of recording: **original**, **transposed** (the original in the key of the band),
 **rehearsal/gig**, **karaoke** and **second voice**. A cell can hold several recordings.
 
+The title stands on the left, so the columns only show what else the file name says: the pitch and what is in round brackets (“Live”, “Short”, “-1HT”),
+otherwise “Original”. Rehearsals and gigs say which of the two they are, by the file name or its folder. Hovering over a recording shows the whole file name,
+and so does the player bar. A name given to the recording with “⋯” is shown instead.
+
 The files come from two places, one of them is enough:
 
 - **In the app:** uploaded here or taken over from the MP3 folder (“Bands” → “Take over MP3s”), stored in the folder `audio` of the band

@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenAudio, filesFor, recordingName, searchSongs, songsFor, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, passage, passageStep, nextPassageName, formatTenths } from '../ui/js/player-core.js';
+import { chosenAudio, filesFor, recordingName, searchSongs, shortName, songsFor, buildTracks, nextAfterEnd, previousIndex, formatTime, formatBytes, startVolume, passage, passageStep, nextPassageName, formatTenths } from '../ui/js/player-core.js';
 
 const a = (url, size = 1) => ({ url, size });
 const entries = [
@@ -115,4 +115,35 @@ test('a file can be assigned to several songs', () => {
     assert.deepEqual(filesFor(songs[1], free, songs).map(f => f.path), ['Zombie.mp3', 'Survive live.mp3', 'Angels.mp3']);
     assert.deepEqual(songsFor({ path: 'Survive.mp3', songs: [] }, songs).map(s => s.id), [3, 1]);
     assert.deepEqual(songsFor({ path: 'Zombie.mp3', songs: [2] }, songs).map(s => s.id), [2, 1, 3]);
+});
+
+test('short names on the audio page leave out title, artist and kind', () => {
+    const song = { title: 'Angels', artist: 'Robbie Williams' };
+    for (const [kind, path, want, label, other] of [
+        ['original', 'Angels - Robbie Williams.mp3', 'Original'],
+        ['original', 'app:/Angels (Radio Cut) - Robbie Williams.mp3', 'Radio Cut'],
+        ['original', 'Angels (Live) (Short) - Robbie Williams.mp3', 'Live · Short'],
+        ['original', 'Angels (Robbie Williams).mp3', 'Original'],
+        ['original', 'Angels (Duett).mp3', 'Original', '', { title: 'Angels (Duett)' }],
+        ['original', 'Live Is Life (Live).mp3', 'Live', '', { title: 'Live Is Life' }],
+        ['original', "(I Can't Get No) Satisfaction.mp3", 'Original', '', { title: 'I Can’t Get No Satisfaction' }],
+        ['transposed', 'Angels - Robbie Williams -1HT.mp3', '-1HT', '-1HT'],
+        ['transposed', 'Angels (Short) - Robbie Williams −1 HT.mp3', '-1HT · Short', '-1HT'],
+        ['transposed', 'Angels tiefer.mp3', 'Transponiert'],
+        ['live', 'Angels (Probe) - Robbie Williams.mp3', 'Probe'],
+        ['live', 'Angels (Probe 12.05.2026).mp3', 'Probe · 12.05.2026', '12.05.2026'],
+        ['live', 'Angels (Gig 2026-05-12 -1HT).mp3', 'Auftritt · -1HT · 2026-05-12', '2026-05-12 -1HT'],
+        ['live', 'Angels (Short) - Probe Mai.mp3', 'Probe · Mai · Short', 'Mai'],
+        ['live', 'Auftritte/2026/Angels.mp3', 'Auftritt'],
+        ['live', 'Auftritte/Angels (Probe).mp3', 'Probe'],
+        ['live', 'Probe und Auftritt/Angels.mp3', 'Probe/Auftritt'],
+        ['live', 'Angels (Mitschnitt).mp3', 'Mitschnitt'],
+        ['live', 'Proberaum/Angels.mp3', 'Probe · mit Anna', 'mit Anna'],
+        ['live', 'Proberaum/Angels.mp3', 'Probe im Mai', 'Probe im Mai'],
+        ['karaoke', 'Angels (Karaoke) - Robbie Williams.mp3', 'Original'],
+        ['karaoke', 'Karaoke/Angels (Karaoke Version) -1HT.mp3', '-1HT', '-1HT'],
+        ['karaoke', 'Angels (Karaoke -1HT).mp3', '-1HT', '-1HT'],
+        ['voice', 'Angels (Zweitstimme Anna -1HT).mp3', '-1HT · Anna', 'Anna -1HT'],
+        ['voice', 'Zweitstimmen/Angels.mp3', 'Zweitstimme'],
+    ]) assert.equal(shortName({ kind, path, label }, other || song), want, `${kind}: ${path}`);
 });

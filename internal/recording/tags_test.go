@@ -25,6 +25,7 @@ func TestTags(t *testing.T) {
 		"Purple Rain - Second Voice Anna.mp3":         {"Purple Rain (Second Voice Anna)", "Prince"},
 		"Purple Rain (Gig 2026-05-12).mp3":            {"Purple Rain (Gig 2026-05-12)", "Prince"},
 		"Somebody - Harmony Hall.mp3":                 {"Somebody", "Harmony Hall"},
+		"Purple Rain (Akustik).mp3":                   {"Purple Rain (Akustik)", "Prince"},
 		"Nothing (Karaoke).mp3":                       {},
 		"Rock Medley (A, B) -2HT.mp3":                 {"Rock Medley (A, B) -2HT", "The Band"},
 		"Kwabs - Walk (Cover by Angels).mp3":          {"Walk (Cover by Angels)", "Kwabs"},

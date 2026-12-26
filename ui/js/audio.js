@@ -441,7 +441,7 @@ export function renderAudio(app) {
             h('p', {}, t('German additions count too: Probe, Proberaum, Auftritt, Mitschnitt, Zweitstimme, Einzelstimme, Stimmen.')),
             h('ul', {}, [
                 t('Without the artist: enough for rehearsals, gigs, karaoke and second voices, if only one song in the repertoire has the title.'),
-                t('Versions of a song keep their own addition: Angels (Acoustic) (Karaoke).mp3'),
+                t('Versions of a song keep their own addition: Angels (Acoustic) (Karaoke).mp3. If the repertoire has no such version, the song without a version is suggested.'),
                 t('A date or name in the brackets of a rehearsal, gig or second voice becomes the name of the recording.'),
                 t('A subfolder such as “Karaoke” works as well, but is not in the ID3 title. The pitch (-1HT) has to be in the file name.'),
                 t('“Live” does not count as a gig, because it is usually a published live version.'),

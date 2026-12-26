@@ -21,7 +21,8 @@ const stagePrefix = "e"
 
 func parseStageID(id string) (int64, bool) {
 	rest, ok := strings.CutPrefix(id, stagePrefix)
-	if !ok {
+	// Up to 10 digits as in isEditorSetlist (ui/js/core.js): the random ID of an uploaded CSV has 12 hex digits and can be "e12345678901".
+	if !ok || len(rest) > 10 {
 		return 0, false
 	}
 	n, err := strconv.ParseInt(rest, 10, 64)

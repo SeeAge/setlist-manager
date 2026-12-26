@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,6 +53,37 @@ func call(t *testing.T, srv *httptest.Server, user, pass, method, path, body str
 	var out map[string]any
 	json.NewDecoder(res.Body).Decode(&out)
 	return res.StatusCode, out
+}
+
+// The random ID of an uploaded CSV can look like that of a setlist from the editor.
+func TestUploadedSetlistWithEditorLikeID(t *testing.T) {
+	d, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	dir := t.TempDir()
+	const id = "e12345678901"
+	if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(`{"id":"`+id+`","name":"Gig","entries":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, _ := setlist.NewStore(dir)
+	h, err := New(Config{Bands: []Band{{ID: "first-band", Store: store, Editor: editor.NewStore(d), Lyrics: NewLyrics(t.TempDir(), nil)}},
+		UI: fstest.MapFS{"index.html": {Data: []byte("x")}, "sw.js": {Data: []byte("x")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct {
+		method string
+		want   int
+	}{{"GET", 200}, {"DELETE", 204}, {"GET", 404}} {
+		if rec := do(h, httptest.NewRequest(x.method, "/api/setlists/"+id, nil)); rec.Code != x.want {
+			t.Errorf("%s: %d %s, want %d", x.method, rec.Code, rec.Body, x.want)
+		}
+	}
+	if rec := do(h, httptest.NewRequest("DELETE", "/api/setlists/e12", nil)); rec.Code != 400 {
+		t.Errorf("from the editor: %d, want 400", rec.Code)
+	}
 }
 
 func TestPrintColumnsAPI(t *testing.T) {

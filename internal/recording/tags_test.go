@@ -17,6 +17,8 @@ func TestTags(t *testing.T) {
 		"Purple Rain - Prince (short) -1HT (2).mp3":   {"Purple Rain (short) -1HT", "Prince"},
 		"Purple Rain – Prince (feat. X).mp3":          {"Purple Rain", "Prince (feat. X)"},
 		"Angels - Robbie Williams - Karaoke.mp3":      {"Angels (Karaoke)", "Robbie Williams"},
+		"Angels (Karaoke) - Robbie Williams.mp3":      {"Angels (Karaoke)", "Robbie Williams"},
+		"Robbie Williams - Angels (Probe) -1HT.mp3":   {"Angels (Probe) -1HT", "Robbie Williams"},
 		"Rock Medley (A, B) -2HT.mp3":                 {"Rock Medley (A, B) -2HT", "The Band"},
 		"Kwabs - Walk (Cover by Angels).mp3":          {"Walk (Cover by Angels)", "Kwabs"},
 		"Unknown - Nobody.mp3":                        {"Unknown", "Nobody"}, // as most files

@@ -59,6 +59,7 @@ export function renderAudio(app) {
     const picker = h('input', { type: 'file', multiple: true, accept: AUDIO_TYPES, hidden: true, onchange: () => { const list = [...picker.files]; picker.value = ''; uploadAll(list); } });
     const uploadBtn = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => picker.click() }, t('Upload MP3s'));
     const tagsBtn = h('button', { type: 'button', class: 'button', hidden: true, title: t('Set title and artist in the MP3s from the file names'), onclick: () => tagsDialog() }, t('ID3 tags …'));
+    const namesBtn = h('button', { type: 'button', class: 'button', hidden: true, title: t('How to name files so that the app recognizes song and kind'), onclick: () => namesDialog() }, t('File names …'));
     const syncBtn = h('button', { type: 'button', class: 'button', hidden: true, title: t('Sync the MP3s with the Nextcloud now'), onclick: () => syncCloud() }, t('Sync Nextcloud'));
     const body = h('tbody');
     const table = h('table', { class: 'au-table', hidden: true },
@@ -67,7 +68,7 @@ export function renderAudio(app) {
     const unassigned = h('div');
 
     function updateSteps() {
-        undoBtn.hidden = redoBtn.hidden = !editable;
+        undoBtn.hidden = redoBtn.hidden = namesBtn.hidden = !editable;
         undoBtn.disabled = busy || !undo.length;
         redoBtn.disabled = busy || !redo.length;
         uploadBtn.hidden = tagsBtn.hidden = !canUpload;
@@ -422,6 +423,33 @@ export function renderAudio(app) {
 
     // ------------------------------------------------------------ dialogs
 
+    /** How to name files, the rules of internal/recording. The additions of both languages count, those of the app come first. */
+    function namesDialog() {
+        const rows = [
+            ['original', t('none##addition'), 'Angels - Robbie Williams.mp3'],
+            ['transposed', t('-1HT, +2HT (semitones)'), 'Angels - Robbie Williams -1HT.mp3'],
+            ['live', t('Rehearsal, Gig'), t('Angels (Rehearsal 2026-05-12) - Robbie Williams.mp3')],
+            ['karaoke', t('Karaoke, Playback, Backing Track, Instrumental'), 'Angels (Karaoke) - Robbie Williams.mp3'],
+            ['voice', t('Second Voice, 2nd Voice, Single Voice, Harmony'), t('Angels (Second Voice Anna) - Robbie Williams.mp3')],
+        ];
+        openDialog(t('How to name the files'), '', null,
+            h('p', {}, t('Title and artist as in the repertoire, in either order:'), ' ', h('code', {}, t('Title - Artist.mp3'))),
+            h('p', {}, t('An addition tells the type. It is best in brackets behind the title, because it then is in the title of the ID3 tags too.')),
+            h('table', { class: 'au-names' },
+                h('thead', {}, h('tr', {}, [t('Type'), t('Addition'), t('Example')].map(name => h('th', { scope: 'col' }, name)))),
+                h('tbody', {}, rows.map(([kind, addition, example]) => h('tr', {}, h('th', { scope: 'row' }, KINDS[kind]), h('td', {}, addition), h('td', {}, h('code', {}, example)))))),
+            h('p', {}, t('German additions count too: Probe, Proberaum, Auftritt, Mitschnitt, Zweitstimme, Einzelstimme, Stimmen.')),
+            h('ul', {}, [
+                t('Without the artist: enough for rehearsals, gigs, karaoke and second voices, if only one song in the repertoire has the title.'),
+                t('Versions of a song keep their own addition: Angels (Acoustic) (Karaoke).mp3'),
+                t('A date or name in the brackets of a rehearsal, gig or second voice becomes the name of the recording.'),
+                t('A subfolder such as “Karaoke” works as well, but is not in the ID3 title. The pitch (-1HT) has to be in the file name.'),
+                t('“Live” does not count as a gig, because it is usually a published live version.'),
+                t('File types: MP3, M4A, AAC, OGG, OPUS, WAV and FLAC. Only MP3s get ID3 tags; M4A and AAC cannot be transposed.'),
+            ].map(text => h('li', {}, text))));
+    }
+
+    /** Without submitText the dialog only shows something and has just a button to close it. */
     function openDialog(title, submitText, onSubmit, ...content) {
         const close = () => { dialog.close(); dialog.remove(); };
         const submit = h('button', { type: 'submit', class: 'button primary' }, submitText);
@@ -437,11 +465,12 @@ export function renderAudio(app) {
                 error.hidden = message.hidden;
             },
         }, h('h2', {}, title), content.flat(), error,
-        h('div', { class: 'au-buttons' }, submit,
-            h('button', { type: 'button', class: 'button', onclick: close }, t('Cancel')))));
+        h('div', { class: 'au-buttons' }, submitText && submit,
+            h('button', { type: 'button', class: 'button', onclick: close }, submitText ? t('Cancel') : t('Close')))));
         dialog.addEventListener('cancel', () => dialog.remove()); // Esc
         app.append(dialog);
         dialog.showModal();
+        if (!submitText) dialog.scrollTop = 0; // the focus is on the button at its end
         return close;
     }
     const kindSelect = value => h('select', {}, Object.entries(KINDS).map(([k, name]) => h('option', { value: k, selected: k === value }, name)));
@@ -596,7 +625,7 @@ export function renderAudio(app) {
         h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('practice', TOOLS.practice.href, `${TOOLS.practice.icon} ${TOOLS.practice.name}`),
             h('h1', {}, TOOLS.audio.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message, unassigned,
-        h('div', { class: 'au-tools' }, search, count, widths.reset, syncBtn, tagsBtn, uploadBtn, picker),
+        h('div', { class: 'au-tools' }, search, count, widths.reset, namesBtn, syncBtn, tagsBtn, uploadBtn, picker),
         h('div', { class: 'au-scroll' }, table),
         bar));
     setTitle(TOOLS.audio.name);

@@ -442,7 +442,7 @@ At the top: clock, remaining time up to the reserve (without songs marked as res
 Breaks from the editor are stops of their own with a break card instead of lyrics. The lyrics view also shows the time since the start of the song. The screen stays on (Wake Lock).
 
 In Vocals, Metronome and Keyboard every singer has their own color in the singer column, the “&” between them is neutral.
-The title of a duet is divided in the colors of its singers, without “(Duet)” or “(Duett)”; Vocals also marks it with “Duet”. Several singers without the duet
+The title of a duet is divided in the colors of its singers, without “(Duet)” or “(Duett)”, and “Duet” follows it. Several singers without the duet
 mark in the repertoire (lead voice and backing vocals) keep the title in the color of the first one.
 
 ### Columns of the live views

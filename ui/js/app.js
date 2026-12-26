@@ -380,8 +380,8 @@ async function renderStage(id, tool, at = null) {
 
     // Every singer in their own color, the "&" between them neutral.
     const singerNames = e => singerParts(settings, e?.singer).map(p => h('span', p.color ? { style: { color: p.color } } : { class: 'singer-and' }, singerText(p.text)));
-    // The title of a duet is divided in the colors of its singers. Vocals marks it in words too.
-    const duetTag = e => !metro && !keys && e?.duet && h('span', { class: 'duet-tag' }, t('Duet'));
+    // The title of a duet is divided in the colors of its singers, and a mark follows it.
+    const duetTag = () => h('span', { class: 'duet-tag' }, t('Duet'));
     const titleText = (e, title) => e?.duet ? titleParts(settings, title, e).map(p => h('span', { style: { color: p.color } }, p.text)) : title;
 
     // --- Setlist view (MainPage of the MAUI app)
@@ -402,8 +402,8 @@ async function renderStage(id, tool, at = null) {
     function cell(key, e) {
         const cls = 'col-' + key;
         if (key === 'title') return h('span', { class: 'col-song' },
-            h('span', { class: 'song-name' }, titleText(e, rowText(e)), keys && hasSheet(e) && h('span', { class: 'has-sheet', title: t('with sheet music') }, ' ♩')),
-            duetTag(e),
+            h('span', { class: 'song-name' + (e.duet ? ' duet' : '') }, titleText(e, rowText(e)), keys && hasSheet(e) && h('span', { class: 'has-sheet', title: t('with sheet music') }, ' ♩')),
+            e.duet && duetTag(),
             h('span', { class: 'gap-tag', hidden: true }, GAP_LABEL[tool]));
         if (key === 'singer') return h('span', { class: `col ${cls}` }, singerNames(e));
         const text = String(STAGE_COLUMNS[key].value(e) ?? '');
@@ -533,21 +533,21 @@ async function renderStage(id, tool, at = null) {
 
     // --- Lyrics view (Lyrics page of the MAUI app)
     const lyrClock = h('span'), lyrRemaining = h('span', { class: 'bar-remaining' }), lyrEta = h('span');
-    const nowSong = h('span', { class: 'song' }), nowSinger = h('span', { class: 'singer' });
-    const nextSong = h('span', { class: 'song' }), nextSinger = h('span', { class: 'singer' });
+    const nowSong = h('span', { class: 'song' }), nowDuet = duetTag(), nowSinger = h('span', { class: 'singer' });
+    const nextSong = h('span', { class: 'song' }), nextDuet = duetTag(), nextSinger = h('span', { class: 'singer' });
     const nextGap = h('span', { class: 'gap-tag', hidden: true }, GAP_LABEL[tool]);
     const lyricsBody = h('div', { class: 'stage-scroll lyrics-body' + (metro ? ' metro-body' : '') });
     const lyricsView = h('div', { class: 'stage-view lyrics-view', hidden: true },
         h('div', { class: 'stage-bar' },
             lyrClock, lyrRemaining, lyrEta, zoomControls('lyrics')),
         h('div', { class: 'lyrics-info', onclick: () => { nav.close(); update(); } },
-            h('span', { class: 'label' }, t('Now:')), nowSong, nowSinger),
+            h('span', { class: 'label' }, t('Now:')), nowSong, nowDuet, nowSinger),
         lyricsBody,
         // The way back sits at the bottom left, like in the setlist view. The rest of the row leads to the next song.
         h('div', { class: 'lyrics-info next', onclick: () => { nav.forward(); update(); } },
             h('button', { class: 'button primary', title: t('Back to the setlist (Esc)'), 'aria-label': t('Back to the setlist'), onclick: e => { e.stopPropagation(); lyricsClosedAt = Date.now(); nav.close(); update(); } },
                 t('← Setlist')),
-            h('span', { class: 'label' }, t('Next:')), nextSong, nextGap, nextSinger));
+            h('span', { class: 'label' }, t('Next:')), nextSong, nextDuet, nextGap, nextSinger));
 
     const stage = h('div', { class: 'stage' }, listView, lyricsView);
     app.replaceChildren(stage);
@@ -624,12 +624,17 @@ async function renderStage(id, tool, at = null) {
             const next = metro ? setlist.entries.slice(nav.position + 1).find(isMetronomeStop) : nav.next;
             // Title like the MAUI app: the lyrics file name ("Titel, Interpret").
             nowSong.replaceChildren(...[titleText(cur, metro || keys ? cur.songName : cur.lyricsFileName || cur.songName)].flat());
-            nowSinger.replaceChildren(...[singerNames(cur), duetTag(cur) || []].flat());
+            nowSinger.replaceChildren(...singerNames(cur));
+            for (const [e, song, tag] of [[cur, nowSong, nowDuet], [next, nextSong, nextDuet]]) {
+                song.classList.toggle('duet', !!e?.duet);
+                song.parentElement.classList.toggle('duet', !!e?.duet);
+                tag.hidden = !e?.duet;
+            }
             nowSong.style.color = nowSinger.style.color = singerColor(settings, cur.singer);
             nextSong.replaceChildren(...[next ? titleText(next, rowText(next)) : ''].flat());
             nextGap.hidden = !lacksData(next);
             if (metro) nextSinger.textContent = isSong(next) ? `${formatBpm(entryConfig(next).bpm)} BPM` : '';
-            else nextSinger.replaceChildren(...[singerNames(next), duetTag(next) || []].flat());
+            else nextSinger.replaceChildren(...singerNames(next));
             if (keys) {
                 nowSinger.append(...transposeInfo(cur, true));
                 nextSinger.append(...transposeInfo(next, false));

@@ -11,6 +11,9 @@ import { TOOLS, homeLink, repertoireLink, setTitle, toolButton, viewButtons } fr
 import { KINDS, displayPath, filesFor, formatTime, isOwnFile, searchSongs, shortName, songsFor, startVolume } from './player-core.js';
 import { VOLUME_KEY, icon, setIcon } from './player.js';
 
+// Which songs the table shows, kept while the app is open: active, inactive (no longer in the repertoire), all.
+let shownSongs = 'active';
+
 const MAX_STEPS = 100;
 const MAX_FILES = 100; // shown at once when choosing a file
 
@@ -55,6 +58,9 @@ export function renderAudio(app) {
     const undoBtn = h('button', { type: 'button', class: 'button small', hidden: true, onclick: () => stepBack(true) }, t('↶ Undo'));
     const redoBtn = h('button', { type: 'button', class: 'button small', hidden: true, onclick: () => stepBack(false) }, t('↷ Redo'));
     const search = h('input', { type: 'search', class: 'sb-search', placeholder: t('Search: title, artist, file'), 'aria-label': t('Search: title, artist, file'), oninput: () => draw() });
+    const statusSel = h('select', { title: t('Status'), 'aria-label': t('Status'), onchange: () => { shownSongs = statusSel.value; draw(); } },
+        [['active', t('in the repertoire')], ['inactive', t('no longer in the repertoire')], ['all', t('all')]]
+            .map(([value, name]) => h('option', { value, selected: value === shownSongs }, name)));
     const count = h('span', { class: 'hint' });
     const picker = h('input', { type: 'file', multiple: true, accept: AUDIO_TYPES, hidden: true, onchange: () => { const list = [...picker.files]; picker.value = ''; uploadAll(list); } });
     const uploadBtn = h('button', { type: 'button', class: 'button primary', hidden: true, onclick: () => picker.click() }, t('Upload MP3s'));
@@ -360,6 +366,9 @@ export function renderAudio(app) {
 
     // ------------------------------------------------------------ table
 
+    /** Marks a song that is no longer in the repertoire, where it stands among the others. */
+    const formerTag = song => song.active ? [] : [' ', h('span', { class: 'tag au-former' }, t('no longer in the repertoire'))];
+
     const isPlaying = (song, rec) => playing?.song.id === song.id && playing.rec.mediaId === rec.mediaId;
 
     function recording(song, rec) {
@@ -375,13 +384,13 @@ export function renderAudio(app) {
     }
 
     function draw() {
-        const active = songs.filter(s => s.active);
-        const rows = searchSongs(active, search.value);
-        count.textContent = rows.length === active.length ? tn(rows.length, '{n} song', '{n} songs') : t('{n} of {total} songs', { n: rows.length, total: active.length });
+        const shown = songs.filter(s => shownSongs === 'all' || s.active === (shownSongs === 'active'));
+        const rows = searchSongs(shown, search.value);
+        count.textContent = rows.length === shown.length ? tn(rows.length, '{n} song', '{n} songs') : t('{n} of {total} songs', { n: rows.length, total: shown.length });
         table.hidden = false;
         widths.apply();
         body.replaceChildren(...rows.map(song => h('tr', {},
-            h('th', { scope: 'row', title: song.artist }, song.title),
+            h('th', { scope: 'row', title: song.artist }, song.title, shownSongs === 'all' && formerTag(song)),
             Object.keys(KINDS).map(kind => {
                 const recs = song.recordings.filter(r => r.kind === kind).map(r => recording(song, r));
                 recs.push(...jobs.filter(j => inWork(j) && j.arrangementId === song.id && j.kind === kind)
@@ -399,7 +408,6 @@ export function renderAudio(app) {
     /** Files of the MP3 folder without a song. Most of them can be told by their name, those are assigned in one go. */
     function drawUnassigned() {
         if (!editable || !files?.length) { unassigned.replaceChildren(); return; }
-        const title = id => songs.find(s => s.id === id)?.title;
         const entries = f => f.songs.map(id => ({ arrangementId: id, path: f.path, kind: f.kind, label: f.label || '' }));
         const known = files.filter(f => f.songs.length);
         const open = showFiles || unassigned.querySelector('details')?.open;
@@ -407,7 +415,7 @@ export function renderAudio(app) {
         const row = f => h('li', {},
             h('div', { class: 'au-file' },
                 h('span', { class: 'au-path' }, displayPath(f.path), isOwnFile(f.path) && canUpload && [' ', h('span', { class: 'tag' }, t('uploaded'))]),
-                f.songs.length > 0 && h('span', { class: 'au-guess' }, '→ ', f.songs.map(title).join(', '), ' · ', KINDS[f.kind], f.label ? ` · ${f.label}` : '')),
+                f.songs.length > 0 && h('span', { class: 'au-guess' }, '→ ', f.songs.map(id => songs.find(s => s.id === id)).filter(Boolean).flatMap((s, i) => [i > 0 && ', ', s.title, ...formerTag(s)]), ' · ', KINDS[f.kind], f.label ? ` · ${f.label}` : '')),
             h('span', { class: 'au-actions' },
                 f.songs.length > 0 && h('button', { type: 'button', class: 'button small', onclick: () => assign(fileName(f.path), entries(f)) }, t('Assign')),
                 h('button', { type: 'button', class: 'button small', onclick: () => addDialog({ file: f }) }, f.songs.length ? t('Other …') : t('Assign …')),
@@ -526,7 +534,7 @@ export function renderAudio(app) {
             h('span', {}, displayPath(f.path), f.usedBy.length > 0 && h('span', { class: 'hint au-used' }, t('Used by: {songs}', { songs: f.usedBy.join(', ') }))));
         const songRow = s => h('label', {},
             h('input', { type: 'checkbox', checked: checked.has(s), onchange: e => { if (e.target.checked) checked.add(s); else checked.delete(s); } }),
-            h('span', {}, s.title, s.artist && h('span', { class: 'hint au-used' }, s.artist)));
+            h('span', {}, s.title, formerTag(s), s.artist && h('span', { class: 'hint au-used' }, s.artist)));
         function drawList() {
             const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
             const text = song ? f => [displayPath(f.path), ...f.usedBy].join(' ') : s => `${s.title} ${s.artist}`;
@@ -626,7 +634,7 @@ export function renderAudio(app) {
         h('header', { class: 'home-header' }, homeLink(), !substituteView() && repertoireLink(), toolButton('practice', TOOLS.practice.href, `${TOOLS.practice.icon} ${TOOLS.practice.name}`),
             h('h1', {}, TOOLS.audio.name), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), viewButtons()),
         message, unassigned,
-        h('div', { class: 'au-tools' }, search, count, widths.reset, namesBtn, syncBtn, tagsBtn, uploadBtn, picker),
+        h('div', { class: 'au-tools' }, search, statusSel, count, widths.reset, namesBtn, syncBtn, tagsBtn, uploadBtn, picker),
         h('div', { class: 'au-scroll' }, table),
         bar));
     setTitle(TOOLS.audio.name);

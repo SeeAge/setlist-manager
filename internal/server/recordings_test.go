@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -102,6 +103,21 @@ func TestRecordings(t *testing.T) {
 	if js, _ := json.Marshal(free); string(js) != `[{"path":"Black Velvet - Alannah Myles.mp3","kind":"original","songs":[3]},{"path":"Something else.mp3","kind":"original","songs":[]},{"path":"Karaoke/Black Velvet (Karaoke).mp3","kind":"karaoke","songs":[3]}]` {
 		t.Fatalf("unassigned: %s", js)
 	}
+
+	// A song that is no longer in the repertoire is suggested, too, unless one that still is fits.
+	d.Exec(`UPDATE arrangement SET is_active = 0 WHERE id = 3`)
+	var former []editor.UnassignedFile
+	req("buehne", "view", "GET", "/api/recordings/unassigned", "", &former)
+	if len(former) != 3 || !slices.Equal(former[0].Songs, []int64{3}) {
+		t.Fatalf("no longer in the repertoire: %+v", former)
+	}
+	d.Exec(`INSERT INTO arrangement(id, song_id, stage_title) SELECT 9000, song_id, stage_title || ' ' FROM arrangement WHERE id = 3`)
+	req("buehne", "view", "GET", "/api/recordings/unassigned", "", &former)
+	if !slices.Equal(former[0].Songs, []int64{9000}) {
+		t.Fatalf("in the repertoire first: %+v", former)
+	}
+	d.Exec(`DELETE FROM arrangement WHERE id = 9000`)
+	d.Exec(`UPDATE arrangement SET is_active = 1 WHERE id = 3`)
 
 	add := `[{"arrangementId":3,"path":"Black Velvet - Alannah Myles.mp3","kind":"original"},{"arrangementId":3,"path":"Karaoke/Black Velvet (Karaoke).mp3","kind":"karaoke","label":" with choir "}]`
 	if status, _ := req("buehne", "view", "POST", "/api/recordings", add, nil); status != 403 {

@@ -186,12 +186,12 @@ export function filesFor(song, unassigned, songs) {
     return [...free, ...used.values()].sort((a, b) => b.related - a.related); // stable
 }
 
-/** Songs a file can be assigned to: suggested ones first, then other versions of songs that use it. */
+/** Songs a file can be assigned to: suggested ones first, then other versions of songs that use it, those no longer in the repertoire last. */
 export function songsFor(file, songs) {
     const uses = s => s.recordings.some(r => r.path === file.path && r.linked);
     const versions = new Set(songs.filter(uses).map(s => s.songId));
-    const rank = s => file.songs.includes(s.id) ? 0 : versions.has(s.songId) ? 1 : 2;
-    return songs.filter(s => s.active && !uses(s)).sort((a, b) => rank(a) - rank(b));
+    const rank = s => file.songs.includes(s.id) ? 0 : versions.has(s.songId) ? 1 : s.active ? 2 : 3;
+    return songs.filter(s => !uses(s)).sort((a, b) => rank(a) - rank(b));
 }
 
 /** 0:00 / 1:02:03 */

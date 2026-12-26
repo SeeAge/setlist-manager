@@ -114,7 +114,8 @@ test('a file can be assigned to several songs', () => {
         [['Survive live.mp3', []], ['Survive.mp3', ['I Will Survive', 'Old']], ['Zombie.mp3', []], ['Angels.mp3', ['Angels']]]);
     assert.deepEqual(filesFor(songs[1], free, songs).map(f => f.path), ['Zombie.mp3', 'Survive live.mp3', 'Angels.mp3']);
     assert.deepEqual(songsFor({ path: 'Survive.mp3', songs: [] }, songs).map(s => s.id), [3, 1]);
-    assert.deepEqual(songsFor({ path: 'Zombie.mp3', songs: [2] }, songs).map(s => s.id), [2, 1, 3]);
+    assert.deepEqual(songsFor({ path: 'Zombie.mp3', songs: [2] }, songs).map(s => s.id), [2, 1, 3, 4]); // no longer in the repertoire: last
+    assert.deepEqual(songsFor({ path: 'Old.mp3', songs: [4] }, songs).map(s => s.id), [4, 1, 2, 3]);
 });
 
 test('short names on the audio page leave out title, artist and kind', () => {

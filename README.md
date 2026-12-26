@@ -17,9 +17,12 @@ PCs, tablets and phones, and there is an Android app for practicing. The live vi
 ### Planning setlists
 
 The gigs of the year are kept in one table with times, venue, line-up and technology. A setlist takes all of that from its gig.
-The gigs can be written into the **Google calendar** of the band, which invites everybody who takes part; absences entered there show up when planning a gig.
 
 ![Table of the gigs of a year with status, times, line-up and setlist](docs/images/gigs.png)
+
+The gigs can be written into the **Google calendar** of the band, which invites everybody who takes part; absences entered there show up when planning a gig.
+
+![Calendar of a month with gigs, rehearsals and absences](docs/images/calendar.png)
 
 Type songs (with autocompletion) or drag them in. The editor keeps track of length, breaks and
 clock times, picks the singers depending on who is present, and points out duplicate songs, missing singers,

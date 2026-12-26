@@ -274,16 +274,15 @@ func (a attendee) email() string {
 
 // item is an entry in the calendar as Google has it, with the fields the app uses.
 type item struct {
-	ID           string      `json:"id,omitempty"`
-	Status       string      `json:"status,omitempty"`
-	Summary      string      `json:"summary"`
-	Description  string      `json:"description"`
-	Location     string      `json:"location"`
-	Transparency string      `json:"transparency,omitempty"`
-	Start        when        `json:"start"`
-	End          when        `json:"end"`
-	Attendees    *[]attendee `json:"attendees,omitempty"`
-	Creator      *struct {
+	ID          string      `json:"id,omitempty"`
+	Status      string      `json:"status,omitempty"`
+	Summary     string      `json:"summary"`
+	Description string      `json:"description"`
+	Location    string      `json:"location"`
+	Start       when        `json:"start"`
+	End         when        `json:"end"`
+	Attendees   *[]attendee `json:"attendees,omitempty"`
+	Creator     *struct {
 		Email       string `json:"email"`
 		DisplayName string `json:"displayName"`
 	} `json:"creator,omitempty"`

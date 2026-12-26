@@ -605,7 +605,7 @@ The app needs a Google app of its own, which costs nothing. The names of the pag
 - **Invitations:** as soon as a gig is confirmed, everybody who takes part and has an e-mail address is invited, substitutes too; people “not known yet” are not. Google sends another mail when time, venue, address or
   guests change, not for other changes, and never for past gigs. Guests added by hand in Google and all answers are kept.
 - **Gigs confirmed before the calendar was chosen:** their guests are entered without a mail, unless you tick “Also send mails …”.
-- **Cancelled gigs** stay as an entry that does not block time; “On site” and “Soundcheck” are removed. Deleted gigs disappear from the calendar.
+- **Cancelled and deleted gigs** disappear from the calendar, and Google tells the guests. A cancelled gig stays under “Gigs”; if its status changes back, it is entered again.
 - The app only changes entries it created. **Changes made to them in Google** are overwritten with the next change to the gig.
 
 ### Good to know

@@ -665,7 +665,7 @@ func (s *Sync) Preview(ctx context.Context, id string) (Preview, error) {
 		return p, err
 	}
 	today := s.now().In(c.zone()).Format(time.DateOnly)
-	gigs = slices.DeleteFunc(gigs, func(g editor.GigDetail) bool { return g.Date < today })
+	gigs = slices.DeleteFunc(gigs, func(g editor.GigDetail) bool { return g.Date < today || g.State == stateCancelled })
 	if len(gigs) == 0 {
 		return p, nil
 	}

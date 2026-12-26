@@ -36,12 +36,12 @@ type texts struct {
 var languages = map[string]texts{
 	"en": {
 		arrive: "On site", soundcheck: "Soundcheck", without: "without",
-		states: map[string]string{"application": "Application", "inquiry": "Inquiry", "confirmed": "Confirmed", "cancelled": "Cancelled"},
+		states: map[string]string{"application": "Application", "inquiry": "Inquiry", "confirmed": "Confirmed"},
 		pa:     "PA", equipment: "We bring along", effects: "Effects", backline: "Backline", mixer: "Sound engineer",
 	},
 	"de": {
 		arrive: "Vor-Ort", soundcheck: "Sound-Check", without: "ohne",
-		states: map[string]string{"application": "Bewerbung", "inquiry": "Anfrage", "confirmed": "Bestätigt", "cancelled": "Absage"},
+		states: map[string]string{"application": "Bewerbung", "inquiry": "Anfrage", "confirmed": "Bestätigt"},
 		pa:     "PA", equipment: "Wir bringen mit", effects: "Effekte (FX)", backline: "Backline", mixer: "Mischer",
 	},
 }
@@ -52,10 +52,11 @@ type event struct {
 	Title       string
 	Location    string
 	Description string
-	Free        bool   // does not block the time of the guests
 	Start, End  string // "2026-12-31T20:00:00", or all day "2026-12-31" with the day after the last one as the end
 	Guests      []string
 }
+
+const stateCancelled = "cancelled"
 
 const localTime = "2006-01-02T15:04:05"
 
@@ -69,12 +70,8 @@ func (e event) body(zone string) item {
 		}
 		return when{DateTime: &s, TimeZone: &zone}
 	}
-	free := "opaque"
-	if e.Free {
-		free = "transparent"
-	}
 	// The status brings an entry back that somebody has deleted in the calendar.
-	return item{Status: "confirmed", Summary: e.Title, Description: e.Description, Location: e.Location, Transparency: free, Start: at(e.Start), End: at(e.End)}
+	return item{Status: "confirmed", Summary: e.Title, Description: e.Description, Location: e.Location, Start: at(e.Start), End: at(e.End)}
 }
 
 func hash(v any) string {
@@ -84,7 +81,7 @@ func hash(v any) string {
 }
 
 // notice changes with everything the guests get a mail about.
-func (e event) notice() string { return hash([]any{e.Start, e.End, e.Location, e.Free, e.Guests}) }
+func (e event) notice() string { return hash([]any{e.Start, e.End, e.Location, e.Guests}) }
 
 // person is what the entries need to know about somebody.
 type person struct{ name, email string }
@@ -99,15 +96,15 @@ func clock(date, hhmm string, prev time.Time) time.Time {
 }
 
 // eventsOf are the entries of a gig. invited are the guests it has already: only a confirmed gig gets new ones.
+// A cancelled gig has no entries, so sync deletes those it had, and the guests are told.
 func eventsOf(g editor.GigDetail, persons map[int64]person, invited []string, w texts) []event {
-	if g.Date == "" {
+	if g.Date == "" || g.State == stateCancelled {
 		return nil
 	}
 	list := []event{}
 	add := func(part, title string, from, to time.Time) {
 		list = append(list, event{Part: part, Title: title, Start: from.Format(localTime), End: to.Format(localTime)})
 	}
-	cancelled := g.State == "cancelled"
 	var arrive, soundcheck, start time.Time
 	if g.ArriveTime != "" {
 		arrive = clock(g.Date, g.ArriveTime, time.Time{})
@@ -122,7 +119,7 @@ func eventsOf(g editor.GigDetail, persons map[int64]person, invited []string, w 
 		}
 		start = clock(g.Date, g.StartTime, prev)
 	}
-	if !arrive.IsZero() && !cancelled {
+	if !arrive.IsZero() {
 		end := soundcheck
 		if end.IsZero() {
 			end = start
@@ -132,11 +129,11 @@ func eventsOf(g editor.GigDetail, persons map[int64]person, invited []string, w 
 		}
 		add(partArrive, w.arrive, arrive, end)
 	}
-	if !soundcheck.IsZero() && !cancelled {
+	if !soundcheck.IsZero() {
 		add(partSoundcheck, w.soundcheck, soundcheck, soundcheck.Add(soundcheckLength))
 	}
 
-	e := event{Part: partGig, Title: gigTitle(g, persons, w), Location: location(g), Description: technology(g, w), Free: cancelled}
+	e := event{Part: partGig, Title: gigTitle(g, persons, w), Location: location(g), Description: technology(g, w)}
 	if start.IsZero() {
 		day, _ := time.Parse(time.DateOnly, g.Date)
 		e.Start, e.End = g.Date, day.AddDate(0, 0, 1).Format(time.DateOnly)

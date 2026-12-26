@@ -229,8 +229,12 @@ func TestSyncGig(t *testing.T) {
 		t.Errorf("whole day: %v", start)
 	}
 	change(func(d *editor.GigDetail) { d.State = "cancelled" })
-	if got := strings.Join(g.titles(), "|"); got != "Absage: Summer party - Town hall (ohne Mia, Nora)" || len(g.mails) != 1 || guestsOf(main) == "" {
-		t.Errorf("cancelled: %s, mails %v, guests %s", got, g.mails, guestsOf(main))
+	if len(g.entries) != 0 || len(g.mails) != 1 || !strings.HasPrefix(g.mails[0], "DELETE") {
+		t.Errorf("cancelled: %v, mails %v", g.titles(), g.mails)
+	}
+	change(func(d *editor.GigDetail) { d.State = "confirmed" })
+	if main = g.entry("Bestätigt"); guestsOf(main) != "lena@example.org, tim@example.org" || len(g.mails) != 1 {
+		t.Errorf("confirmed again: %s, mails %v", guestsOf(main), g.mails)
 	}
 
 	// A new gig that gets the ID of a deleted one is another entry.
@@ -256,6 +260,7 @@ func TestFirstSyncAndEntries(t *testing.T) {
 		"creator": map[string]any{"email": "mia@example.org"}, "htmlLink": "https://calendar.google.com/x"}
 	store.CreateGig(ctx, gig("2027-06-05", "confirmed"), "t")
 	store.CreateGig(ctx, gig("2027-06-06", "confirmed"), "t")
+	store.CreateGig(ctx, gig("2027-06-08", "cancelled"), "t")
 	p, err := s.Preview(ctx, "band@group")
 	if err != nil || p.Gigs != 2 || p.Guests != 3 || len(p.Days) != 1 || p.Days[0].Date != "2027-06-05" || p.Days[0].Entries[0] != "Holiday" || g.writes != 0 {
 		t.Fatalf("preview: %+v %v, %d writes", p, err, g.writes)

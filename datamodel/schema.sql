@@ -321,7 +321,7 @@ CREATE TABLE gcal_event (
 CREATE TABLE setlist (
     id              INTEGER PRIMARY KEY,
     gig_id          INTEGER REFERENCES gig(id) ON DELETE CASCADE,
-    name            TEXT    NOT NULL,
+    name            TEXT    NOT NULL,               -- as created; the app shows band, date, occasion and venue instead
     is_template     INTEGER NOT NULL DEFAULT 0,
     genre_filter    TEXT,                           -- Sheet: Genre Filter
     duration_padding_pct REAL NOT NULL DEFAULT 0,   -- padding on song length in %

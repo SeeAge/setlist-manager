@@ -336,7 +336,7 @@ func (p *player) may(b *openBand) (func(id int64) bool, error) {
 // one are followed by their other recordings, one playlist per kind; for all setlists that would be too long a list.
 func (p *player) playlists() ([]playerPlaylist, error) {
 	out := []playerPlaylist{}
-	err := p.bands(func(b *openBand, several bool) error {
+	err := p.bands(func(b *openBand, _ bool) error {
 		may, err := p.may(b)
 		if err != nil {
 			return err
@@ -370,9 +370,6 @@ func (p *player) playlists() ([]playerPlaylist, error) {
 				x, more := p.fromSetlist(b, sl, rep, kind)
 				if x.SongCount == 0 || kind != "" && !more {
 					continue
-				}
-				if several {
-					x.Name = p.reg.name(b.ID) + ": " + x.Name
 				}
 				x.Songs = nil
 				out = append(out, x)

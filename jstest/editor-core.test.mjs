@@ -178,7 +178,7 @@ test('new setlist from an old one keeps songs and settings, not attendance or pa
     };
     const body = setlistFromTemplate(src, { date: '2027-01-15', venue: 'Meißen', title: '' });
     assert.deepEqual(body, {
-        name: '', genreFilter: 'Rock',
+        genreFilter: 'Rock',
         gig: { date: '2027-01-15', venue: 'Meißen', title: '', targetDurationSec: 5400, startTime: '20:00' },
         sections: [{ kind: 'set', name: 'Set 1', entries: [{ arrangementId: 1, castId: 12, isReserve: true, note: 'leise' }] },
             { kind: 'excluded', name: 'Heute nicht', entries: [] }],

@@ -143,7 +143,7 @@ export function renderEditorList(app) {
                     const gig = gigSel.value ? { id: Number(gigSel.value), date: date.value } : { date: date.value, venue: venue.value, title: title.value };
                     const body = template.value
                         ? setlistFromTemplate(await api(`/api/editor/setlists/${template.value}`), gig)
-                        : { name: '', gig, sections: [] };
+                        : { gig, sections: [] };
                     const created = await api('/api/editor/setlists', { method: 'POST', body });
                     location.hash = `#/editor/${created.id}`;
                 } catch (e) { show(e.message, true); }
@@ -237,7 +237,12 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     const undoStack = [], redoStack = [];
     let selection = new Set(), anchor = null; // entries to move as a block, see "selection" below
     let saveTimer = null, saving = false, dirty = false, conflict = false;
-    setTitle(sl.name, TOOLS.setlists.name);
+    const heading = h('h1');
+    /** The server makes the name from the band and the gig. */
+    function showName() {
+        heading.textContent = sl.name;
+        setTitle(sl.name, TOOLS.setlists.name);
+    }
 
     const members = [...rep.persons.values()].filter(p => p.isMember && p.isSinger);
     const helpers = [...rep.persons.values()].filter(p => !p.isMember);
@@ -286,9 +291,9 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         to.push(snapshot());
         const row = document.activeElement?.closest?.('.entry');
         if (row) focusAfterRender = { type: 'entry', section: Number(row.dataset.s), index: Number(row.dataset.i) };
-        const version = sl.version;
+        const { version, name } = sl;
         const { json, selected } = from.pop();
-        sl = Object.assign(JSON.parse(json), { version });
+        sl = Object.assign(JSON.parse(json), { version, name });
         selection = new Set(selected.map(entryAt));
         anchor = null;
         activeSection = Math.min(activeSection, sl.sections.length - 1); // the restored state may have fewer sections
@@ -314,6 +319,8 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         try {
             const res = await api(`/api/editor/setlists/${sl.id}`, { method: 'PUT', body: sl });
             sl.version = res.version;
+            sl.name = res.name;
+            if (ctx.alive) showName();
             setStatus(dirty ? t('Unsaved …') : t('Saved'), dirty ? '' : 'ok');
         } catch (e) {
             if (e.status === 409) { conflict = true; conflictBox.hidden = false; setStatus(t('Not saved'), 'error'); }
@@ -368,7 +375,6 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     // ------------------------------------------------ header: gig, attendance, substitutes
     const field = (label, input) => h('label', {}, label, input);
     const inputs = {
-        name: h('input', { type: 'text', maxlength: 200 }),
         date: h('input', { type: 'date', required: true }),
         start: h('input', { type: 'time' }),
         venue: h('input', { type: 'text', maxlength: 100 }),
@@ -378,17 +384,15 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         padding: h('input', { type: 'number', min: 0, max: 100, step: 1 }),
     };
     function renderHeaderValues() {
-        inputs.name.value = sl.name;
         inputs.date.value = sl.gig.date;
         inputs.start.value = sl.gig.startTime;
         inputs.venue.value = sl.gig.venue;
         inputs.title.value = sl.gig.title;
         inputs.target.value = sl.gig.targetDurationSec ? formatHours(sl.gig.targetDurationSec).padStart(5, '0') : '';
         inputs.padding.value = sl.paddingPct || 0;
-        setTitle(sl.name, TOOLS.setlists.name);
+        showName();
     }
     const bind = (input, apply) => input.addEventListener('change', () => commit(s => apply(s, input.value)));
-    bind(inputs.name, (s, v) => { s.name = v.trim() || s.name; });
     bind(inputs.date, (s, v) => { if (v) s.gig.date = v; });
     bind(inputs.start, (s, v) => { s.gig.startTime = v; });
     bind(inputs.venue, (s, v) => { s.gig.venue = v; });
@@ -530,7 +534,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     const header = h('details', { class: 'ed-gig', open: true },
         h('summary', {}, t('Gig and line-up')),
         h('div', { class: 'ed-fields' },
-            field(t('Name'), inputs.name), field(t('Date'), inputs.date), field(t('Start'), inputs.start),
+            field(t('Date'), inputs.date), field(t('Start'), inputs.start),
             field(t('Venue'), inputs.venue), field(t('Occasion'), inputs.title),
             field(t('Target length'), inputs.target), field(t('Padding %'), inputs.padding)),
         attendance, substitutes);
@@ -1296,7 +1300,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
                 onclick: async e => { if (!dirty && !saving) return; e.preventDefault(); const { href } = e.currentTarget; await save(); location.href = href; },
             }, `${TOOLS.gigs.icon} ${t('Gig')}`),
             !substitute && repertoireLink({ small: true, onclick: () => save() }),
-            h('h1', {}, sl.name),
+            heading,
             editable ? saveStatus : h('span', { class: 'ed-save' }, t('View only')),
             editable && undoButton,
             editable && redoButton,

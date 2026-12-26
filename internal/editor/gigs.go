@@ -318,7 +318,7 @@ func (s *Store) SaveGig(ctx context.Context, id int64, g *GigDetail, terms bool,
 		return nil, err
 	}
 	if !bytes.Equal(shownInSetlist(old), shownInSetlist(saved)) {
-		if err := touchSetlists(ctx, tx, old, saved); err != nil {
+		if err := touchSetlists(ctx, tx, id); err != nil {
 			return nil, err
 		}
 	}
@@ -364,11 +364,9 @@ func shownInSetlist(g *GigDetail) []byte {
 	return b
 }
 
-// touchSetlists raises the version of the setlists. One that still has its default name follows date and venue.
-func touchSetlists(ctx context.Context, tx *sql.Tx, old, g *GigDetail) error {
-	_, err := tx.ExecContext(ctx, `UPDATE setlist SET version = version + 1, updated_at = ?,
-		name = CASE WHEN name = ? THEN ? ELSE name END WHERE gig_id = ?`,
-		now(), defaultName(Gig{Date: old.Date, Venue: old.Venue}), defaultName(Gig{Date: g.Date, Venue: g.Venue}), g.ID)
+// touchSetlists raises the version of the setlists of a gig.
+func touchSetlists(ctx context.Context, tx *sql.Tx, gig int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE setlist SET version = version + 1, updated_at = ? WHERE gig_id = ?`, now(), gig)
 	return err
 }
 
@@ -378,7 +376,7 @@ func touchGigs(ctx context.Context, tx *sql.Tx, gigs []int64) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE gig SET version = version + 1 WHERE id = ?`, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE setlist SET version = version + 1, updated_at = ? WHERE gig_id = ?`, now(), id); err != nil {
+		if err := touchSetlists(ctx, tx, id); err != nil {
 			return err
 		}
 	}

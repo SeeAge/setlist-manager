@@ -14,10 +14,10 @@ import (
 )
 
 // createSetlist enters a gig with one song and the given substitutes (JSON) and returns the ID of its setlist.
-func createSetlist(t *testing.T, h http.Handler, admin *http.Cookie, name string, arrangement int, substitutes string) int64 {
+func createSetlist(t *testing.T, h http.Handler, admin *http.Cookie, occasion string, arrangement int, substitutes string) int64 {
 	t.Helper()
-	rec := send(h, admin, "POST", "/api/editor/setlists", fmt.Sprintf(`{"name":%q,"gig":{"date":"2026-12-31"},"present":[1,2,3,4],"substitutes":[%s],
-		"sections":[{"kind":"set","name":"Set 1","entries":[{"arrangementId":%d}]}]}`, name, substitutes, arrangement))
+	rec := send(h, admin, "POST", "/api/editor/setlists", fmt.Sprintf(`{"gig":{"date":"2026-12-31","title":%q},"present":[1,2,3,4],"substitutes":[%s],
+		"sections":[{"kind":"set","name":"Set 1","entries":[{"arrangementId":%d}]}]}`, occasion, substitutes, arrangement))
 	var sl struct{ ID int64 }
 	json.Unmarshal(rec.Body.Bytes(), &sl)
 	if rec.Code != 201 || sl.ID == 0 {

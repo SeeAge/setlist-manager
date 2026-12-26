@@ -203,7 +203,7 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.Setlists, err = loadSetlistRefs(ctx, s.db, id); err != nil {
+	if d.Setlists, err = s.loadSetlistRefs(ctx, id); err != nil {
 		return nil, err
 	}
 	d.UsedIn = len(d.Setlists)
@@ -211,21 +211,22 @@ func (s *Store) GetSong(ctx context.Context, id int64) (*SongDetail, error) {
 }
 
 // loadSetlistRefs returns the setlists with the arrangement in the order of List, each once.
-func loadSetlistRefs(ctx context.Context, q queryer, arrangementID int64) ([]SetlistRef, error) {
+func (s *Store) loadSetlistRefs(ctx context.Context, arrangementID int64) ([]SetlistRef, error) {
 	list := []SetlistRef{}
-	err := eachRow(ctx, q, `
-		SELECT DISTINCT sl.id, sl.name, COALESCE(g.date, ''), sec.name, sec.position
+	err := eachRow(ctx, s.db, `
+		SELECT DISTINCT sl.id, COALESCE(g.date, ''), COALESCE(g.title, ''), COALESCE(g.venue_name, ''), sec.name, sec.position
 		FROM setlist_entry e JOIN setlist_section sec ON sec.id = e.section_id
 		JOIN setlist sl ON sl.id = sec.setlist_id LEFT JOIN gig g ON g.id = sl.gig_id
 		WHERE e.arrangement_id = ?
 		ORDER BY g.date DESC, sl.id DESC, sec.position`, []any{arrangementID}, func(rows *sql.Rows) error {
 		var r SetlistRef
-		var section string
+		var title, venue, section string
 		var position int
-		if err := rows.Scan(&r.ID, &r.Name, &r.Date, &section, &position); err != nil {
+		if err := rows.Scan(&r.ID, &r.Date, &title, &venue, &section, &position); err != nil {
 			return err
 		}
 		if len(list) == 0 || list[len(list)-1].ID != r.ID {
+			r.Name = setlistName(s.bandName(), r.Date, title, venue)
 			list = append(list, r)
 		}
 		last := &list[len(list)-1]

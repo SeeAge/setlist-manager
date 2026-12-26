@@ -118,9 +118,13 @@ func TestCreateRenameDeleteRestoreBand(t *testing.T) {
 	}
 	s.want(409, "POST", "/api/bands", `{"name":"die ärzte"}`)
 
-	// Rename: ID and data stay, survives a restart.
+	// Rename: ID and data stay, survives a restart. The names of the setlists follow.
+	s.want(201, "POST", api+"/editor/setlists", `{"gig":{"date":"2026-12-21","venue":"Springfield"}}`)
 	s.want(200, "PUT", "/api/bands/die-aerzte", `{"name":"Die Toten Ärzte"}`)
 	s.want(200, "PUT", "/api/bands/die-aerzte", `{"name":"Die toten Ärzte"}`) // only the case
+	if got := s.want(200, "GET", api+"/editor/setlists", ""); !strings.Contains(got, `"name":"Die toten Ärzte - 26-12-21 - Springfield"`) {
+		t.Fatalf("setlists after renaming: %s", got)
+	}
 	s.want(200, "PUT", "/api/bands/first-band", `{"name":"Loud"}`)
 	s.want(409, "PUT", "/api/bands/first-band", `{"name":"Die Toten Ärzte"}`)
 	s.want(404, "PUT", "/api/bands/gibt-es-nicht", `{"name":"X"}`)

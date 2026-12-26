@@ -69,7 +69,7 @@ func TestGigAndSetlistShareTheirData(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(sl.Present)
-	if sl.Name != "Setliste - 27-05-01 - Berlin" || sl.Gig.Date != "2027-05-01" || sl.Gig.TargetDurationSec != 3*3600 || !slices.Equal(sl.Present, []int64{3, 4}) ||
+	if sl.Name != "27-05-01 - Street party Berlin" || sl.Gig.Date != "2027-05-01" || sl.Gig.TargetDurationSec != 3*3600 || !slices.Equal(sl.Present, []int64{3, 4}) ||
 		len(sl.Substitutes) != 1 {
 		t.Fatalf("setlist of the gig: %+v", sl)
 	}
@@ -110,7 +110,7 @@ func TestGigAndSetlistShareTheirData(t *testing.T) {
 	if got.Fee != "secret" {
 		t.Error("somebody who does not see the fee has deleted it")
 	}
-	if now, _ := s.Get(ctx, id); now.Version == sl.Version || now.Name != "Setliste - 27-05-02 - Berlin" {
+	if now, _ := s.Get(ctx, id); now.Version == sl.Version || now.Name != "27-05-02 - Street party Berlin" {
 		t.Errorf("setlist after the gig has moved: %+v", now)
 	}
 	if _, err := s.Save(ctx, id, sl, "test"); !errors.Is(err, ErrConflict) {

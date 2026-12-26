@@ -117,7 +117,7 @@ func TestPlayerApp(t *testing.T) {
 	list := app.get("getPlaylists.view").Playlists.Playlist
 	want := fmt.Sprintf("first-band.e%d", id)
 	// The default recordings, and the second voices on their own; not the originals, they are the default ones.
-	if len(list) != 2 || list[1].ID != want+".voice" || list[1].Name != "Silvester – Second voice" || list[0].ID != want || list[0].Name != "Silvester" || list[0].SongCount != 1 {
+	if len(list) != 2 || list[1].ID != want+".voice" || list[1].Name != "First Band - 26-12-31 - Silvester – Second voice" || list[0].ID != want || list[0].Name != "First Band - 26-12-31 - Silvester" || list[0].SongCount != 1 {
 		t.Fatalf("playlists: %+v", list)
 	}
 	songs := app.get("getPlaylist", "id", want).Playlist.Songs
@@ -228,7 +228,7 @@ func TestPlayerAppAccess(t *testing.T) {
 	// Administrators hear all bands, with the band in the name.
 	all := newPlayerApp(t, h, "band", "pw")
 	// The second voices only follow the latest gig and those to come.
-	if l := all.get("getPlaylists").Playlists.Playlist; len(l) < 3 || l[0].Name != "First Band: Ohne Tim" {
+	if l := all.get("getPlaylists").Playlists.Playlist; len(l) < 3 || l[0].Name != "First Band - 26-12-31 - Ohne Tim" {
 		t.Errorf("admin: %+v", l)
 	}
 	if rec := all.raw("stream", nil, "id", "second-band.100"); rec.Body.String() != "second-band" {
@@ -238,7 +238,7 @@ func TestPlayerAppAccess(t *testing.T) {
 	// Substitutes only see their own setlists.
 	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"band":"first-band","personId":7,"password":"lang genug!"}`)
 	tim := newPlayerApp(t, h, "tim", "lang genug!")
-	if l := tim.get("getPlaylists").Playlists.Playlist; len(l) != 2 || l[0].Name != "Mit Tim" {
+	if l := tim.get("getPlaylists").Playlists.Playlist; len(l) != 2 || l[0].Name != "First Band - 26-12-31 - Mit Tim" {
 		t.Errorf("substitute: %+v", l)
 	}
 	if r := tim.get("getPlaylist", "id", fmt.Sprintf("first-band.e%d", own)); len(r.Playlist.Songs) != 1 {

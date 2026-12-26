@@ -230,7 +230,7 @@ export function analyze(setlist, index) {
                     if (cast.mode === 'all') {
                         for (const id of singerIds) if (present.has(id)) perSinger.set(id, perSinger.get(id) + 1);
                     } else if (cast.mode === 'persons' && cast.singers.length) {
-                        if (cast.duet && cast.singers.length > 1) {
+                        if (isDuet(cast)) {
                             for (const id of cast.singers) perSinger.set(id, (perSinger.get(id) || 0) + 1 / cast.singers.length);
                         } else {
                             const lead = cast.singers[0];
@@ -395,6 +395,9 @@ export function insertSectionAfter(sections, si) {
     tidySections(sections);
     return sections.indexOf(added);
 }
+
+/** Do the singers of a cast sing it as a duet? Otherwise the first one leads and the others sing backing vocals. */
+export const isDuet = cast => !!cast?.duet && cast.mode === 'persons' && cast.singers.length > 1;
 
 /** Duet or "Alle": several voices, shown neutral (sheet: white on black, orange in print). */
 export const isMultiVoice = label => label === ALL_SINGERS || (label || '').includes('&');

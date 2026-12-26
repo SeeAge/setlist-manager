@@ -7,12 +7,12 @@ import { durationInput, h } from './dom.js';
 import { confirmDelete } from './confirm.js';
 import { bandUrl } from './bands.js';
 import { serverFetch, substituteView } from './session.js';
-import { singerColor, guitarColor, formatTranspose } from './core.js';
+import { singerColor, duetTitle, guitarColor, formatTranspose } from './core.js';
 import { getSettings } from './data.js';
 import { TOOLS, homeLink, repertoireLink, setTitle, viewButtons } from './nav.js';
 import {
     indexRepertoire, searchSongs, chooseCast, lyricsFor, castLabel, analyze, formatDuration, formatCount,
-    moveEntries, stepTarget, isSong, padded, isMultiVoice, setlistFromTemplate, schedule, targetLevel, formatClockTime, listStats,
+    moveEntries, stepTarget, isSong, padded, isDuet, isMultiVoice, setlistFromTemplate, schedule, targetLevel, formatClockTime, listStats,
     insertSectionAfter, tidySections, nextSectionKind, GUITAR_CHANGE_TITLE, GUITAR_CHANGE_SEC,
     substituteRoleOptions, parseSubstituteRole, substituteRoleKey, helpersFor, substituteIssues, songsToLearn,
 } from './editor-core.js';
@@ -244,6 +244,10 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
     // Sheet colors: one singer = colored cell, duet/"Alle" = white on black.
     const singerStyle = label => !label ? {} : isMultiVoice(label) ? { '--c': 'var(--muted)' }
         : { '--c': singerColor(settings, label), '--t': '#000' };
+
+    // A duet has a mark, so its title does not need "(Duett)".
+    const shownTitle = (a, cast) => isDuet(cast) ? duetTitle(a.title) : a.title;
+    const duetTag = cast => isDuet(cast) && h('span', { class: 'tag duet' }, t('Duet'));
 
     // ------------------------------------------------ saving and undo
     const saveStatus = h('span', { class: 'ed-save' }, t('Saved'));
@@ -632,7 +636,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
             editable ? h('span', { class: 'handle', title: t('Drag to move'), onpointerdown: ev => startDrag(ev, { type: 'entry', section: si, index: ei }) }, '⠿') : h('span'),
             editable ? h('input', { type: 'checkbox', class: 'ed-box', tabindex: -1, title: t('Select to move several songs together'), 'aria-label': t('Select {title}', { title: a.title }) }) : h('span', { class: 'ed-box' }),
             h('span', { class: 'nr' }, nr),
-            h('span', { class: 'title' }, h('span', { class: 'name' }, a.title), a.artist && h('span', { class: 'artist' }, a.artist),
+            h('span', { class: 'title' }, h('span', { class: 'name' }, shownTitle(a, cast)), a.artist && h('span', { class: 'artist' }, a.artist), duetTag(cast),
                 lyrics.id && !substitute ? h('a', { class: 'lyrics-link t-lyrics', href: `#/lyrics/${lyrics.id}`, title: t('Open lyrics “{title}”', { title: lyrics.title }), onclick: () => save() }, t('Lyrics')) : null,
                 sheetLink(a, cast),
                 warn.length ? h('span', { class: 'tags' }, warn) : null),
@@ -894,12 +898,12 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
         const used = new Set(sl.sections.filter(s => s.kind !== 'excluded').flatMap(s => s.entries.map(e => e.arrangementId)));
         function draw() {
             box.replaceChildren(...items.map((a, i) => {
-                const label = castLabel(chooseCast(a, null, present), rep.persons);
+                const cast = chooseCast(a, null, present), label = castLabel(cast, rep.persons);
                 return h('li', {
                     class: 'sugg' + (i === selected ? ' sel' : '') + (used.has(a.id) ? ' used' : ''), role: 'option',
                     onpointerdown: ev => { ev.preventDefault(); pick(i); },
                 },
-                    h('span', { class: 'name' }, a.title), h('span', { class: 'artist' }, a.artist),
+                    h('span', {}, h('span', { class: 'name' }, shownTitle(a, cast)), ' ', duetTag(cast)), h('span', { class: 'artist' }, a.artist),
                     h('span', { class: 'singer sc', style: { '--c': isMultiVoice(label) ? null : singerColor(settings, label) } }, label),
                     h('span', { class: 'dur' }, a.durationSec ? formatDuration(a.durationSec) : ''),
                     used.has(a.id) ? h('span', { class: 'tag warn' }, t('already in')) : null);
@@ -1116,7 +1120,7 @@ function mountEditor(app, ctx, { me, rep, sl, settings }) {
                 ondblclick: () => editable && libAdd(a.id),
             },
                 editable ? h('span', { class: 'handle', title: t('Drag into the setlist'), onpointerdown: ev => startDrag(ev, { type: 'library', arrangementId: a.id }) }, '⠿') : h('span'),
-                h('span', { class: 'title' }, h('span', { class: 'name' }, a.title), h('span', { class: 'artist' }, [a.artist, a.genre].filter(Boolean).join(' · '))),
+                h('span', { class: 'title' }, h('span', {}, h('span', { class: 'name' }, shownTitle(a, cast)), ' ', duetTag(cast)), h('span', { class: 'artist' }, [a.artist, a.genre].filter(Boolean).join(' · '))),
                 h('span', { class: 'singer sc' + (isSong(a) && !cast ? ' bad' : ''), style: { '--c': isMultiVoice(label) ? null : singerColor(settings, label) } }, label),
                 h('span', { class: 'dur' }, a.durationSec ? formatDuration(a.durationSec) : ''),
                 editable && h('button', { class: 'icon add', title: t('Add to the marked section (or at the open insert field)'), onpointerdown: ev => { if (insertAt) ev.preventDefault(); }, onclick: () => libAdd(a.id) }, '+'));

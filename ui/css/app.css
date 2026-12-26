@@ -336,7 +336,7 @@ html.on-stage::before { display: none; }
 /* Title and mark for missing data share the title column, so the columns stay aligned in all rows. */
 .row:not(.break-row) > .col-song { display: flex; align-items: center; min-width: 38%; }
 .song-name { flex: 1; min-width: 40%; overflow: hidden; text-overflow: ellipsis; }
-.song-name + .gap-tag { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.song-name ~ .gap-tag { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Other columns: fixed width; when the band shows more than fits, the long texts get narrower first, never the title. */
 .col { flex: 0 1 auto; min-width: 0; width: calc(110 * var(--u)); padding: 0 calc(6 * var(--u)); text-align: center; font-size: calc(26 * var(--u)); color: #d0d4db; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .col-artist, .col-solos, .col-comment { width: calc(320 * var(--u)); text-align: left; }
@@ -398,6 +398,12 @@ html[data-tool="keyboard"] .col-key, .setlist-list:not(.standard-columns) :is(.c
     flex-shrink: 0; color: #f0a24a; border: 1px solid currentColor; border-radius: calc(8 * var(--u));
     padding: calc(2 * var(--u)) calc(10 * var(--u)); font-size: max(calc(11px * var(--z)), calc(20 * var(--u))); font-weight: 600; white-space: nowrap;
 }
+/* Duet: next to the title and to the singers of the lyrics view, dim so that the names stand out. */
+.duet-tag {
+    flex-shrink: 0; color: #d0d4db; border: 1px solid #555c68; border-radius: calc(8 * var(--u)); margin: 0 calc(8 * var(--u));
+    padding: calc(2 * var(--u)) calc(10 * var(--u)); font-size: max(calc(11px * var(--z)), calc(20 * var(--u))); font-weight: 600; white-space: nowrap;
+}
+.singer-and { color: var(--st-dim); }
 .gap-tag[hidden] { display: none; }
 .stage-footer .gap-button { color: #f0a24a; border-color: #f0a24a; flex-shrink: 0; }
 .stage-footer .gap-button:disabled { opacity: 1; cursor: default; }
@@ -644,6 +650,7 @@ input.ed-box { width: 1.05rem; height: 1.05rem; margin: 0; cursor: pointer; }
 .tag.bad { background: var(--danger-soft); color: var(--danger); }
 .tag.warn { background: var(--warn-soft); color: var(--warn); }
 .tag.ok { background: var(--accent-soft); color: var(--accent); }
+.tag.duet { background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .tag.info { background: color-mix(in srgb, #00e5ff 18%, var(--surface)); color: #007f8f; }
 :root[data-theme="dark"] .tag.info { color: #00e5ff; }
 /* Who sings: the person's color as a bar and a light tint, so the list stays calm and readable in both themes. */
@@ -718,7 +725,7 @@ button.icon.add { color: var(--accent); border-color: var(--border); }
     .entry .ed-box, .entry .nr, .entry .guitar, .entry .icon { display: none; }
     .entry .dur, .entry .year { display: none; }
     .sugg { grid-template-columns: minmax(0, 1fr) 6rem; }
-    .sugg .artist, .sugg .dur, .sugg .tag { display: none; }
+    .sugg .artist, .sugg .dur, .sugg > .tag { display: none; }
 }
 
 /* ---------- Songbase ---------- */

@@ -172,13 +172,18 @@ export function singerParts(settings, singer) {
         .map(text => ({ text, color: text.trim() === '&' ? null : singerColor(settings, text) }));
 }
 
+/** Title of a duet as shown next to the mark or in two colors: "Shallow (Duett)" → "Shallow". The stored title stays. */
+export const duetTitle = title => (title || '').replace(/\s*\((?:duett|duet)\)/i, '').trim() || title;
+
 /**
  * Title of a row in the color of who sings it. A duet divides it among its singers: at the space nearest to
- * the even split, or within the word if there is none. In "Title, Artist" (names of lyrics) only the title counts.
+ * the even split, or within the word if there is none. In "Title, Artist" (names of lyrics)
+ * only the title counts.
  */
 export function titleParts(settings, title, { singer, duet } = {}) {
     const colors = duet ? singerParts(settings, singer).filter(p => p.color).map(p => p.color) : [];
     if (colors.length < 2) return [{ text: title, color: singerColor(settings, singer) }];
+    title = duetTitle(title);
     const [, name, artist] = /^(.+?)((?:, [^,]*)?)$/s.exec(title) || [null, title, ''];
     const chars = [...name];
     const spaces = chars.flatMap((c, i) => c === ' ' && i > 0 ? [i + 1] : []).filter(i => i < chars.length);

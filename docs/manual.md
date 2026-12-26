@@ -138,6 +138,7 @@ Repertoire, gigs and setlists are stored in SQLite
   clock times.
 - **Duet:** songs whose singers are marked as a duet in the repertoire show “Duet” next to the title, in the setlist and in the song list.
   It follows the singers chosen for the setlist: if one is absent and somebody sings alone, the mark is gone.
+  “(Duet)” or “(Duett)” in the title is left out next to the mark; the title in the repertoire stays as it is.
 - **Rules, checked live:** singers by attendance (1st singer, otherwise 2nd singer, otherwise “no singer”;
   can also be fixed per song), songs per singer without reserve (solo 1, duet 0.5 each, “All” 1 for everyone),
   length per section and in total with padding in % and the deviation from the target length (always including breaks;
@@ -420,7 +421,7 @@ At the top: clock, remaining time up to the reserve (without songs marked as res
 Breaks from the editor are stops of their own with a break card instead of lyrics. The lyrics view also shows the time since the start of the song. The screen stays on (Wake Lock).
 
 In Vocals, Metronome and Keyboard every singer has their own color in the singer column, the “&” between them is neutral.
-Vocals marks duets with “Duet” and divides their title in the colors of the singers. Several singers without the duet
+The title of a duet is divided in the colors of its singers, without “(Duet)” or “(Duett)”; Vocals also marks it with “Duet”. Several singers without the duet
 mark in the repertoire (lead voice and backing vocals) keep the title in the color of the first one.
 
 ### Columns of the live views

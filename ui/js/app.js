@@ -5,7 +5,7 @@ import './addresses.js'; // first: turns former addresses into the current ones
 import { locale, t, tn, tx } from './i18n.js';
 import { sectionText, breakText, songText, singerText } from './data-texts.js';
 import {
-    StageNavigator, hasLyrics, isBreak, parseDuration, singerColor, singerParts, titleParts, guitarColor, formatHours, formatMinutes, formatClock,
+    StageNavigator, hasLyrics, isBreak, parseDuration, singerColor, singerParts, titleParts, duetTitle, guitarColor, formatHours, formatMinutes, formatClock,
     stepZoom, classifyTouch, isDoubleTap, isEditorSetlist, isSong, isMetronomeStop, hasSheet, formatTranspose, isSheetStop, songGaps, shortList, isoDate, sortByGig,
 } from './core.js';
 import * as data from './data.js';
@@ -376,13 +376,13 @@ async function renderStage(id, tool, at = null) {
     let lyricsClosedAt = 0;
 
     // Rows of the setlist that are not songs have texts of the app, stored in German (data-texts.js).
-    const rowText = e => isBreak(e) ? breakText(e.songName) : songText(e.songName);
+    const rowText = e => isBreak(e) ? breakText(e.songName) : e.duet ? duetTitle(e.songName) : songText(e.songName);
 
     // Every singer in their own color, the "&" between them neutral.
     const singerNames = e => singerParts(settings, e?.singer).map(p => h('span', p.color ? { style: { color: p.color } } : { class: 'singer-and' }, singerText(p.text)));
-    // Vocals: a duet has a mark, and its title is divided in the colors of its singers.
+    // The title of a duet is divided in the colors of its singers. Vocals marks it in words too.
     const duetTag = e => !metro && !keys && e?.duet && h('span', { class: 'duet-tag' }, t('Duet'));
-    const titleText = (e, title) => duetTag(e) ? titleParts(settings, title, e).map(p => h('span', { style: { color: p.color } }, p.text)) : title;
+    const titleText = (e, title) => e?.duet ? titleParts(settings, title, e).map(p => h('span', { style: { color: p.color } }, p.text)) : title;
 
     // --- Setlist view (MainPage of the MAUI app)
     const listClock = h('span'), listRemaining = h('span', { class: 'bar-remaining' }), listEta = h('span');
@@ -402,7 +402,7 @@ async function renderStage(id, tool, at = null) {
     function cell(key, e) {
         const cls = 'col-' + key;
         if (key === 'title') return h('span', { class: 'col-song' },
-            h('span', { class: 'song-name' }, titleText(e, songText(e.songName)), keys && hasSheet(e) && h('span', { class: 'has-sheet', title: t('with sheet music') }, ' ♩')),
+            h('span', { class: 'song-name' }, titleText(e, rowText(e)), keys && hasSheet(e) && h('span', { class: 'has-sheet', title: t('with sheet music') }, ' ♩')),
             duetTag(e),
             h('span', { class: 'gap-tag', hidden: true }, GAP_LABEL[tool]));
         if (key === 'singer') return h('span', { class: `col ${cls}` }, singerNames(e));

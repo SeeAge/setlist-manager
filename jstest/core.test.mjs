@@ -192,6 +192,9 @@ test('titleParts: only a duet divides the title among its singers', () => {
     assert.deepEqual(parts('Shallow', 'Mia&Ben', true), [['Shal', '#f00'], ['low', '#0f0']]);
     assert.deepEqual(parts('One Two Three', 'Mia&Ben&Mia', true).map(p => p[0]), ['One ', 'Two ', 'Three']);
     assert.deepEqual(parts('Harbor Lights, Some Long Artist', 'Mia&Ben', true).map(p => p[0]), ['Harbor ', 'Lights, Some Long Artist']);
+    assert.deepEqual(parts('Harbor Lights (Duett)', 'Mia&Ben', true).map(p => p[0]), ['Harbor ', 'Lights']); // the colors say it
+    assert.deepEqual(parts('Harbor Lights (Duet), Artist', 'Mia&Ben', true).map(p => p[0]), ['Harbor ', 'Lights, Artist']);
+    assert.deepEqual(parts('Harbor Lights (Duett)', 'Mia', false).map(p => p[0]), ['Harbor Lights (Duett)']);
     assert.deepEqual(parts('X', 'Mia&Ben', true), [['X', '#f00']]);
     assert.deepEqual(parts('Harbor Lights', 'Mia&Ben', false), [['Harbor Lights', '#f00']]);
     assert.deepEqual(parts('Harbor Lights', 'Alle', false), [['Harbor Lights', '#FFFFFF']]);

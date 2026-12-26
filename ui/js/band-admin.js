@@ -100,6 +100,10 @@ export function renderBands(app) {
                 music || b.folder || b.otherFolder ? h('button', { type: 'button', class: 'button', onclick: () => openFolderForm(b) }, t('MP3 folder'))
                     : h('button', { type: 'button', class: 'button', disabled: true, title: t('There is no music folder on the server (SV_HOST_MUSIC). It is not needed: all MP3s are in the app.') }, t('MP3 folder')),
                 (b.folder || b.otherFolder) && h('button', { type: 'button', class: 'button', disabled: Boolean(busy), onclick: () => openImportForm(b) }, t('Take over MP3s')),
+                b.cloud?.folder && h('button', {
+                    type: 'button', class: 'button', disabled: b.cloud.running, title: t('Sync the MP3s with the Nextcloud now'),
+                    onclick: () => change(`/api/bands/${b.id}/cloud`, { method: 'POST' }, () => ''), // the row shows how it is going
+                }, b.cloud.running ? t('syncing …') : t('Sync Nextcloud')),
                 b.cloud && h('button', { type: 'button', class: 'button', onclick: () => openCloudForm(b) }, t('Nextcloud')),
                 b.first ? h('button', { type: 'button', class: 'button danger', disabled: true, title: t('The first band cannot be deleted.') }, t('Delete'))
                     : h('button', { type: 'button', class: 'button danger', onclick: () => openDeleteForm(b) }, t('Delete'))));
@@ -200,7 +204,7 @@ export function renderBands(app) {
         h('p', { class: 'hint' }, t('The first sync brings both sides together and deletes nothing. After that, what you delete on one side is deleted on the other without asking.')),
         browser.where, browser.folders,
         h('div', { class: 'setlist-actions' }, use,
-            b.cloud.folder && h('button', { type: 'button', class: 'button', onclick: () => change(path, { method: 'POST' }, () => t('The sync starts in a moment.')) }, t('Sync now')),
+            b.cloud.folder && h('button', { type: 'button', class: 'button', onclick: () => change(path, { method: 'POST' }, () => '') }, t('Sync now')),
             b.cloud.folder && h('button', { type: 'button', class: 'button', onclick: () => change(path, { method: 'PUT', body: { folder: '' } }, () => t('“{name}” is no longer synced. All files stay on both sides.', { name: b.name })) }, t('Stop syncing')),
             cancel())), use);
         await browser.go(b.cloud.folder || '.');

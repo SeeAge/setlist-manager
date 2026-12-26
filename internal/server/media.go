@@ -26,8 +26,17 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 			writeJSON(w, http.StatusOK, map[string]any{"enabled": true})
 			return
 		}
+		canSync := false
+		if cfg.Cloud != nil && identityOf(r).Can(RoleRepertoire) {
+			st, err := cfg.Cloud.Status(r.Context())
+			if err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			canSync = st.Folder != ""
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "report": lib.LastReport(),
-			"canScan": identityOf(r).Can(RoleRepertoire), "canTranspose": cfg.Transpose != nil && identityOf(r).Can(RoleRepertoire),
+			"canScan": identityOf(r).Can(RoleRepertoire), "canSync": canSync, "canTranspose": cfg.Transpose != nil && identityOf(r).Can(RoleRepertoire),
 			"canUpload": cfg.Editor != nil && lib.CanUpload() && identityOf(r).Can(RoleRepertoire)})
 	})
 	if lib == nil {
@@ -46,6 +55,25 @@ func registerMedia(mux *http.ServeMux, cfg Band) {
 		}
 		writeJSON(w, http.StatusOK, rep)
 	}))
+
+	// The sync with the Nextcloud: start it and see how far it is. Its folder is chosen by admins (bandadmin.go).
+	if cfg.Cloud != nil {
+		syncStatus := func(w http.ResponseWriter, r *http.Request, code int) {
+			st, err := cfg.Cloud.Status(r.Context())
+			if err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, code, st)
+		}
+		mux.HandleFunc("GET /api/media/sync", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
+			syncStatus(w, r, http.StatusOK)
+		}))
+		mux.HandleFunc("POST /api/media/sync", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
+			cfg.Cloud.Start()
+			syncStatus(w, r, http.StatusAccepted)
+		}))
+	}
 
 	// File names below the media root, to pick one in the song form.
 	mux.HandleFunc("GET /api/media/files", func(w http.ResponseWriter, r *http.Request) {

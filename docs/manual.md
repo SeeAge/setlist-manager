@@ -397,6 +397,8 @@ The files come from two places, one of them is enough:
   suggested, without the artist only for common additions such as “Duet”, “Acoustic” or “Live”.
 - **One file for several songs**, for example two versions of a song: “⋯” at the recording → “Use for other songs too …”, then tick the songs.
   Or “+” at the other song, which also offers the files other songs use. Kind, name and default are set per song; the file is there only once.
+- **Songs no longer in the repertoire:** the list next to the search shows the songs in the repertoire, those no longer in it, or all. Their recordings can be played, assigned and
+  changed like the others. When a file is assigned to songs they stand at the end of the list, marked as such, and they are suggested for a file if no song in the repertoire fits.
 - **Uploading** (repertoire/admin): “Upload MP3s” takes several files at once (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, up to 200 MB each); they
   then are among the files without a song, with suggestions. “+” in a cell uploads a file for this song right away. If the name is taken by another file, a number is added.
 - **Renaming and deleting** an uploaded file: “⋯” at the recording or in the list of files. The songs keep a renamed file.

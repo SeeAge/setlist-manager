@@ -163,7 +163,7 @@ func (s *Store) UnassignedFiles(ctx context.Context, files []string) ([]Unassign
 		return nil, err
 	}
 	used := map[string]bool{}
-	var known []recording.Song
+	var all, active []recording.Song
 	for _, x := range songs {
 		k := recording.Song{ID: x.ID, Title: x.Title, Artist: x.Artist}
 		for _, r := range x.Recordings {
@@ -173,16 +173,22 @@ func (s *Store) UnassignedFiles(ctx context.Context, files []string) ([]Unassign
 			}
 		}
 		if x.Active {
-			known = append(known, k)
+			active = append(active, k)
 		}
+		all = append(all, k)
 	}
-	m := recording.NewMatcher(known)
+	// Songs that are no longer in the repertoire are suggested only if none of the others fits.
+	m, former := recording.NewMatcher(active), recording.NewMatcher(all)
 	out := []UnassignedFile{}
 	for _, f := range files {
 		if used[f] {
 			continue
 		}
-		u := UnassignedFile{Path: f, Songs: append([]int64{}, m.Match(f)...)}
+		ids := m.Match(f)
+		if len(ids) == 0 {
+			ids = former.Match(f)
+		}
+		u := UnassignedFile{Path: f, Songs: append([]int64{}, ids...)}
 		u.Kind, u.Label = recording.Guess(f)
 		out = append(out, u)
 	}

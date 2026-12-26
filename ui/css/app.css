@@ -1165,6 +1165,7 @@ input.lx-color-label { border: 1px solid #444; }
 .au-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 82rem; table-layout: fixed; font-size: .9rem; }
 .au-table th, .au-table td { text-align: left; vertical-align: top; padding: .35rem .5rem; border-bottom: 1px solid var(--border); }
 .au-table tbody tr:last-child > * { border-bottom: 0; }
+.au-table :is(th, td):not(:last-child) { border-right: 1px solid var(--border); }
 .au-table thead th { background: var(--surface-2); color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
 .au-table th:first-child { position: sticky; left: 0; z-index: 1; width: 15%; }
 .au-table th:nth-child(2) { width: 34%; } /* Original: twice its even share, so that long file names fit */

@@ -131,7 +131,7 @@ go test ./...               # server
 node --test jstest/*.mjs    # logic of the web app
 ```
 
-Both also run on GitHub for every pull request, together with the tests of the Android app and a build of the Docker image.
+Both also run on GitHub for every pull request, together with a build of the Docker image and, if something changed in `android/`, the tests of the Android app.
 
 The screenshots show the dark theme. Print versions stay white like the paper. People and gigs are sample data, the lyrics shown are made up.
 

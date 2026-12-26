@@ -58,8 +58,28 @@ jobs:
         working-directory: android
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # for a pull request the first parent is main
+      # By far the slowest job, and the image waits for it. Only the build step is skipped, not
+      # the job: a skipped job would skip the image as well. If in doubt, the app is built.
+      - name: Has the app changed?
+        id: app
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          if [ -n "$BEFORE" ]; then
+            git fetch --quiet --depth=1 origin "$BEFORE" || true
+          fi
+          if git diff --quiet "${BEFORE:-HEAD^1}" HEAD -- :/android :/.github/workflows/test.yml; then
+            echo "Nothing changed in android/, the app is not built."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       # JDK and Android SDK are part of the runner; Gradle loads the platform that is missing.
-      - run: JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
+      - name: Test and build
+        if: steps.app.outputs.changed == 'true'
+        run: JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain
 
   image:
     name: Dev image

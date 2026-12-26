@@ -6,7 +6,7 @@ import { serverError, t } from './i18n.js';
 import { bandKey, bandUrl } from './bands.js';
 import { isSetlistKey } from './bands-core.js';
 import { isEditorSetlist, songGaps, stageDiffers } from './core.js';
-import { chosenAudio } from './player-core.js';
+import { chosenAudio, recordingId } from './player-core.js';
 import { knownSession, serverFetch } from './session.js';
 
 const DATA_CACHE = 'setlist-data-v1';
@@ -278,12 +278,12 @@ export async function removeOffline(id) {
 const AUDIO_CACHE = 'setlist-audio-v1';
 
 const CHOICES_KEY = () => bandKey('sv-recordings');
-/** Recording chosen per song on this device: song name -> recordingId; songs without a choice play the default one. */
+/** Recording chosen per song on this device: choiceKey -> recordingId; songs without a choice play the one the server suggests. */
 export function recordingChoices() {
     try { return JSON.parse(localStorage.getItem(CHOICES_KEY())) || {}; } catch { return {}; }
 }
-export function chooseRecording(songName, id) {
-    localStorage.setItem(CHOICES_KEY(), JSON.stringify({ ...recordingChoices(), [songName]: id }));
+export function chooseRecording(key, id) {
+    localStorage.setItem(CHOICES_KEY(), JSON.stringify({ ...recordingChoices(), [key]: id }));
 }
 
 const ALL_KEY = 'sv-offline-all-recordings';
@@ -301,26 +301,35 @@ export function audioFiles(setlist) {
 }
 
 /**
- * Takes over recordings added on the server since the setlist was saved on this device. The default one of the copy
- * stays, because its file is on the device. Returns true when something is new.
+ * Takes over recordings added on the server since the setlist was saved on this device. The one to play stays
+ * as in the copy, because its file is on the device, unless the new one is there, too.
+ * Returns { changed, outdated }: something is new; songs that would play another recording after updating the copy.
  */
 export async function refreshRecordings(setlist) {
-    if (!(await localGet('setlist:' + setlist.id))) return false;
+    const nothing = { changed: false, outdated: 0 };
+    if (!(await localGet('setlist:' + setlist.id))) return nothing;
     try {
         const fresh = await api(`/api/setlists/${encodeURIComponent(setlist.id)}`);
-        if (!fresh) return false;
+        if (!fresh) return nothing;
         const before = JSON.stringify(setlist.entries);
-        matchRows(setlist, fresh.entries).forEach((f, i) => {
-            if (!f) return;
+        const cache = await caches.open(AUDIO_CACHE);
+        let outdated = 0;
+        const rows = matchRows(setlist, fresh.entries);
+        for (const [i, f] of rows.entries()) {
+            if (!f) continue;
             const e = setlist.entries[i];
             e.recordings = f.recordings;
             e.songId = f.songId;
-            e.audio ||= f.audio;
-        });
-        if (JSON.stringify(setlist.entries) === before) return false;
+            const other = e.audio && f.audio && recordingId(e.audio) !== recordingId(f.audio);
+            if (other && !(await cache.match(f.audio.url))) { outdated++; continue; }
+            if (other || !e.audio) e.audio = f.audio;
+            e.tune = f.tune;
+            e.pitchMissing = f.pitchMissing;
+        }
+        if (JSON.stringify(setlist.entries) === before) return { changed: false, outdated };
         await localSet('setlist:' + setlist.id, setlist);
-        return true;
-    } catch { return false; }
+        return { changed: true, outdated };
+    } catch { return nothing; }
 }
 
 // The passages belong to the user, and somebody else may sign in on this device.

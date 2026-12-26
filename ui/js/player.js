@@ -188,11 +188,15 @@ export function renderPlayer(app, id) {
         applyVoiceColors(settings);
         build();
         // Recordings added since the setlist was saved here. Not while listening: they show up the next time.
-        if (await data.refreshRecordings(setlist) && alive && audio.paused) { savePosition(); rebuild(); }
+        const { changed, outdated } = await data.refreshRecordings(setlist);
+        if (!alive) return;
+        if (changed && audio.paused) { savePosition(); rebuild(); }
+        if (outdated) showMessage(tn(outdated, '{n} song now has another recording for this setlist. “Update offline copy” loads it.',
+            '{n} songs now have another recording for this setlist. “Update offline copy” loads them.'), false);
     })();
 
     // --- UI parts, filled in build()
-    const title = h('div', { class: 'np-title' }), sub = h('div', { class: 'np-sub' });
+    const title = h('div', { class: 'np-title' }), sub = h('div', { class: 'np-sub' }), pitchNote = h('p', { class: 'np-pitch', hidden: true });
     const seek = h('input', { type: 'range', class: 'np-seek', min: 0, max: 0, step: 'any', value: 0, 'aria-label': t('Position') });
     const timeNow = h('span', {}, '0:00'), timeAll = h('span', {}, '0:00');
     const playBtn = h('button', { class: 'button primary np-play', 'aria-label': t('Play') }, icon('play'));
@@ -278,7 +282,7 @@ export function renderPlayer(app, id) {
             noAudio && h('p', { class: 'message error' }, t('This setlist has no songs with an MP3. '),
                 t('If it is saved offline, “Update offline copy” helps; otherwise assign the MP3s under “Audio”.')),
             h('section', { class: 'now-playing' },
-                title, sub, recordings,
+                title, sub, pitchNote, recordings,
                 h('div', { class: 'np-seekrow' }, timeNow, h('div', { class: 'np-seekbox' }, seek, loop.range), timeAll),
                 h('div', { class: 'np-controls' }, prevBtn, playBtn, nextBtn),
                 h('div', { class: 'np-volumerow' }, muteBtn, volume),
@@ -338,6 +342,8 @@ export function renderPlayer(app, id) {
         const track = tracks[current];
         title.textContent = track ? track.title : t('No MP3s');
         sub.textContent = track ? [singerText(track.singer), track.artist, sectionText(track.section)].filter(Boolean).join(' · ') : '';
+        pitchNote.hidden = !track?.missingPitch;
+        pitchNote.textContent = track?.missingPitch ? t('There is no recording at {pitch}, so this one is at another pitch. It can be transposed under “Audio”.', { pitch: track.missingPitch }) : '';
         rows.forEach((li, i) => li.classList.toggle('current', i === current));
         rows.get(current)?.scrollIntoView({ block: 'nearest' });
         playBtn.disabled = prevBtn.disabled = nextBtn.disabled = !track;
@@ -345,7 +351,7 @@ export function renderPlayer(app, id) {
         updateMediaSession();
     }
 
-    /** Buttons to choose between the recordings of the current song; the choice holds for the song on this device. */
+    /** Buttons to choose between the recordings of the current song; the choice holds for the song at this pitch on this device. */
     function showRecordings() {
         const track = tracks[current];
         const list = track?.recordings || [];
@@ -360,7 +366,7 @@ export function renderPlayer(app, id) {
     }
     function switchTo(rec) {
         const playing = !audio.paused;
-        data.chooseRecording(tracks[current].title, recordingId(rec));
+        data.chooseRecording(tracks[current].choiceKey, recordingId(rec));
         // The song may be in the setlist more than once.
         tracks = buildTracks(setlist.entries, data.recordingChoices());
         showMessage('', false);

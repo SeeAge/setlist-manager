@@ -240,13 +240,16 @@ class Library(private val context: Context) {
 
     // --- recordings ---
 
-    /** The recording to play: the one chosen for this song on this device, else the default one. */
+    /** The recording to play: the one chosen for this song on this device, else the one the server suggests. */
     fun chosen(track: Track): Recording {
-        val id = prefs.getString("recording:${track.songKey}", null)
+        val id = prefs.getString(choiceKey(track), null)
         return track.recordings.find { it.id == id } ?: track.recordings.first()
     }
 
-    fun choose(track: Track, recording: Recording) = prefs.edit { putString("recording:${track.songKey}", recording.id) }
+    fun choose(track: Track, recording: Recording) = prefs.edit { putString(choiceKey(track), recording.id) }
+
+    /** A choice holds as long as the server suggests the same recording, so that the song at another pitch plays at that pitch. */
+    private fun choiceKey(track: Track) = "recording:${track.songKey}|${track.recordings.first().id}"
 
     private fun fileOf(path: String) = File(audio, Uri.encode(path))
 

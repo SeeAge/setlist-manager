@@ -36,8 +36,10 @@ type Entry struct {
 	IsMedley bool `json:"isMedley,omitempty"`
 	// Artist of the song (from the editor; for the player's lock screen).
 	Artist string `json:"artist,omitempty"`
-	// Audio is the linked MP3 (from the editor), nil = none.
+	// Audio is the MP3 to play (from the editor), nil = none: the recording at the pitch of the singers, else the default one.
 	Audio *Audio `json:"audio,omitempty"`
+	// PitchMissing: Audio is at another pitch than Tune, because the song has no recording at that one.
+	PitchMissing bool `json:"pitchMissing,omitempty"`
 	// Recordings are all recordings of the song that can be played (from the editor), Audio among them.
 	Recordings []Audio `json:"recordings,omitempty"`
 	// Further columns the band can show in the live views (from the editor, see ui/js/stage-columns.js).

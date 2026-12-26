@@ -21,10 +21,16 @@ export function recordingName(rec, all) {
     return all.filter(r => r.kind === rec.kind).length > 1 && rec.name ? `${kind} · ${rec.name}` : kind;
 }
 
-/** The recording to play for a setlist row: the one chosen for this song on this device, else the default one. */
+/**
+ * Key of the recording chosen for a song: it only holds as long as the server suggests the same one (entry.audio), so that
+ * the same song at another pitch plays at that pitch.
+ */
+export const choiceKey = entry => `${entry.songName}|${entry.audio ? recordingId(entry.audio) : ''}`;
+
+/** The recording to play for a setlist row: the one chosen for this song on this device, else the one the server suggests. */
 export function chosenAudio(entry, choices = {}) {
-    const id = choices[entry.songName];
-    // The default one as in the setlist: a copy on the device may be of an older file version.
+    const id = choices[choiceKey(entry)];
+    // The suggested one as in the setlist: a copy on the device may be of an older file version.
     if (!id || (entry.audio && recordingId(entry.audio) === id)) return entry.audio;
     return entry.recordings?.find(r => recordingId(r) === id) || entry.audio;
 }
@@ -32,7 +38,7 @@ export function chosenAudio(entry, choices = {}) {
 /**
  * Tracks of a setlist in setlist order: every song row with an MP3, with its section.
  * Breaks, headers and songs without MP3 are not played (songs without MP3 are listed as such).
- * choices: recording chosen per song (chosenAudio).
+ * choices: recording chosen per song (chosenAudio). missingPitch: pitch of the setlist if the recording is at another one.
  */
 export function buildTracks(entries, choices) {
     const tracks = [];
@@ -42,7 +48,8 @@ export function buildTracks(entries, choices) {
         const audio = !e.isBreak && chosenAudio(e, choices);
         if (!audio?.url) return;
         tracks.push({ row, section, songId: e.songId || 0, title: e.songName, artist: e.artist || '', singer: e.singer || '',
-            reserve: !!e.reserve, lyrics: e.lyricsFileName || '', audio, recordings: e.recordings || [] });
+            reserve: !!e.reserve, lyrics: e.lyricsFileName || '', audio, recordings: e.recordings || [],
+            choiceKey: choiceKey(e), missingPitch: e.pitchMissing && audio === e.audio ? e.tune : '' });
     });
     return tracks;
 }

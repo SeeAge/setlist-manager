@@ -314,7 +314,10 @@ is chosen by an administrator under “Bands”.
   “Lyrics” shows the lyrics of the current song. On a phone, the lock screen, notification, headphone and
   car buttons work through the Media Session API. The player remembers song and position for each setlist.
 - **Recordings:** if a song has several recordings (see “Audio”), buttons under the title switch between them, at the same place in the song.
-  The choice holds for the song on this device; without a choice the default recording plays.
+  Without a choice the recording at the pitch of the setlist plays: if the singers of the song have “-1HT” there, the one with “-1HT” in its name in the app or
+  in its file name. An original without such a note counts as unshifted, and so does “Capo 1” alone. An empty pitch means the original only if other singers of the song have one.
+  If no recording fits, the default one plays, and the player says so. Karaoke, rehearsals and second voices are only picked if the default is of that kind.
+  A choice holds for the song at this pitch on this device. A setlist saved on the device keeps its recordings until “Update offline copy”; the player tells when others would play.
 - **Passage** (`⇄ Passage` in the player): “Start here” and “End here” mark a part of the song at the current position, which then repeats, also with
   the screen locked. “−” and “+” move an end by half a second. With a name it can be saved; saved passages are buttons that jump to the
   passage and repeat it, a second tap stops that. Everybody has their own passages. They belong to the song and apply to all its recordings, so in a recording with
@@ -343,7 +346,7 @@ speaks the read-only part of that protocol under `/rest/` (`internal/server/play
 
 | In the app | is |
 |---|---|
-| Playlist | a setlist in its order, reserve included, with the default recording of each song; without songs that have no MP3 |
+| Playlist | a setlist in its order, reserve included, with the recordings “Practice” plays, at the pitch of the setlist; without songs that have no MP3 |
 | Playlist “… – Second voice”, “… – Karaoke” … | all recordings of that kind in this setlist, for the gigs to come and the latest one |
 | Album | all recordings of one kind (original, transposed, karaoke …) of the songs in use |
 | Artist | the band |
@@ -386,7 +389,7 @@ The files come from two places, one of them is enough:
   that takes a few minutes, one recording after the other. The recording it is made from stays as it is. Jobs that wait are lost if the server is restarted.
   This needs the programs [Rubber Band](https://breakfastquay.com/rubberband/) (`rubberband`) and [LAME](https://lame.sourceforge.io/) (`lame`). They are in the Docker image; without them the app
   says so and does not offer transposing. M4A and AAC files cannot be transposed.
-- **Default (★):** the recording “Practice” plays unless another one is chosen there. The MP3 a song had before there were several recordings is its default.
+- **Default (★):** the recording “Practice” plays if none has the pitch of the setlist. The MP3 a song had before there were several recordings is its default.
 - The repertoire shows only the original of a song.
 - Stored in the table `recording`; the default is `arrangement.audio_file_id`.
 - API: `GET /api/recordings`, `GET /api/recordings/unassigned`, `POST /api/recordings`, `PUT` and `DELETE /api/recordings/<song>/<file>`;

@@ -368,7 +368,7 @@ export function renderAudio(app) {
                 type: 'button', class: 'au-play', disabled: !rec.linked, title: rec.linked ? displayPath(rec.path) : t('File not found: {path}', { path: displayPath(rec.path) }),
                 'aria-label': t('Play {song}: {name}', { song: song.title, name }), onclick: () => play(song, rec),
             }, h('span', { 'aria-hidden': 'true' }, isPlaying(song, rec) && !audio.paused ? '❚❚' : '▶\uFE0E'), h('span', { class: 'au-name' }, name)),
-            rec.default && song.recordings.length > 1 && h('span', { class: 'au-default', title: t('Plays in Practice unless you choose another recording there') }, '★'),
+            rec.default && song.recordings.length > 1 && h('span', { class: 'au-default', title: t('Plays in Practice if no recording has the pitch of the setlist') }, '★'),
             !rec.linked && h('span', { class: 'tag warn' }, t('missing')),
             editable && h('button', { type: 'button', class: 'au-more', title: t('Edit recording'), 'aria-label': t('Edit recording'), onclick: () => editDialog(song, rec) }, '⋯'));
     }

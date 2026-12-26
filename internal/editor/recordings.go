@@ -25,6 +25,47 @@ type Recording struct {
 
 const maxRecordingLabel = 60
 
+// RecordingFor returns the recording to play for a cast: the one at its pitch, nil = the default one. Karaoke, rehearsals and
+// second voices only take the place of a default of the same kind. missing: the default one is known to be at another pitch,
+// but there is none at that of the cast.
+func (a *Arrangement) RecordingFor(c *Cast) (r *Recording, missing bool) {
+	if c == nil {
+		return nil, false
+	}
+	want, ok := recording.CastShift(c.Pitch)
+	if !ok {
+		// No entry means "as the original" only if other casts of the song have one; else it was just never filled in.
+		if strings.TrimSpace(c.Pitch) != "" || !slices.ContainsFunc(a.Casts, func(x Cast) bool { _, ok := recording.CastShift(x.Pitch); return ok }) {
+			return nil, false
+		}
+	}
+	kind := ""
+	for i := range a.Recordings {
+		d := &a.Recordings[i]
+		if !d.Default || !d.Linked {
+			continue
+		}
+		have, ok := recording.FileShift(d.Kind, d.Label, d.Path)
+		if !ok || have == want {
+			return nil, false
+		}
+		kind, missing = d.Kind, true
+	}
+	studio := func(kind string) bool {
+		return kind == "" || kind == recording.Original || kind == recording.Transposed
+	}
+	for i := range a.Recordings {
+		x := &a.Recordings[i]
+		if !x.Linked || x.Kind != kind && !(studio(kind) && studio(x.Kind)) {
+			continue
+		}
+		if n, ok := recording.FileShift(x.Kind, x.Label, x.Path); ok && n == want {
+			return x, false
+		}
+	}
+	return nil, missing
+}
+
 // loadRecordings returns the recordings by arrangement.
 func loadRecordings(ctx context.Context, q queryer) (map[int64][]Recording, error) {
 	out := map[int64][]Recording{}

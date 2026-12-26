@@ -1196,7 +1196,7 @@ const texts = {
     'Search: title, artist, file': 'Suchen: Titel, Interpret, Datei',
     'File not found: {path}': 'Datei nicht gefunden: {path}',
     'Play {song}: {name}': '{song} abspielen: {name}',
-    'Plays in Practice unless you choose another recording there': 'Spielt unter „Üben“, solange dort keine andere Aufnahme gewählt ist',
+    'Plays in Practice if no recording has the pitch of the setlist': 'Spielt unter „Üben“, wenn keine Aufnahme die Tonhöhe aus der Setliste hat',
     'missing': 'fehlt',
     'Edit recording': 'Aufnahme bearbeiten',
     '{n} of {total} songs': '{n} von {total} Songs',
@@ -1228,6 +1228,9 @@ const texts = {
     'Assign the files to the songs under “Audio”.': 'Ordne die Dateien den Songs unter „Audio“ zu.',
     'Recording': 'Aufnahme',
     'all recordings': 'alle Aufnahmen',
+    'There is no recording at {pitch}, so this one is at another pitch. It can be transposed under “Audio”.': 'Für {pitch} gibt es keine Aufnahme, diese hier hat eine andere Tonhöhe. Unter „Audio“ lässt sie sich transponieren.',
+    '{n} songs now have another recording for this setlist. “Update offline copy” loads them.': {
+        one: '{n} Song hat für diese Setliste jetzt eine andere Aufnahme. „Offline aktualisieren“ lädt sie.', other: '{n} Songs haben für diese Setliste jetzt eine andere Aufnahme. „Offline aktualisieren“ lädt sie.' },
     'If it is saved offline, “Update offline copy” helps; otherwise assign the MP3s under “Audio”.': 'Ist sie offline gespeichert, hilft „Offline aktualisieren“; sonst die MP3s unter „Audio“ zuordnen.',
     'All recordings under “Audio”': 'Alle Aufnahmen unter „Audio“',
     'Original (MP3)': 'Original (MP3)',

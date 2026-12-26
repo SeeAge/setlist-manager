@@ -187,6 +187,31 @@ func TestPlayerApp(t *testing.T) {
 	}
 }
 
+// The playlist has the recording at the pitch of the singers, as Practice does.
+func TestPlayerAppPitch(t *testing.T) {
+	b := testBand(t, "first-band", "First Band")
+	for _, q := range []string{
+		`INSERT OR IGNORE INTO recording(arrangement_id, media_file_id, kind) VALUES (3, 100, 'original')`,
+		`INSERT INTO media_file(id, kind, status, storage, source_path) VALUES (101, 'audio', 'linked', 'nextcloud', 'Black Velvet -1HT.mp3')`,
+		`INSERT INTO recording(arrangement_id, media_file_id, kind, label) VALUES (3, 101, 'transposed', '-1HT')`,
+		`UPDATE arrangement_cast SET singer_mode = 'all', pitch_shift = '-1HT' WHERE arrangement_id = 3`,
+	} {
+		if _, err := b.Editor.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := New(Config{Bands: []Band{b}, UI: fstest.MapFS{"index.html": {Data: []byte("app")}, "sw.js": {Data: []byte("x")}},
+		Accounts: testAccounts(t), RequireLogin: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := createSetlist(t, h, signIn(t, h, "band", "pw"), "Silvester", 3, "")
+	songs := newPlayerApp(t, h, "buehne", "view").get("getPlaylist", "id", fmt.Sprintf("first-band.e%d", id)).Playlist.Songs
+	if len(songs) != 1 || songs[0].ID != "first-band.101" {
+		t.Errorf("playlist: %+v", songs)
+	}
+}
+
 func TestPlayerAppAccess(t *testing.T) {
 	h := playerHandler(t)
 	admin := signIn(t, h, "band", "pw")

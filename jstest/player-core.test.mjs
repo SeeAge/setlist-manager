@@ -51,11 +51,19 @@ test('the chosen recording plays, otherwise the default one', () => {
     const recordings = [{ ...a('/api/media/1?v=2'), kind: 'original', name: 'Angels' }, { ...a('/api/media/7?v=1'), kind: 'transposed', label: '-1HT' }];
     const entry = { songName: 'Angels', audio: a('/api/media/1?v=1'), recordings };
     assert.equal(chosenAudio(entry).url, '/api/media/1?v=1');
-    assert.equal(chosenAudio(entry, { Angels: '/api/media/7' }).url, '/api/media/7?v=1');
-    assert.equal(chosenAudio(entry, { Angels: '/api/media/1' }).url, '/api/media/1?v=1', 'the copy on the device, not the newer file');
-    assert.equal(chosenAudio(entry, { Angels: '/api/media/99' }).url, '/api/media/1?v=1', 'chosen recording no longer there');
-    const [track] = buildTracks([entry], { Angels: '/api/media/7' });
+    assert.equal(chosenAudio(entry, { 'Angels|/api/media/1': '/api/media/7' }).url, '/api/media/7?v=1');
+    assert.equal(chosenAudio(entry, { 'Angels|/api/media/1': '/api/media/1' }).url, '/api/media/1?v=1', 'the copy on the device, not the newer file');
+    assert.equal(chosenAudio(entry, { 'Angels|/api/media/1': '/api/media/99' }).url, '/api/media/1?v=1', 'chosen recording no longer there');
+    const [track] = buildTracks([entry], { 'Angels|/api/media/1': '/api/media/7' });
     assert.deepEqual([track.audio.url, track.recordings.length], ['/api/media/7?v=1', 2]);
+    const lower = { ...entry, audio: a('/api/media/7?v=1') };
+    assert.equal(chosenAudio(lower, { 'Angels|/api/media/1': '/api/media/1' }).url, '/api/media/7?v=1', 'a choice for one pitch does not hold for another');
+});
+
+test('a track tells when no recording has the pitch of the setlist, unless another one was chosen', () => {
+    const entry = { songName: 'Angels', tune: '-2HT', pitchMissing: true, audio: a('/api/media/1?v=1'), recordings: [a('/api/media/1?v=1'), a('/api/media/7?v=1')] };
+    const missing = choices => buildTracks([entry], choices)[0].missingPitch;
+    assert.deepEqual([missing(), missing({ 'Angels|/api/media/1': '/api/media/7' })], ['-2HT', '']);
 });
 
 test('names of recordings: kind, and label or file name where needed', () => {

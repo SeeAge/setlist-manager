@@ -59,6 +59,22 @@ func CastLabel(c *Cast, names map[int64]string) string {
 	return strings.Join(parts, "&")
 }
 
+func (sl *Setlist) presentSet() map[int64]bool {
+	present := make(map[int64]bool, len(sl.Present))
+	for _, p := range sl.Present {
+		present[p] = true
+	}
+	return present
+}
+
+// PlayedRecording returns the file Practice plays for an entry with arrangement a, 0 = the default one.
+func (sl *Setlist) PlayedRecording(a *Arrangement, e Entry) int64 {
+	if r, _ := a.RecordingFor(ChooseCast(a, e.CastID, sl.presentSet())); r != nil {
+		return r.MediaID
+	}
+	return 0
+}
+
 func mediaURL(id int64, version string) string {
 	return fmt.Sprintf("/api/media/%d?v=%s", id, url.QueryEscape(version))
 }
@@ -76,10 +92,7 @@ func StageSetlist(sl *Setlist, rep *Repertoire) []setlist.Entry {
 	for _, p := range rep.Persons {
 		names[p.ID] = p.Name
 	}
-	present := map[int64]bool{}
-	for _, p := range sl.Present {
-		present[p] = true
-	}
+	present := sl.presentSet()
 	factor := 1 + sl.PaddingPct/100
 
 	// A break only counts between played sections: the one after the last set or encore is left out.
@@ -151,6 +164,11 @@ func StageSetlist(sl *Setlist, rep *Repertoire) []setlist.Entry {
 			if a.AudioID > 0 {
 				x.Audio = &setlist.Audio{URL: mediaURL(a.AudioID, a.AudioVer), Size: a.AudioSize}
 			}
+			r, missing := a.RecordingFor(c)
+			if r != nil {
+				x.Audio = &setlist.Audio{URL: mediaURL(r.MediaID, r.Version), Size: r.Size}
+			}
+			x.PitchMissing = missing
 			for _, r := range a.Recordings {
 				if r.Linked {
 					x.Recordings = append(x.Recordings, setlist.Audio{URL: mediaURL(r.MediaID, r.Version), Size: r.Size,

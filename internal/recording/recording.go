@@ -56,6 +56,38 @@ func Semitones(pitch string) int {
 	return n
 }
 
+var unshiftedRE = regexp.MustCompile(`(?i)^\s*(capo\s*\d*|[+-]?0(\s?HT)?)\s*$`)
+
+// CastShift reads how many semitones above the original a cast plays: "-1HT", also with "Capo 1" behind it. A capo
+// alone is about how the guitar plays, the song sounds as in the original. ok is false if it says something else or nothing.
+func CastShift(pitch string) (semitones int, ok bool) {
+	pitch = strings.ReplaceAll(pitch, "−", "-")
+	if unshiftedRE.MatchString(pitch) {
+		return 0, true
+	}
+	return shiftIn(pitch)
+}
+
+// FileShift reads the same of a recording from its label or file name. Without a note only an original is known to be unshifted.
+func FileShift(kind, label, file string) (semitones int, ok bool) {
+	if n, ok := shiftIn(strings.ReplaceAll(label, "−", "-")); ok {
+		return n, true
+	}
+	if n, ok := shiftIn(strings.ReplaceAll(stem(file), "−", "-")); ok {
+		return n, true
+	}
+	return 0, kind == Original
+}
+
+func shiftIn(s string) (int, bool) {
+	m := shiftRE.FindString(s)
+	if m == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.ReplaceAll(m[:len(m)-len("HT")], " ", ""))
+	return n, err == nil
+}
+
 // Guess tells from the path of a file which kind of recording it is, and a label ("-1HT") that tells several
 // of the same kind apart. A "(live)" in the name does not count: that is usually a published live version.
 func Guess(file string) (kind, label string) {

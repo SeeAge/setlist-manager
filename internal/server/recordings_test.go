@@ -129,12 +129,12 @@ func TestRecordings(t *testing.T) {
 		t.Fatalf("undo: %d %s", status, state())
 	}
 
-	// All of them reach Practice, the default one as before in "audio".
+	// All of them reach Practice. "audio" is not the default one but the original, because Lena sings it unshifted.
 	req("band", "pw", "POST", "/api/editor/setlists", `{"name":"Test","gig":{"date":"2026-12-21"},"sections":[{"kind":"set","name":"Set 1","entries":[{"arrangementId":3}]}]}`, nil)
 	var sl setlist.Setlist
 	req("buehne", "view", "GET", "/api/setlists/e1", "", &sl)
 	e := sl.Entries[1]
-	if len(e.Recordings) != 3 || e.Recordings[1].URL != e.Audio.URL || e.Recordings[2].Label != "with choir" || e.Recordings[0].Name != "Black Velvet - Alannah Myles" {
+	if len(e.Recordings) != 3 || e.Recordings[0].URL != e.Audio.URL || e.Recordings[2].Label != "with choir" || e.Recordings[0].Name != "Black Velvet - Alannah Myles" {
 		t.Fatalf("setlist: %+v", e)
 	}
 

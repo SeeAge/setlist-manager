@@ -77,5 +77,8 @@ class LibraryTest {
         assertEquals("transposed", library.chosen(t).kind)
         library.choose(t, t.recordings[2])
         assertEquals("voice", library.chosen(t).kind)
+        // The same song at another pitch: the server suggests another recording.
+        val original = t.copy(recordings = listOf(t.recordings[1], t.recordings[0], t.recordings[2]))
+        assertEquals("original", library.chosen(original).kind)
     }
 }

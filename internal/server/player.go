@@ -25,7 +25,7 @@ import (
 // Read-only part of the Subsonic API (https://opensubsonic.netlify.app) under /rest/, so that ready-made player
 // apps can play the setlists, in the car with Android Auto as well. Made for and tested against the requests of Tempus.
 //
-//	playlist = setlist, with the default recording of every song; for the next gigs also one per kind of recording
+//	playlist = setlist, with the recordings Practice plays; for the next gigs also one per kind of recording
 //	artist   = band
 //	album    = all recordings of one kind (original, karaoke …) of a band
 //
@@ -415,8 +415,8 @@ func (p *player) playlist(id string) (out playerPlaylist, err error) {
 	return out, err
 }
 
-// fromSetlist lists what Practice plays: every song with its default recording, in setlist order, reserve included.
-// With a kind it lists all recordings of that kind instead; more tells whether there are others than the default ones.
+// fromSetlist lists what Practice plays: every song with the recording at the pitch of its singers, else the default one, in setlist order, reserve included.
+// With a kind it lists all recordings of that kind instead; more tells whether there are others than those.
 func (p *player) fromSetlist(b *openBand, sl *editor.Setlist, rep *editor.Repertoire, kind string) (out playerPlaylist, more bool) {
 	arr := make(map[int64]*editor.Arrangement, len(rep.Arrangements))
 	for i := range rep.Arrangements {
@@ -438,11 +438,13 @@ func (p *player) fromSetlist(b *openBand, sl *editor.Setlist, rep *editor.Repert
 			if a == nil {
 				continue
 			}
+			played := sl.PlayedRecording(a, e)
 			for _, r := range a.Recordings {
-				if !r.Linked || kind == "" && !r.Default || kind != "" && r.Kind != kind {
+				plays := r.MediaID == played || played == 0 && r.Default
+				if !r.Linked || kind == "" && !plays || kind != "" && r.Kind != kind {
 					continue
 				}
-				more = more || !r.Default
+				more = more || !plays
 				s := songOf(b.ID, name, a.Title, a.Artist, a.DurationSec, r)
 				s.Track = len(out.Songs) + 1
 				out.Songs = append(out.Songs, s)

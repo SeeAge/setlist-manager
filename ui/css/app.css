@@ -1140,6 +1140,7 @@ input.lx-color-label { border: 1px solid #444; }
 }
 .np-title { font-size: 1.25rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-sub { color: var(--muted); font-size: .9rem; min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-pitch { margin: .4rem 0 0; font-size: .85rem; color: var(--warn); }
 .np-seekrow { display: flex; align-items: center; gap: .6rem; margin: .6rem 0 .3rem; font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--muted); }
 .np-seekbox { flex: 1; min-width: 0; position: relative; display: flex; }
 .np-loopbar { position: absolute; left: 0; right: 0; bottom: -.15rem; height: .3rem; pointer-events: none; }

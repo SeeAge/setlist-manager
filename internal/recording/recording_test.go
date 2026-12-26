@@ -21,6 +21,7 @@ func TestGuess(t *testing.T) {
 		"99 Luftballons - Nena.mp3":                         {Original, ""},
 		"Angels (Probe) - Robbie Williams.mp3":              {Live, ""},
 		"Angels (Probe 12.05.2026) - Robbie Williams.mp3":   {Live, "12.05.2026"},
+		"Angels - Zweitstimme Anna.mp3":                     {Voice, "Anna"},
 		"Auftritte/Angels - Robbie Williams.mp3":            {Live, ""},
 		"Angels (Karaoke) - Robbie Williams -1HT.mp3":       {Karaoke, "-1HT"},
 		"Angels (Karaoke -1HT) - Robbie Williams.mp3":       {Karaoke, "-1HT"},
@@ -78,6 +79,10 @@ func TestMatchKinds(t *testing.T) {
 		{5, "Axel F (Instrumental)", "Harold", nil},
 		{6, "Hello (Acoustic)", "Adele", nil},
 		{7, "Hello", "Adele", nil},
+		{8, "Halo (Acoustic)", "Beyonce", nil},
+		{9, "Zombie", "The Cranberries", nil},
+		{10, "Zombie", "Bad Wolves", nil},
+		{11, "Down With It", "Somebody", nil},
 	})
 	for _, kind := range []string{"Probe", "Probe 12.05.2026", "Proberaum", "Auftritt", "Mitschnitt", "Karaoke", "Karaoke Version", "Playback",
 		"Instrumental", "Zweitstimme", "Zweitstimme Anna", "Einzelstimme", "Stimmen", "Probe -1HT"} {
@@ -88,6 +93,12 @@ func TestMatchKinds(t *testing.T) {
 			"Africa (" + kind + ") - Toto.mp3":             {3},
 			"Africa - Toto " + kind + ".mp3":               {3},
 			"Africa (" + kind + ").mp3":                    {3},
+			"Africa - " + kind + ".mp3":                    {3},
+			"Angels (" + kind + ").mp3":                    {1, 2}, // as with the artist
+			"Angels (L) (" + kind + ").mp3":                {2},
+			"Hello (" + kind + ").mp3":                     {7},
+			"Halo (" + kind + ").mp3":                      {8}, // the only version
+			"Zombie (" + kind + ").mp3":                    nil, // not clear which
 			"Hello (Acoustic) (" + kind + ") - Adele.mp3":  {6},
 			"Hello (" + kind + ") - Adele -1HT.mp3":        {7},
 			"Unknown (" + kind + ") - Robbie Williams.mp3": nil,
@@ -102,8 +113,11 @@ func TestMatchKinds(t *testing.T) {
 		"app:/Karaoke/Angels - Robbie Williams.mp3":      {1, 2},
 		"app:/Zweitstimmen/Angels - Robbie Williams.mp3": {1, 2},
 		"Lite/Zweitstimmen/Africa - Toto.mp3":            {3},
+		"Karaoke/Angels.mp3":                             {1, 2},
+		"Zweitstimmen/Africa.mp3":                        {3},
 		"Proben/Africa.mp3":                              {3},
 		"Probe 12-05 Africa.wav":                         {3},
+		"Down With It (Karaoke).mp3":                     {11},
 		"app:/Lite/Angels - Robbie Williams.mp3":         nil, // a copy
 		"Axel F (Instrumental) - Harold.mp3":             {5}, // part of the title
 		"Axel F (Karaoke) - Harold.mp3":                  {4},

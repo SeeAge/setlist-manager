@@ -385,7 +385,8 @@ The files come from two places, one of them is enough:
   | Karaoke | `Karaoke`, `Playback`, `Backing Track`, `Instrumental` | `Angels (Karaoke) - Robbie Williams.mp3`, `Karaoke/Angels - Robbie Williams.mp3` |
   | Second voice | `Zweitstimme`, `Einzelstimme`, `Stimmen`, `Second Voice`, `Harmony` | `Angels (Zweitstimme Anna) - Robbie Williams.mp3` |
 
-  What else stands in the brackets of a rehearsal or second voice (“12.05.2026”, “Anna”) becomes the name of the recording. “Live” does not count
+  What else stands in the brackets of a rehearsal or second voice (“12.05.2026”, “Anna”) becomes the name of the recording. For rehearsals, karaoke and second
+  voices the title is enough (`Angels (Karaoke).mp3`), if only one song in the repertoire has it; the artist in the ID3 tags then comes from there. “Live” does not count
   as a gig, because it is usually a published live version.
 - **One file for several songs**, for example two versions of a song: “⋯” at the recording → “Use for other songs too …”, then tick the songs.
   Or “+” at the other song, which also offers the files other songs use. Kind, name and default are set per song; the file is there only once.

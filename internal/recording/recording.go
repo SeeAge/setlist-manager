@@ -41,7 +41,9 @@ var (
 	// Words that describe the recording, not the song.
 	noiseRE = regexp.MustCompile(`(?i)karaoke\s?version(en)?|karaoke|zoom|playback|backing (track|vocals)|einzelstimmen?|zweitstimmen?|\bwith\b|\b(fe)?male part only\b|\b[a-h](is|es|s)?[- ](dur|moll|major|minor)\b`)
 	// The same for the words in front of a date or name: "(Probe 12.05.)", "(Zweitstimme Anja)".
-	kindWordRE = regexp.MustCompile(`(?i)zweitstimmen?|einzelstimmen?|\bstimmen\b|second voice|\bharmony\b|\bproben?\b|proberaum|\brehearsals?\b|\bauftritte?\b|mitschnitte?`)
+	kindWordRE = regexp.MustCompile(`(?i)zweitstimmen?|einzelstimmen?|\bstimmen\b|second voice|\bharmony\b|\bproben?\b|proberaum|\brehearsals?\b|\bauftritte?\b|mitschnitte?|\binstrumental\b`)
+	// A part of the name that starts with such a word: "Angels - Zweitstimme Anna".
+	kindPartRE = regexp.MustCompile(`(?i)\s[-–—]+\s+((?:zweitstimm|einzelstimm|stimmen\b|second voice|harmony\b|karaoke|playback|backing track|instrumental\b|proben?\b|proberaum|rehearsals?\b|auftritte?\b|mitschnitt)[^()]*?)(\s[-–—]+\s|$)`)
 	dateRE     = regexp.MustCompile(`\b\d{1,4}[-.]\d{1,2}([-.](\d{4}|\d{1,2})?)?`)
 )
 
@@ -116,6 +118,7 @@ func Guess(file string) (kind, label string) {
 // addition returns what the first brackets that match re say besides the kind and the pitch: "Anja" for
 // "(Zweitstimme Anja)", "" for "(Zweitstimme)".
 func addition(name string, re *regexp.Regexp) string {
+	name = bracketKind(name)
 	for _, m := range parensRE.FindAllStringSubmatch(name, -1) {
 		if !re.MatchString(m[0]) {
 			continue
@@ -127,6 +130,9 @@ func addition(name string, re *regexp.Regexp) string {
 	}
 	return ""
 }
+
+// bracketKind writes "Angels - Zweitstimme Anna" as "Angels (Zweitstimme Anna)".
+func bracketKind(name string) string { return kindPartRE.ReplaceAllString(name, " ($1)$2") }
 
 func stem(file string) string {
 	name := path.Base(strings.ReplaceAll(file, `\`, "/"))
@@ -163,7 +169,7 @@ func fileWords(file string) words {
 // songWords are the words of the file name without what tells the kind of recording. Brackets with such a word are
 // left out as a whole: "Angels (Probe 12.05.) - Robbie Williams" is "Angels - Robbie Williams".
 func songWords(file, kind string) words {
-	name := parensRE.ReplaceAllStringFunc(stem(file), func(s string) string {
+	name := parensRE.ReplaceAllStringFunc(bracketKind(stem(file)), func(s string) string {
 		if voiceRE.MatchString(s) || karaokeRE.MatchString(s) || liveRE.MatchString(s) {
 			return " "
 		}
@@ -173,6 +179,15 @@ func songWords(file, kind string) words {
 		name = dateRE.ReplaceAllString(name, " ")
 	}
 	return fileWords(kindWordRE.ReplaceAllString(name, " "))
+}
+
+// songText are the words of a title, without "with" as in fileWords.
+func songText(s string) words {
+	w := wordsOf(s)
+	if len(w) > 1 {
+		delete(w, "with")
+	}
+	return w
 }
 
 func (w words) in(o words) bool {
@@ -192,6 +207,7 @@ type Matcher struct{ songs []matchSong }
 type matchSong struct {
 	id          int64
 	title, full words
+	bare        words // title without what stands in brackets
 	files       []words
 	names       map[string]bool // see copyKey
 }
@@ -206,7 +222,7 @@ func copyKey(file string) string {
 func NewMatcher(songs []Song) *Matcher {
 	m := &Matcher{}
 	for _, s := range songs {
-		x := matchSong{id: s.ID, title: wordsOf(s.Title), full: wordsOf(s.Title + " " + s.Artist), names: map[string]bool{}}
+		x := matchSong{id: s.ID, title: songText(s.Title), bare: songText(unbracketed(s.Title)), full: songText(s.Title + " " + s.Artist), names: map[string]bool{}}
 		for _, f := range s.Files {
 			x.files = append(x.files, fileWords(f))
 			x.names[copyKey(f)] = true
@@ -231,30 +247,37 @@ func (m *Matcher) Match(file string) []int64 {
 		return func(s matchSong) bool { return s.title.equal(w) }
 	}
 	// The clearest rule that finds something decides.
+	extra := kind == Voice || kind == Karaoke || kind == Live
+	sameBare := func(s matchSong) bool { return extra && s.bare.equal(song) }
 	// With all words first, as "Probe" or "Instrumental" may be part of the title.
 	const fromFiles = 2 // the first rules compare with files, which several versions of a song can share
+	const versions = 5  // the title alone means all versions of a song if they share a file
 	rules := []func(s matchSong) bool{
 		sameFile(w), sameFile(song),
 		sameSong(w), sameSong(song),
 		func(s matchSong) bool {
-			if kind != Voice && kind != Karaoke && kind != Live {
-				return false
-			}
-			return s.full.in(w) || slices.ContainsFunc(s.files, func(f words) bool { return f.in(w) })
+			return extra && (s.full.in(w) || slices.ContainsFunc(s.files, func(f words) bool { return f.in(w) }))
 		},
+		sameBare,
 		sameTitle(w), sameTitle(song),
+		sameBare, // e.g. "Hello" if there is only "Hello (Acoustic)"
 	}
 	for i, rule := range rules {
 		var ids []int64
+		var hits []matchSong
 		for _, s := range m.songs {
 			if rule(s) {
-				if s.names[name] {
-					return nil
-				}
+				hits = append(hits, s)
 				ids = append(ids, s.id)
 			}
 		}
-		if len(ids) == 1 || len(ids) > 1 && i < fromFiles {
+		if i == versions && (len(hits) < 2 || !shareFile(hits)) {
+			continue
+		}
+		if slices.ContainsFunc(hits, func(s matchSong) bool { return s.names[name] }) {
+			return nil
+		}
+		if len(ids) == 1 || len(ids) > 1 && (i < fromFiles || i == versions) {
 			return ids
 		}
 		if len(ids) > 1 {
@@ -262,4 +285,14 @@ func (m *Matcher) Match(file string) []int64 {
 		}
 	}
 	return nil
+}
+
+// shareFile reports whether all songs have a file in common with the first one.
+func shareFile(songs []matchSong) bool {
+	for _, s := range songs[1:] {
+		if !slices.ContainsFunc(s.files, func(f words) bool { return slices.ContainsFunc(songs[0].files, f.equal) }) {
+			return false
+		}
+	}
+	return true
 }

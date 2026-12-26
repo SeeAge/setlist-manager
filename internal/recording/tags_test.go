@@ -4,10 +4,10 @@ import "testing"
 
 func TestTags(t *testing.T) {
 	songs := []Song{
-		{Title: "Angels", Artist: "Robbie Williams", Files: []string{"Angels - Robbie Williams.mp3"}},
-		{Title: "Purple Rain", Artist: "Prince"},
-		{Title: "Rock Medley", Artist: "The Band", Files: []string{"Rock Medley (A, B) -2HT.mp3"}},
-		{Title: "Walk", Artist: "Kwabs", Files: []string{"Kwabs - Walk (Cover by Angels).mp3"}},
+		{ID: 1, Title: "Angels", Artist: "Robbie Williams", Files: []string{"Angels - Robbie Williams.mp3"}},
+		{ID: 2, Title: "Purple Rain", Artist: "Prince"},
+		{ID: 3, Title: "Rock Medley", Artist: "The Band", Files: []string{"Rock Medley (A, B) -2HT.mp3"}},
+		{ID: 4, Title: "Walk", Artist: "Kwabs", Files: []string{"Kwabs - Walk (Cover by Angels).mp3"}},
 	}
 	n := NewNamer(songs, []string{"Angels - Robbie Williams.mp3"})
 	for file, want := range map[string][2]string{
@@ -19,6 +19,11 @@ func TestTags(t *testing.T) {
 		"Angels - Robbie Williams - Karaoke.mp3":      {"Angels (Karaoke)", "Robbie Williams"},
 		"Angels (Karaoke) - Robbie Williams.mp3":      {"Angels (Karaoke)", "Robbie Williams"},
 		"Robbie Williams - Angels (Probe) -1HT.mp3":   {"Angels (Probe) -1HT", "Robbie Williams"},
+		"Purple Rain (Karaoke) -1HT.mp3":              {"Purple Rain (Karaoke) -1HT", "Prince"},
+		"Purple Rain - Probe.mp3":                     {"Purple Rain (Probe)", "Prince"},
+		"Purple Rain - Zweitstimme Anna.mp3":          {"Purple Rain (Zweitstimme Anna)", "Prince"},
+		"Somebody - Harmony Hall.mp3":                 {"Somebody", "Harmony Hall"},
+		"Nothing (Karaoke).mp3":                       {},
 		"Rock Medley (A, B) -2HT.mp3":                 {"Rock Medley (A, B) -2HT", "The Band"},
 		"Kwabs - Walk (Cover by Angels).mp3":          {"Walk (Cover by Angels)", "Kwabs"},
 		"Unknown - Nobody.mp3":                        {"Unknown", "Nobody"}, // as most files

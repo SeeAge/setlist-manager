@@ -12,7 +12,9 @@ import (
 type Namer struct {
 	titles, artists map[string]bool
 	songs           map[string][]Song // by file
-	artistFirst     bool              // in most files; decides when a name alone does not tell
+	matcher         *Matcher
+	byID            map[int64]Song
+	artistFirst     bool // in most files; decides when a name alone does not tell
 }
 
 var (
@@ -24,8 +26,9 @@ var (
 
 // NewNamer prepares the songs of the band; files are all its files.
 func NewNamer(songs []Song, files []string) *Namer {
-	n := &Namer{titles: map[string]bool{}, artists: map[string]bool{}, songs: map[string][]Song{}}
+	n := &Namer{titles: map[string]bool{}, artists: map[string]bool{}, songs: map[string][]Song{}, matcher: NewMatcher(songs), byID: map[int64]Song{}}
 	for _, s := range songs {
+		n.byID[s.ID] = s
 		n.titles[plain(unbracketed(s.Title))] = true
 		n.artists[plain(unbracketed(s.Artist))] = true
 		for _, f := range s.Files {
@@ -49,10 +52,20 @@ func NewNamer(songs []Song, files []string) *Namer {
 func (n *Namer) Tags(file, name string) (title, artist string, ok bool) {
 	parts, shift := split(name)
 	songs := n.songs[file]
+	// "Angels - Karaoke", "Angels - Zweitstimme Anna": no artist
+	if len(parts) == 2 && kindPartRE.MatchString(" - "+parts[1]) && !n.titles[plain(parts[1])] && !n.artists[plain(parts[1])] &&
+		(n.titles[plain(unbracketed(parts[0]))] || len(songWords(parts[1], "")) == 0) {
+		parts = []string{parts[0] + " (" + parts[1] + ")"}
+	}
 	switch len(parts) {
 	case 0:
 		return "", "", false
-	case 1: // e.g. a medley
+	case 1: // e.g. a medley, or "Angels (Karaoke)"
+		if len(songs) == 0 {
+			for _, id := range n.matcher.Match(name) {
+				songs = append(songs, n.byID[id])
+			}
+		}
 		for _, s := range songs {
 			if s.Artist == "" || artist != "" && artist != s.Artist {
 				return "", "", false

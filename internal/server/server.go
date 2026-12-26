@@ -81,6 +81,8 @@ type Config struct {
 	Version Version
 	// AndroidApp is the path of the installation file of the Android app, which need not exist; "" = not offered.
 	AndroidApp string
+	// Operator is named on the public pages /about and /privacy; without a name and a contact there are none.
+	Operator Operator
 }
 
 // Version is what is running: a release or, without one, a dev version.
@@ -113,6 +115,10 @@ func New(cfg Config) (http.Handler, error) {
 	registerPlayer(mux, cfg, bands)
 	if cfg.AndroidApp != "" {
 		registerAndroidApp(mux, cfg.AndroidApp)
+	}
+
+	if cfg.Operator.Name != "" && cfg.Operator.Contact != "" {
+		registerPublicPages(mux, cfg.Operator, cfg.Bands[0].Calendar != nil, cfg.Bands[0].Cloud != nil)
 	}
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })

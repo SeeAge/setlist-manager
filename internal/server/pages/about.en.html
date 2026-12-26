@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {{template "head"}}
+    <title>Setlist-Manager</title>
+    <meta name="description" content="Setlist-Manager: gigs, setlists, lyrics and practice for bands">
+</head>
+<body>
+    <header><img src="/icons/icon-128.png" alt=""><b>Setlist-Manager</b><a href="/about?lang=de" lang="de">Deutsch</a><a href="/privacy?lang=en">Privacy policy</a></header>
+    <h1>Setlist-Manager</h1>
+    <p>Setlist-Manager is a web app for bands. The members of a band use it to</p>
+    <ul>
+        <li>plan their gigs with times, venue, line-up and technology,</li>
+        <li>keep their songs with lyrics, sheet music and recordings,</li>
+        <li>put setlists together, and show them on stage,</li>
+        <li>practice the songs at home.</li>
+    </ul>
+    {{if .Calendar}}<h2>Google Calendar</h2>
+    <p>A band can connect the Google calendar it already uses. The app then</p>
+    <ul>
+        <li>writes the gigs into this calendar and keeps them up to date,</li>
+        <li>invites the people who take part in a confirmed gig,</li>
+        <li>shows the entries of the calendar, for example absences, to the members of the band when they plan a gig.</li>
+    </ul>
+    <p>What happens with the data is described in the <a href="/privacy?lang=en">privacy policy</a>.</p>
+    {{end}}<h2>Access</h2>
+    <p>This server is for the bands of its operator. Accounts are created by the operator. <a href="/">Open the app</a></p>
+    <p>The software is open source: <a href="https://github.com/SeeAge/setlist-manager">github.com/SeeAge/setlist-manager</a></p>
+    <h2>Operator</h2>
+    <p>{{template "contact" .}}</p>
+    <p><a href="/privacy?lang=en">Privacy policy</a></p>
+</body>
+</html>

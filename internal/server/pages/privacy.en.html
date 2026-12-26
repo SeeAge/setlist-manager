@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {{template "head"}}
+    <title>Privacy policy – Setlist-Manager</title>
+</head>
+<body>
+    <header><img src="/icons/icon-128.png" alt=""><b>Setlist-Manager</b><a href="/privacy?lang=de" lang="de">Deutsch</a><a href="/about?lang=en">About the app</a></header>
+    <h1>Privacy policy of the Setlist-Manager</h1>
+    <p>This policy applies to the Setlist-Manager on this server. It is a web app in which bands plan their gigs and setlists.</p>
+
+    <h2>Who is responsible</h2>
+    <p>{{template "contact" .}}</p>
+
+    <h2>What the app stores</h2>
+    <ul>
+        <li><b>Accounts:</b> user name, name, rights and a hash of the password. If you create access for a player app, its generated password is stored as well.</li>
+        <li><b>People of a band:</b> name, roles, colors, the songs they sing or play and, if entered, their e-mail address.</li>
+        <li><b>Gigs:</b> date, times, venue, organizer, technology, fee, notes and who takes part or is missing.</li>
+        <li><b>Songs and setlists</b> with lyrics, sheet music, recordings and marks for practicing, and who changed something and when.</li>
+        <li><b>Failed sign-ins:</b> the IP address, in the memory and the log of the server, to stop attempts to guess passwords. The log also notes who changed accounts and settings.</li>
+    </ul>
+    <p>The data is used only to provide the functions of the app to the band. It is stored on the server of the operator. There is no advertising, no analysis of
+        what users do, and no content is loaded from other servers.</p>
+
+    <h2>Cookies and data on your device</h2>
+    <p>After signing in, the cookie <code>sv_session</code> keeps you signed in, for up to 180 days after the last visit. The app also keeps settings and, for use without internet,
+        its own files, setlists, lyrics, sheet music and recordings in the storage of the browser. All of this is needed for the app to work.</p>
+
+    {{if .Calendar}}<h2 id="google">Google user data</h2>
+    <p>An administrator can connect a band with a Google calendar. This is optional. The administrator signs in with Google and gives the app these permissions:</p>
+    <ul>
+        <li><b>See the list of calendars</b> of this Google account, so that the calendar of the band can be chosen.</li>
+        <li><b>See and edit events</b>. Google gives this permission for all calendars of the account. The app only uses it for the calendar that was chosen, or that is being looked at before it is chosen.</li>
+    </ul>
+    <p><b>What the app reads:</b> names and time zones of the calendars, and the events of the chosen calendar: title, time, location, link, who created them, and the guests of the events the app created.</p>
+    <p><b>What it is used for:</b> to show the events to the signed-in members of the band in the app, for example absences on the day of a gig, and to keep the gigs in the calendar up to date.
+        The app only changes and deletes events it created itself.</p>
+    <p><b>What the app sends to Google:</b> for each gig its status, occasion, venue, address, times and technology, the names of members who are missing and, once the gig is confirmed, the e-mail addresses of those who take part.
+        Google sends them the invitations. Whoever can see the calendar can see these entries. The <a href="https://policies.google.com/privacy">privacy policy of Google</a> applies to the data there.</p>
+    <p><b>What is stored:</b> the access to the calendar (a token from Google), the name of the calendar, and for the app's own events their ID, date and the addresses invited. The other events of the calendar are not stored; they are kept in memory
+        for a short time only.</p>
+    <p><b>Sharing:</b> Google user data is shown to the members of the band who are signed in, and is passed on to nobody else. It is not sold, not used for advertising and not used to assess creditworthiness.
+        The operator only looks at it as far as that is needed for security, to fix an error with the consent of those concerned, or by law.</p>
+    <p><b>Protection:</b> the connection to Google is encrypted. The token stays on the server and is never sent to a browser. Only signed-in users of the band can see the calendar in the app.</p>
+    <p><b>Retention and deletion:</b> “Disconnect” in the app deletes the token and the name of the calendar at once. The events stay in the Google calendar and can be deleted there. The access can also be withdrawn at any time in the
+        <a href="https://myaccount.google.com/connections">Google account</a>. The operator deletes the remaining data on request.</p>
+    <p>The use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.
+        Google Workspace APIs are not used to develop, improve, or train non-personalized AI and/or ML models.</p>
+    {{end}}
+    <h2>Who else gets data</h2>
+    <p>Signed-in users see the data of their own band, as far as their rights go. Apart from that, data is only passed on{{if .Calendar}} to Google, as described above{{end}}{{if .Nextcloud}}{{if .Calendar}}, and{{end}} to the Nextcloud
+        the operator has connected, which gets the recordings{{end}}{{if not (or .Calendar .Nextcloud)}} if the law requires it{{end}}.</p>
+
+    <h2>How long data is kept</h2>
+    <p>Data stays until it is deleted in the app or the operator is asked to delete it. Deleted bands and backups are kept by the operator until they are removed by hand. Sign-ins end after 180 days without a visit.</p>
+
+    <h2>Your rights</h2>
+    <p>You can ask the operator which data about you is stored, and have it corrected, deleted, restricted or handed over to you. You can object to its use and withdraw a consent at any time. You can also complain to a data protection authority.
+        In the EU the legal basis is the legitimate interest of the band in planning its gigs together (Art. 6 (1) (f) GDPR) and, where you have given it, your consent (Art. 6 (1) (a) GDPR).</p>
+
+    <h2>Changes</h2>
+    <p>This page always shows the current version.{{if .Calendar}} If the app starts using data from Google in another way, its users are told beforehand.{{end}}</p>
+</body>
+</html>

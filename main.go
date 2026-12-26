@@ -108,6 +108,10 @@ func run(demo bool) error {
 			return err
 		}
 	}
+	operator := server.Operator{Name: strings.TrimSpace(os.Getenv("SV_OPERATOR_NAME")), Contact: strings.TrimSpace(os.Getenv("SV_OPERATOR_CONTACT"))}
+	if (operator.Name == "") != (operator.Contact == "") {
+		slog.Warn("no privacy policy: it needs both SV_OPERATOR_NAME and SV_OPERATOR_CONTACT")
+	}
 	handler, err := server.New(server.Config{
 		Bands:        bands,
 		BandFiles:    &bandFolders{ctx: ctx, dir: bandsDir, first: firstID, music: music},
@@ -116,6 +120,7 @@ func run(demo bool) error {
 		RequireLogin: password != "",
 		Version:      appVersion(),
 		AndroidApp:   filepath.Join(dataDir, "android", "setlist-manager.apk"),
+		Operator:     operator,
 	})
 	if err != nil {
 		return err

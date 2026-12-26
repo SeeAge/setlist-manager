@@ -28,6 +28,7 @@
     --accent-soft: #e6ecff;
     /* One subdued color per tool: tile, buttons that lead there, stripe at the top of its pages. */
     --c-gigs: #4a5f78;     --c-gigs-soft: #e5ebf1;
+    --c-calendar: #8a5a44; --c-calendar-soft: #f5e9e3;
     --c-setlists: #3457d5; --c-setlists-soft: #e6ecff;
     --c-vocals: #7b4cc4;    --c-vocals-soft: #efe7fb;
     --c-metronome: #557a1d; --c-metronome-soft: #ecf4dc;
@@ -66,6 +67,7 @@
     --accent-text: #0d1020;
     --accent-soft: #232c4a;
     --c-gigs: #a3b8d0;     --c-gigs-soft: #27313d;
+    --c-calendar: #d6a68f; --c-calendar-soft: #3a2820;
     --c-setlists: #7c9cff; --c-setlists-soft: #232c4a;
     --c-vocals: #b394f0;    --c-vocals-soft: #2e2546;
     --c-metronome: #a9cc5e; --c-metronome-soft: #2a3517;
@@ -91,8 +93,8 @@
 }
 
 :root {
-    --tools-gradient: linear-gradient(90deg, var(--c-gigs) 0% 10%, var(--c-setlists) 10% 20%, var(--c-vocals) 20% 30%, var(--c-metronome) 30% 40%, var(--c-sheets) 40% 50%,
-        var(--c-practice) 50% 60%, var(--c-repertoire) 60% 70%, var(--c-audio) 70% 80%, var(--c-lyrics) 80% 90%, var(--c-people) 90% 100%);
+    --tools-gradient: linear-gradient(90deg, var(--c-gigs) 0% 9.1%, var(--c-calendar) 9.1% 18.2%, var(--c-setlists) 18.2% 27.3%, var(--c-vocals) 27.3% 36.4%, var(--c-metronome) 36.4% 45.5%,
+        var(--c-sheets) 45.5% 54.5%, var(--c-practice) 54.5% 63.6%, var(--c-repertoire) 63.6% 72.7%, var(--c-audio) 72.7% 81.8%, var(--c-lyrics) 81.8% 90.9%, var(--c-people) 90.9% 100%);
 }
 
 * { box-sizing: border-box; }
@@ -219,6 +221,7 @@ html:not(.on-stage) .button.nav-home:hover {
    page and draws a thin stripe in the tool's color at the very top. Overview: all tool colors side by side. */
 :root, .t-setlists { --tool: var(--c-setlists); --tool-soft: var(--c-setlists-soft); }
 .t-gigs, html[data-tool="gigs"] { --tool: var(--c-gigs); --tool-soft: var(--c-gigs-soft); }
+.t-calendar, html[data-tool="calendar"] { --tool: var(--c-calendar); --tool-soft: var(--c-calendar-soft); }
 .t-vocals, html[data-tool="vocals"] { --tool: var(--c-vocals); --tool-soft: var(--c-vocals-soft); }
 .t-metronome, html[data-tool="metronome"] { --tool: var(--c-metronome); --tool-soft: var(--c-metronome-soft); }
 .t-practice, html[data-tool="practice"] { --tool: var(--c-practice); --tool-soft: var(--c-practice-soft); }
@@ -228,7 +231,7 @@ html:not(.on-stage) .button.nav-home:hover {
 .t-people, html[data-tool="people"] { --tool: var(--c-people); --tool-soft: var(--c-people-soft); }
 .t-keyboard, .t-sheets, html[data-tool="keyboard"], html[data-tool="sheets"] { --tool: var(--c-sheets); --tool-soft: var(--c-sheets-soft); }
 /* Hover: the tool color pulled toward the text color (darker on light, lighter on dark). */
-:root, .t-gigs, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
+:root, .t-gigs, .t-calendar, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
     --tool-hover: color-mix(in srgb, var(--tool) 72%, var(--text));
 }
 html[data-tool]::before {
@@ -240,6 +243,7 @@ html.on-stage::before { display: none; }
 /* Inside a tool, focus frames, check boxes, selections and highlights use its color too
    (:root[...] outranks the theme blocks above; overview and Setlisten keep the blue). */
 :root[data-tool="gigs"] { --accent: var(--c-gigs); --accent-soft: var(--c-gigs-soft); --accent-hover: var(--tool-hover); }
+:root[data-tool="calendar"] { --accent: var(--c-calendar); --accent-soft: var(--c-calendar-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="vocals"] { --accent: var(--c-vocals); --accent-soft: var(--c-vocals-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="metronome"] { --accent: var(--c-metronome); --accent-soft: var(--c-metronome-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="practice"] { --accent: var(--c-practice); --accent-soft: var(--c-practice-soft); --accent-hover: var(--tool-hover); }
@@ -943,6 +947,42 @@ input.invalid, select.invalid { border-color: var(--danger); }
     /* A tap opens the form with all fields. */
     .gigs:not(.sb-editing) .gig-edit { display: none; }
 }
+
+/* ---------- Calendar (#/calendar) and the entries of a day next to a gig ---------- */
+.calendar-page { max-width: 1300px; }
+.cal-nav { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 .7rem; }
+.cal-nav h2 { margin: 0 .4rem; font-size: 1.2rem; color: var(--text); text-transform: none; letter-spacing: 0; min-width: 9.5rem; text-align: center; }
+.cal-nav .hint { margin-left: auto; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius); background: var(--border); gap: 1px; overflow: hidden; box-shadow: var(--shadow); }
+.cal-weekday { background: var(--surface-2); color: var(--muted); font-size: .8rem; font-weight: 600; text-align: center; padding: .35rem 0; }
+.cal-day { background: var(--surface); min-height: 6.5rem; padding: .3rem; display: flex; flex-direction: column; gap: .2rem; }
+.cal-day.outside { background: var(--bg); }
+.cal-day.outside .cal-date { opacity: .5; }
+.cal-date { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-day.today .cal-date { color: var(--accent); font-weight: 700; }
+.cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-name { display: none; }
+.cal-entry { display: block; font-size: .8rem; line-height: 1.3; padding: .15rem .35rem; border-radius: 4px; border-left: 3px solid var(--border-strong); background: var(--surface-2); color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+a.cal-entry:hover { filter: brightness(.96); color: var(--text); }
+.cal-entry.gig { background: var(--c-gigs-soft); border-left-color: var(--c-gigs); font-weight: 600; }
+.cal-entry.part { background: none; border-left-color: var(--c-gigs); }
+.cal-entry time { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.cal-on-day { border-left: 3px solid var(--warn); background: var(--warn-soft); color: var(--text); border-radius: var(--radius-sm); padding: .4rem .7rem; margin: .5rem 0; font-size: .9rem; flex-basis: 100%; grid-column: 1 / -1; }
+.cal-on-day.free { border-color: var(--ok); background: var(--ok-soft); }
+.cal-on-day ul { margin: .2rem 0 0; padding-left: 1.1rem; }
+.cal-preview { max-height: 14rem; overflow-y: auto; margin: .4rem 0; padding-left: 1.2rem; }
+@media (max-width: 700px) {
+    /* Phone: the days with entries one below the other. */
+    .cal-grid { display: block; background: none; }
+    .cal-weekday, .cal-day.outside, .cal-day.empty:not(.today) { display: none; }
+    .cal-day { min-height: 0; border-bottom: 1px solid var(--border); padding: .5rem .7rem; }
+    .cal-date { display: none; }
+    .cal-name { display: block; font-size: .85rem; font-weight: 600; color: var(--muted); }
+    .cal-entry { font-size: .95rem; padding: .3rem .5rem; }
+    .cal-nav .hint { margin-left: 0; flex-basis: 100%; }
+}
+.person-email { display: flex; align-items: center; gap: .5rem; margin: .5rem 0; font-size: .85rem; color: var(--muted); }
+.person-email input { flex: 1; min-width: 0; max-width: 22rem; }
 
 /* ---------- Print versions ---------- */
 html.printing, html.printing body, html.printing #app { background: #fff; color: #000; height: auto; color-scheme: light; }

@@ -146,6 +146,13 @@ export function renderPersons(app) {
             }, reset) : h('span', { class: 'person-note' }, note));
     }
 
+    /** Only people who may edit get the addresses from the server. */
+    function emailField(p) {
+        const input = h('input', { type: 'email', value: p.email || '', maxlength: 200, autocomplete: 'off', 'data-key': `${p.id}-email`, 'data-saved': p.email || '' });
+        input.addEventListener('change', () => { if (input.reportValidity()) save(p.id, { email: input.value.trim() }); });
+        return h('label', { class: 'person-email', title: t('For invitations to confirmed gigs from the Google calendar') }, t('E-mail'), input);
+    }
+
     function card(p) {
         const name = h('input', { type: 'text', value: p.name, class: 'sb-pname', 'data-key': `${p.id}-name`, 'data-saved': p.name, 'aria-label': t('Name') });
         name.addEventListener('change', () => {
@@ -167,6 +174,7 @@ export function renderPersons(app) {
                 type: 'button', class: 'chip small' + (p.roles.includes(r) ? ' on' : ''), 'aria-pressed': String(p.roles.includes(r)),
                 'data-key': `${p.id}-${r}`, onclick: () => toggleRole(p.id, r),
             }, label))),
+            editable && emailField(p),
             h('div', { class: 'person-colors' },
                 colorField(p, { key: 'color', label: t('Screen'), cls: 'on-screen', shown: p.color, note: t('no color'), reset: t('No color') }),
                 colorField(p, {
@@ -227,7 +235,7 @@ export function renderPersons(app) {
         if (!(e.ctrlKey || e.metaKey) || e.altKey || (key !== 'z' && key !== 'y')) return;
         // While typing, the browser takes back the typing.
         const el = e.target;
-        if (el.matches?.('input[type=text]') && el.value !== (el.dataset.saved ?? '')) return;
+        if (el.matches?.('input[type=text], input[type=email]') && el.value !== (el.dataset.saved ?? '')) return;
         e.preventDefault();
         stepBack(!(key === 'y' || e.shiftKey));
     }

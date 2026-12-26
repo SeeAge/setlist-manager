@@ -18,6 +18,7 @@ import {
 } from './editor-core.js';
 import { isSubstitute } from './session-core.js';
 import { gigsWithoutSetlist } from './gigs-core.js';
+import { calendarDay } from './calendar.js';
 import { clickSelection, READINESS } from './songbase-core.js';
 import { change as changeRepertoire } from './songbase.js';
 
@@ -103,6 +104,8 @@ export function renderEditorList(app) {
                 t('All sets are copied with their songs, order, reserve and fixed singers, plus target length and start time. The padding comes from the setting below. '),
                 t('Attendance and substitutes are entered anew for the new gig.'));
             const gigHint = h('p', { class: 'hint', hidden: true }, t('Date, start, venue, length and line-up come from the gig.'));
+            const onDay = calendarDay();
+            date.addEventListener('change', () => onDay.show(date.value));
             const sync = () => {
                 const src = setlists.find(s => String(s.id) === template.value);
                 const gig = planned.find(g => String(g.id) === gigSel.value);
@@ -111,6 +114,7 @@ export function renderEditorList(app) {
                 gigHint.hidden = !gig;
                 for (const input of [date, venue, title]) input.disabled = !!gig;
                 if (gig) [date.value, venue.value, title.value] = [gig.date, gig.venue, gig.title];
+                onDay.show(date.value, gig?.id);
             };
             gigSel.addEventListener('change', () => {
                 if (!gigSel.value) [date.value, venue.value, title.value] = [today(), '', ''];
@@ -129,9 +133,10 @@ export function renderEditorList(app) {
                 h('div', { class: 'ed-fields' },
                     h('label', {}, t('Gig'), gigSel), h('label', {}, t('Template (old setlist)'), template),
                     h('label', {}, t('Date'), date), h('label', {}, t('Venue'), venue), h('label', {}, t('Occasion'), title)),
-                hint, gigHint,
+                onDay.element, hint, gigHint,
                 h('button', { class: 'button primary', type: 'submit' }, t('Create and edit')));
             form.hidden = false;
+            sync();
             form.addEventListener('submit', async ev => {
                 ev.preventDefault();
                 try {

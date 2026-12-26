@@ -14,6 +14,7 @@ import (
 
 	"github.com/SeeAge/setlist-manager/internal/cloud"
 	"github.com/SeeAge/setlist-manager/internal/db"
+	"github.com/SeeAge/setlist-manager/internal/gcal"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
@@ -75,6 +76,8 @@ type managedBand struct {
 	Import   bool   `json:"importing"`   // the MP3 folder is being taken over
 	// Cloud is the sync with the Nextcloud; nil = no account set.
 	Cloud *cloud.Status `json:"cloud,omitempty"`
+	// Calendar is the connection with a Google calendar; nil = no access to Google set.
+	Calendar *gcal.Status `json:"calendar,omitempty"`
 }
 
 func cleanBandName(name string) (string, error) {
@@ -192,6 +195,14 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 				}
 				m.Cloud = &st
 			}
+			if b.Calendar != nil {
+				st, err := b.Calendar.Status(r.Context())
+				if err != nil {
+					httpError(w, http.StatusInternalServerError, err)
+					return
+				}
+				m.Calendar = &st
+			}
 			bands = append(bands, m)
 		}
 		deleted, err := files.Deleted(r.Context())
@@ -307,6 +318,8 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 			w.WriteHeader(http.StatusAccepted)
 		}
 	}))
+
+	registerCalendarAdmin(mux, reg, admin)
 
 	// Taking over the MP3 folder runs in the background, GET tells how far it is.
 	mux.HandleFunc("POST /api/bands/{id}/import", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {

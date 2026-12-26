@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"slices"
 	"strconv"
@@ -751,6 +752,8 @@ type PersonDetail struct {
 	// Color on screens (lyrics, setlists, stage) and PrintColor on white paper; "" = none, nil on saving = unchanged.
 	Color      *string `json:"color"`
 	PrintColor *string `json:"printColor"`
+	// Email is for invitations to gigs; nil on saving = unchanged, and for those who may not see it.
+	Email *string `json:"email"`
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -759,14 +762,14 @@ var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 func (s *Store) ListPersons(ctx context.Context) ([]PersonDetail, error) {
 	list := []PersonDetail{}
 	err := eachRow(ctx, s.db, `
-		SELECT p.id, p.name, COALESCE(p.full_name, ''), p.is_member, p.is_active, COALESCE(p.notes, ''), COALESCE(p.color, ''), COALESCE(p.print_color, ''),
+		SELECT p.id, p.name, COALESCE(p.full_name, ''), p.is_member, p.is_active, COALESCE(p.notes, ''), COALESCE(p.color, ''), COALESCE(p.print_color, ''), COALESCE(p.email, ''),
 		       COALESCE((SELECT group_concat(role) FROM person_role r WHERE r.person_id = p.id), ''),
 		       (SELECT count(DISTINCT c.arrangement_id) FROM arrangement_cast_singer cs JOIN arrangement_cast c ON c.id = cs.cast_id
 		         WHERE cs.person_id = p.id), p.is_member = 0 OR NOT `+personInUse+`
 		FROM person p ORDER BY p.is_active DESC, p.is_member DESC, p.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var p PersonDetail
 		var roles string
-		if err := rows.Scan(&p.ID, &p.Name, &p.FullName, &p.IsMember, &p.Active, &p.Notes, &p.Color, &p.PrintColor, &roles, &p.Songs, &p.Deletable); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.FullName, &p.IsMember, &p.Active, &p.Notes, &p.Color, &p.PrintColor, &p.Email, &roles, &p.Songs, &p.Deletable); err != nil {
 			return err
 		}
 		p.Roles = splitList(roles)
@@ -790,6 +793,12 @@ func (s *Store) SavePerson(ctx context.Context, p *PersonDetail, user string) (i
 	for _, c := range []*string{p.Color, p.PrintColor} {
 		if c != nil && *c != "" && !hexColor.MatchString(*c) {
 			return 0, invalid("invalid color “{color}”", "color", *c)
+		}
+	}
+	if p.Email != nil {
+		*p.Email = strings.TrimSpace(*p.Email)
+		if a, err := mail.ParseAddress(*p.Email); *p.Email != "" && (err != nil || a.Address != *p.Email || strings.ContainsAny(*p.Email, " \"")) {
+			return 0, invalid("invalid e-mail address “{email}”", "email", *p.Email)
 		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -832,6 +841,11 @@ func (s *Store) SavePerson(ctx context.Context, p *PersonDetail, user string) (i
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE person SET `+column+` = ? WHERE id = ?`, nullIfEmpty(strings.ToLower(*c)), id); err != nil {
+			return 0, err
+		}
+	}
+	if p.Email != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE person SET email = ? WHERE id = ?`, nullIfEmpty(*p.Email), id); err != nil {
 			return 0, err
 		}
 	}

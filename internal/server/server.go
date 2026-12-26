@@ -16,6 +16,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/accounts"
 	"github.com/SeeAge/setlist-manager/internal/cloud"
 	"github.com/SeeAge/setlist-manager/internal/editor"
+	"github.com/SeeAge/setlist-manager/internal/gcal"
 	"github.com/SeeAge/setlist-manager/internal/lyrics"
 	"github.com/SeeAge/setlist-manager/internal/media"
 	"github.com/SeeAge/setlist-manager/internal/msg"
@@ -46,6 +47,9 @@ type Band struct {
 
 	// Cloud syncs the MP3s with a Nextcloud; nil = no account set.
 	Cloud *cloud.Sync
+
+	// Calendar writes the gigs into a Google calendar; nil = no access to Google set.
+	Calendar *gcal.Sync
 
 	// Close ends the background work of the band and closes its database; nil = nothing to close.
 	Close func() error
@@ -247,6 +251,7 @@ func bandAPI(cfg Band) http.Handler {
 	registerTexts(mux, cfg)
 	registerSheets(mux, cfg)
 	registerMedia(mux, cfg)
+	registerCalendar(mux, cfg)
 
 	mux.HandleFunc("GET /api/lyrics/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -257,7 +262,7 @@ func bandAPI(cfg Band) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"fileName": name, "html": html})
 	})
-	return mux
+	return kickCalendar(mux, cfg.Calendar)
 }
 
 // uiVersion is a hash over all embedded UI files.

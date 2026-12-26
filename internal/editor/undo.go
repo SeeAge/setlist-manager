@@ -52,7 +52,7 @@ const (
 
 // Parents before children. updated_at is left out: it is set anew by every undo.
 var undoTables = []undoTable{
-	{"person", []string{"id", "name", "full_name", "is_member", "is_active", "notes", "color", "print_color"}, 1, `id ` + inPersons},
+	{"person", []string{"id", "name", "full_name", "is_member", "is_active", "notes", "color", "print_color", "email"}, 1, `id ` + inPersons},
 	{"song", []string{"id", "kind", "artist", "title", "year", "genre", "bpm", "original_title", "is_own_work", "gema_relevant",
 		"notes", "created_at"}, 1, `id ` + inSongs},
 	{"arrangement", []string{"id", "song_id", "stage_title", "variant_label", "duration_sec", "solos_info", "stage_light", "start_by",

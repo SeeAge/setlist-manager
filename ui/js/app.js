@@ -35,7 +35,7 @@ import { accountLinks, renderAccount, renderUsers } from './users.js';
 import { renderBands } from './band-admin.js';
 import { registerServiceWorker } from './update.js';
 import { fullscreenToggle } from './fullscreen.js';
-import { APP_NAME, TOOLS, appLogo, bandSwitch, gigDate, homeLink, languageSelect, setTitle, viewButtons, toolForHash, toolButton, trackReturn } from './nav.js';
+import { APP_NAME, TOOLS, appLogo, bandSwitch, gigDate, homeLink, languageSelect, setTitle, viewButtons, toolForHash, toolButton, trackReturn, privacyLink } from './nav.js';
 
 const app = document.getElementById('app');
 
@@ -125,7 +125,7 @@ function renderHome() {
         h('h2', {}, t('Upcoming gigs')),
         upcoming,
         h('footer', { class: 'hint' }, tx('Free software under the {link}.',
-            { link: h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener' }, t('AGPL 3.0, source code on GitHub')) }), version)));
+            { link: h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener' }, t('AGPL 3.0, source code on GitHub')) }), version, ' ', privacyLink())));
 
     (async () => {
         let setlists = null, gigs = [];

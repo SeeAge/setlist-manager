@@ -186,6 +186,7 @@ a.setlist-name:hover { color: var(--tool-hover); }
 .setlist-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .ed-new .setlist-actions + .setlist-actions { margin-top: 1rem; }
 .home footer { margin-top: 2rem; }
+.home footer .privacy-link { margin-left: .8rem; }
 
 /* ---------- Overview of all tools (#/) and the way back ---------- */
 .button.nav-home { white-space: nowrap; }
@@ -1090,6 +1091,7 @@ input.lx-color-label { border: 1px solid #444; }
 .login label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); font-weight: 500; }
 .login input { font-size: 1.05rem; padding: .55em .65em; }
 .login .button { justify-content: center; padding: .7em 1em; }
+.login .privacy-link { font-size: .85rem; text-align: center; }
 .login-error { margin: 0; color: var(--danger); font-size: .9rem; }
 .account-links { display: inline-flex; gap: .5rem; flex-wrap: wrap; }
 .user-password-row { display: flex; gap: .4rem; align-items: center; }

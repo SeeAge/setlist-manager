@@ -21,6 +21,61 @@ export function recordingName(rec, all) {
     return all.filter(r => r.kind === rec.kind).length > 1 && rec.name ? `${kind} · ${rec.name}` : kind;
 }
 
+// Words that tell the kind, as in internal/recording: the column says that already.
+const KIND_WORDS = {
+    live: /proberaum|proben?(?!\p{L})|rehearsals?( room)?(?!\p{L})|auftritte?(?!\p{L})|gigs?(?!\p{L})/giu,
+    karaoke: /karaoke\s?(version(en)?)?|playback|backing tracks?|instrumental/giu,
+    voice: /zweitstimmen?|einzelstimmen?|(second|2nd|single) (voices?|vocals?)|harmon(y|ies)|stimmen/giu,
+};
+const REHEARSAL = /(^|[^\p{L}])(proben?(?!\p{L})|proberaum|rehearsals?(?!\p{L}))/iu;
+const GIG = /(^|[^\p{L}])(auftritte?|gigs?)(?!\p{L})/iu;
+const PITCH = /[+-]\s?\d{1,2}\s?HT(?!\p{L})/iu;
+const wordsOf = s => s.toLowerCase().replace(/['’´`]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+const covers = (all, part) => { const has = new Set(wordsOf(all)); return wordsOf(part).every(w => has.has(w)); };
+
+/** "Rehearsal" or "Gig", '' if neither or both are in it. The file name counts more than its folder. */
+function liveWord(texts) {
+    for (const text of texts) {
+        const rehearsal = REHEARSAL.test(text), gig = GIG.test(text);
+        if (rehearsal !== gig) return rehearsal ? t('Rehearsal') : t('Gig##recording');
+        if (gig) return '';
+    }
+    return '';
+}
+
+/**
+ * Short name of a recording in its column on the audio page, next to the title of the song: what the file name says besides
+ * title, artist and kind, that is the pitch and what stands in round brackets ("Short", "-1HT · Live"), else "Original".
+ * Rehearsals and gigs always say which of them they are. A name someone typed in goes before that.
+ */
+export function shortName(rec, song) {
+    const tidy = s => s.replace(/−/g, '-').replace(new RegExp(PITCH, 'giu'), m => m.replace(/\s/g, '')); // "− 1 HT"
+    const parts = tidy(displayPath(rec.path)).split(/[\\/]/);
+    const name = parts.pop().replace(/\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i, '');
+    const label = (rec.label || '').trim(), plainLabel = tidy(label);
+    const typed = label && !covers(name, plainLabel); // otherwise it was made from the file name
+    const strip = s => s.replace(new RegExp(PITCH, 'giu'), ' ').replace(KIND_WORDS[rec.kind] || /$^/, ' ')
+        .replace(/\s+/g, ' ').replace(/^[\s\-–,:.]+|[\s\-–,:]+$/g, '');
+    let extras = [label];
+    if (!typed) {
+        const inTitle = [...song.title.matchAll(/\(([^)]*)\)/g)].map(m => wordsOf(m[1]).join(' '));
+        const known = text => {
+            const words = wordsOf(text);
+            return !words.length || inTitle.includes(words.join(' ')) || covers(song.artist || '', text)
+                || words.length > 1 && ` ${wordsOf(song.title).join(' ')} `.includes(` ${words.join(' ')} `);
+        };
+        const brackets = [...name.matchAll(/\(([^)]*)\)/g)].map(m => strip(m[1])).filter(text => !known(text));
+        const rest = strip(plainLabel);
+        const pitch = (PITCH.exec(plainLabel) || PITCH.exec(name))?.[0];
+        extras = [pitch, !covers(brackets.join(' '), rest) && rest, ...new Set(brackets)].filter(Boolean);
+    }
+    if (rec.kind === 'live' && !(typed && (REHEARSAL.test(label) || GIG.test(label)))) {
+        const word = liveWord([name, ...parts.reverse()]);
+        if (word) extras.unshift(word);
+    }
+    return extras.join(' · ') || (rec.kind === 'karaoke' ? KINDS.original : KINDS[rec.kind] || rec.kind);
+}
+
 /**
  * Key of the recording chosen for a song: it only holds as long as the server suggests the same one (entry.audio), so that
  * the same song at another pitch plays at that pitch.

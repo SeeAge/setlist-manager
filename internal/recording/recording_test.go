@@ -30,6 +30,15 @@ func TestGuess(t *testing.T) {
 		"Angels (L) (Zweitstimme Anna -1HT) - X.mp3":        {Voice, "Anna -1HT"},
 		"Angels - Robbie Williams Zweitstimme (Anna).mp3":   {Voice, "Anna"},
 		"app:/Zweitstimmen/Angels - Robbie Williams.mp3":    {Voice, ""},
+		"Angels (Rehearsal 2026-05-12) - X.mp3":             {Live, "2026-05-12"},
+		"Angels (Rehearsal Room) - Robbie Williams.mp3":     {Live, ""},
+		"Angels (Gig 2026-05-12) - Robbie Williams.mp3":     {Live, "2026-05-12"},
+		"Gigs/Angels - Robbie Williams.mp3":                 {Live, ""},
+		"Angels - Second Voice Anna.mp3":                    {Voice, "Anna"},
+		"Angels (2nd Voice Anna) - Robbie Williams.mp3":     {Voice, "Anna"},
+		"Angels (Harmonies) - Robbie Williams.mp3":          {Voice, ""},
+		"Second Voices/Angels - Robbie Williams.mp3":        {Voice, ""},
+		"Backing Tracks/Angels - Robbie Williams.mp3":       {Karaoke, ""},
 	} {
 		kind, label := Guess(file)
 		if kind != want[0] || label != want[1] {
@@ -85,7 +94,8 @@ func TestMatchKinds(t *testing.T) {
 		{11, "Down With It", "Somebody", nil},
 	})
 	for _, kind := range []string{"Probe", "Probe 12.05.2026", "Proberaum", "Auftritt", "Mitschnitt", "Karaoke", "Karaoke Version", "Playback",
-		"Instrumental", "Zweitstimme", "Zweitstimme Anna", "Einzelstimme", "Stimmen", "Probe -1HT"} {
+		"Instrumental", "Zweitstimme", "Zweitstimme Anna", "Einzelstimme", "Stimmen", "Probe -1HT",
+		"Rehearsal", "Rehearsal 2026-05-12", "Rehearsal Room", "Gig", "Gig 2026-05-12", "Backing Track", "Second Voice", "Second Voice Anna", "2nd Voice", "Single Voice", "Harmony", "Harmonies"} {
 		for file, want := range map[string][]int64{
 			"Angels (" + kind + ") - Robbie Williams.mp3":  {1, 2},
 			"Robbie Williams - Angels (" + kind + ").mp3":  {1, 2},

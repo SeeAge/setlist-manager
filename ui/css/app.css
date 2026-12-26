@@ -1291,6 +1291,18 @@ input.lx-color-label { border: 1px solid #444; }
 .au-taglist .button { flex: none; }
 .au-taglist small { display: block; color: var(--muted); }
 .au-dialog summary { cursor: pointer; margin-bottom: .4rem; }
+.au-dialog:has(.au-names) { width: min(48rem, 94vw); }
+.au-names { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.au-names :is(th, td) { text-align: left; vertical-align: top; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--border); }
+.au-names thead th { color: var(--muted); font-size: .78rem; }
+@media (max-width: 600px) { /* the example gets a line of its own */
+    .au-names thead { display: none; }
+    .au-names tr { display: grid; grid-template-columns: 7rem 1fr; padding: .4rem 0; border-bottom: 1px solid var(--border); }
+    .au-names tbody :is(th, td) { border: 0; padding: .1rem 0; }
+    .au-names td:last-child { grid-column: 1 / -1; }
+}
+.au-dialog code { overflow-wrap: anywhere; }
+.au-dialog form > ul:not([class]) { margin: 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
 .au-warn { color: var(--danger); font-weight: 600; }
 .au-player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: auto minmax(8rem, 1fr) minmax(12rem, 2fr) minmax(8rem, 12rem); align-items: center; gap: .3rem 1rem; padding: .6rem 1rem calc(.6rem + env(safe-area-inset-bottom)); background: var(--surface); border-top: 2px solid var(--accent); box-shadow: var(--shadow-lg); }
 .au-now { min-width: 0; }

@@ -35,15 +35,15 @@ func Valid(kind string) bool {
 var (
 	shiftRE   = regexp.MustCompile(`(?i)[+-]\s?\d{1,2}\s?HT\b`) // "-1HT": semitones, as written in the repertoire
 	parensRE  = regexp.MustCompile(`\(([^)]*)\)`)
-	voiceRE   = regexp.MustCompile(`(?i)zweitstimm|einzelstimm|\bstimmen\b|second voice|\bharmony\b|\bpart only\b`)
+	voiceRE   = regexp.MustCompile(`(?i)zweitstimm|einzelstimm|\bstimmen\b|\b(?:second|2nd|single) (?:voices?|vocals?)\b|\bharmon(?:y|ies)\b|\bpart only\b`)
 	karaokeRE = regexp.MustCompile(`(?i)karaoke|playback|backing track|\binstrumental\b`)
-	liveRE    = regexp.MustCompile(`(?i)\bproben?\b|proberaum|\brehearsals?\b|\bauftritte?\b|mitschnitt`)
+	liveRE    = regexp.MustCompile(`(?i)\bproben?\b|proberaum|\brehearsals?\b|\bauftritte?\b|\bgigs?\b|mitschnitt`)
 	// Words that describe the recording, not the song.
 	noiseRE = regexp.MustCompile(`(?i)karaoke\s?version(en)?|karaoke|zoom|playback|backing (track|vocals)|einzelstimmen?|zweitstimmen?|\bwith\b|\b(fe)?male part only\b|\b[a-h](is|es|s)?[- ](dur|moll|major|minor)\b`)
 	// The same for the words in front of a date or name: "(Probe 12.05.)", "(Zweitstimme Anja)".
-	kindWordRE = regexp.MustCompile(`(?i)zweitstimmen?|einzelstimmen?|\bstimmen\b|second voice|\bharmony\b|\bproben?\b|proberaum|\brehearsals?\b|\bauftritte?\b|mitschnitte?|\binstrumental\b`)
+	kindWordRE = regexp.MustCompile(`(?i)zweitstimmen?|einzelstimmen?|\bstimmen\b|\b(?:second|2nd|single) (?:voices?|vocals?)\b|\bharmon(?:y|ies)\b|\bproben?\b|proberaum|\brehearsals?(?: room)?\b|\bauftritte?\b|\bgigs?\b|mitschnitte?|\binstrumental\b`)
 	// A part of the name that starts with such a word: "Angels - Zweitstimme Anna".
-	kindPartRE = regexp.MustCompile(`(?i)\s[-–—]+\s+((?:zweitstimm|einzelstimm|stimmen\b|second voice|harmony\b|karaoke|playback|backing track|instrumental\b|proben?\b|proberaum|rehearsals?\b|auftritte?\b|mitschnitt)[^()]*?)(\s[-–—]+\s|$)`)
+	kindPartRE = regexp.MustCompile(`(?i)\s[-–—]+\s+((?:zweitstimm|einzelstimm|stimmen\b|(?:second|2nd|single) (?:voices?|vocals?)\b|harmon(?:y|ies)\b|karaoke|playback|backing track|instrumental\b|proben?\b|proberaum|rehearsals?\b|auftritte?\b|gigs?\b|mitschnitt)[^()]*?)(\s[-–—]+\s|$)`)
 	dateRE     = regexp.MustCompile(`\b\d{1,4}[-.]\d{1,2}([-.](\d{4}|\d{1,2})?)?`)
 )
 

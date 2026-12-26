@@ -52,6 +52,10 @@ func TestPublicPages(t *testing.T) {
 	if body := get(server(Operator{Name: "Mia", Contact: "Phone 123"}, false), "/privacy", "en").Body.String(); strings.Contains(body, "Google") || !strings.Contains(body, "Phone 123") {
 		t.Errorf("without a calendar: %s", body)
 	}
+	// The app asks with HEAD whether there is a policy to link to.
+	if w := do(h, httptest.NewRequest("HEAD", "/privacy", nil)); w.Code != http.StatusOK {
+		t.Errorf("HEAD: %d", w.Code)
+	}
 	if w := get(server(Operator{Name: "Mia"}, true), "/privacy", "en"); w.Code != http.StatusNotFound {
 		t.Errorf("without a contact: %d", w.Code)
 	}

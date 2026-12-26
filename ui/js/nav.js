@@ -150,3 +150,10 @@ export function languageSelect() {
 export function viewButtons() {
     return h('span', { class: 'view-buttons' }, fullscreenToggle(), themeToggle());
 }
+
+/** Link to the privacy policy of this server. Stays hidden if there is none, see internal/server/public.go. */
+export function privacyLink() {
+    const link = h('a', { class: 'privacy-link', href: `/privacy?lang=${language}`, target: '_blank', rel: 'noopener', hidden: true }, t('Privacy policy'));
+    fetch('/privacy', { method: 'HEAD' }).then(res => { link.hidden = !res.ok; }, () => { /* offline */ });
+    return link;
+}

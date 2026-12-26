@@ -621,7 +621,7 @@ The app needs a Google app of its own, which costs nothing. The names of the pag
 
 ## Privacy policy
 
-With `SV_OPERATOR_NAME` and `SV_OPERATOR_CONTACT` the app has a privacy policy at `/privacy` and a page about the app at `/about`, in English and German (`?lang=de`), without signing in. Name and contact
+With `SV_OPERATOR_NAME` and `SV_OPERATOR_CONTACT` the app has a privacy policy at `/privacy` and a page about the app at `/about`, in English and German (`?lang=de`), without signing in. The sign-in window and the overview link to the policy. Name and contact
 are visible to everyone there. The text describes what this app does with data, and mentions Google and the Nextcloud only if they are set up; it is in `internal/server/pages/`.
 Whoever runs the server is responsible for it: check that it fits, for example if a proxy keeps its own access log. It is not legal advice.
 

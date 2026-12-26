@@ -2,7 +2,7 @@
 // session is gone, it asks for the password and repeats the request, so nothing typed in gets lost.
 import { serverError, t } from './i18n.js';
 import { h } from './dom.js';
-import { appLogo, languageSelect } from './nav.js';
+import { appLogo, languageSelect, privacyLink } from './nav.js';
 import { isOpenSetlist, isSubstitute, worksOffline } from './session-core.js';
 
 const USER_KEY = 'sv-user', BANDS_KEY = 'sv-bands';
@@ -63,7 +63,8 @@ function showLogin() {
     const offline = h('button', { type: 'button', class: 'link' }, t('Go to the saved setlists without signing in'));
     const form = h('form', {}, h('h2', { class: 'app-name' }, appLogo(), 'Setlist-Manager'),
         h('label', {}, t('Username'), user), h('label', {}, t('Password'), password), error, submit, offline,
-        !before && languageSelect()); // after a session has ended, a page with unsaved changes may be behind the dialog
+        !before && languageSelect(), // after a session has ended, a page with unsaved changes may be behind the dialog
+        privacyLink());
     const dialog = h('dialog', { class: 'login', 'aria-label': t('Sign in') }, form);
 
     return new Promise(resolve => {

@@ -1408,6 +1408,8 @@ const texts = {
     'invalid time (HH:MM)': 'ungültige Uhrzeit (HH:MM)',
     'invalid choice': 'ungültige Auswahl',
 
+    'Privacy policy': 'Datenschutzerklärung',
+
     // Google calendar
     'Calendar': 'Kalender',
     'The Google calendar of the band with gigs and absences.': 'Der Google Kalender der Band mit Gigs und Abwesenheiten.',

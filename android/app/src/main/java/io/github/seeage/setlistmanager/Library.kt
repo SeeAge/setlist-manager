@@ -175,7 +175,7 @@ class Library(private val context: Context) {
 
     // --- setlists ---
 
-    suspend fun bands(): List<Band> = withContext(Dispatchers.IO) { load("/api/bands", parse = ::parseBands) }
+    suspend fun bands(): List<Band> = withContext(Dispatchers.IO) { load(BANDS, parse = ::parseBands) }
 
     suspend fun setlists(band: Band): List<SetlistInfo> = withContext(Dispatchers.IO) {
         load("${band.base}/api/setlists") { parseSetlists(it, band) }
@@ -191,7 +191,7 @@ class Library(private val context: Context) {
     suspend fun find(mediaId: String): Pair<Setlist, Int>? = withContext(Dispatchers.IO) {
         val (kind, bandId, id, row) = mediaId.split('|').takeIf { it.size == 4 } ?: return@withContext null
         if (kind != Track.TRACK) return@withContext null
-        val band = load("/api/bands", copyFirst = true, parse = ::parseBands).find { it.id == bandId } ?: return@withContext null
+        val band = load(BANDS, copyFirst = true, parse = ::parseBands).find { it.id == bandId } ?: return@withContext null
         val setlist = load(setlistPath(band, id), copyFirst = true) { parseSetlist(it, band) }
         setlist to setlist.tracks.indexOfFirst { it.row == row.toIntOrNull() }.coerceAtLeast(0)
     }
@@ -303,7 +303,7 @@ class Library(private val context: Context) {
 
     /** Removes files that no saved setlist uses any more, e.g. older versions of a recording. */
     private fun removeUnused() {
-        val bands = try { parseBands(copyOf("/api/bands").readText()) } catch (_: IOException) { return }
+        val bands = try { parseBands(copyOf(BANDS).readText()) } catch (_: IOException) { return }
         val used = HashSet<String>()
         for (key in prefs.getStringSet(OFFLINE, emptySet())!!) {
             val (bandId, id) = key.split('/', limit = 2)
@@ -322,6 +322,7 @@ class Library(private val context: Context) {
 
     companion object {
         private const val COOKIE = "sv_session" // internal/server/auth.go
+        private const val BANDS = "/api/bands?own=1" // with the exercises of the user; an older server has none
         private const val OFFLINE = "offline"
 
         fun key(info: SetlistInfo) = "${info.band.id}/${info.id}"

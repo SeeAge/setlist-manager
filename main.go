@@ -120,6 +120,7 @@ func run(demo bool) error {
 		RequireLogin: password != "",
 		Version:      appVersion(),
 		AndroidApp:   filepath.Join(dataDir, "android", "setlist-manager.apk"),
+		ExercisesDir: filepath.Join(dataDir, "exercises"),
 		Operator:     operator,
 	})
 	if err != nil {

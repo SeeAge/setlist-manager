@@ -18,6 +18,8 @@ class FakeServer {
     val requests = CopyOnWriteArrayList<String>()
     @Volatile var token = "t1"
     @Volatile var marks = """[{"id":7,"songId":3,"name":"Chorus","startMs":1000,"endMs":2000}]"""
+    /** The user has exercises. */
+    @Volatile var exercises = false
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = answer(request)
@@ -38,8 +40,12 @@ class FakeServer {
             return if (o.getString("password") == "pw") json("{}").setHeader("Set-Cookie", "sv_session=$token; Path=/; HttpOnly") else json("""{"error":"wrong password"}""", 403)
         }
         if (r.getHeader("Cookie") != "sv_session=$token") return json("""{"error":"please sign in"}""", 401)
+        val own = if (exercises) """,{"id":"~own","name":"Einsingen","base":"/bands/~own"}""" else ""
         return when {
-            path == "/api/bands" -> json("""[{"id":"first","name":"First Band","base":""}]""")
+            path == "/api/bands?own=1" -> json("""[{"id":"first","name":"First Band","base":""}$own]""")
+            path == "/bands/~own/api/setlists" -> json("""[{"id":"exercises","name":"Einsingen","uploaded":"0001-01-01T00:00:00Z"}]""")
+            path == "/bands/~own/api/setlists/exercises" -> json("""{"id":"exercises","name":"Einsingen","entries":[
+                {"songName":"Lip trill","audio":{"url":"/bands/~own/api/media/5","size":10}},{"songName":"Scales","audio":{"url":"/bands/~own/api/media/4","size":10}}]}""")
             path == "/api/setlists" -> json("""[{"id":"e1","name":"Summer party","uploaded":"2026-01-01"}]""")
             path == "/api/setlists/e1" -> json(ModelTest.SETLIST)
             path == "/api/settings" -> json("""{"voices":[{"key":"2","color":"#00ffff"}]}""")
@@ -50,7 +56,7 @@ class FakeServer {
                 marks = "[$m]"
                 json(m.toString(), 201)
             }
-            path.startsWith("/api/media/") -> MockResponse().setHeader("Content-Type", "audio/wav").setBody(Buffer().write(wav(60)))
+            path.startsWith("/api/media/") || path.startsWith("/bands/~own/api/media/") -> MockResponse().setHeader("Content-Type", "audio/wav").setBody(Buffer().write(wav(60)))
             else -> json("""{"error":"not found"}""", 404)
         }
     }

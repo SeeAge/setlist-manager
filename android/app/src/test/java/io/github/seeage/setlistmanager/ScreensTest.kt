@@ -55,6 +55,21 @@ class ScreensTest {
     }
 
     @Test
+    fun `the exercises are above the setlists`() {
+        server.exercises = true
+        val library = ui.activity.library
+        kotlinx.coroutines.runBlocking { library.signIn(server.address, "tim", "pw") }
+        ui.setContent { AppTheme { Screens(library, null) } }
+        waitFor("Meine Übungen")
+        ui.onNodeWithText("First Band").assertExists()
+        shoot("exercises")
+        ui.onNodeWithText("Einsingen").performClick()
+        waitFor("Lip trill")
+        ui.onNodeWithText("Offline speichern").performClick()
+        waitFor("✓ Offline gespeichert")
+    }
+
+    @Test
     fun `the player shows recordings, passages and lyrics`() {
         val library = ui.activity.library
         kotlinx.coroutines.runBlocking {

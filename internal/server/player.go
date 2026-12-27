@@ -27,9 +27,11 @@ import (
 //
 //	playlist = setlist, with the recordings Practice plays; for the next gigs also one per kind of recording
 //	artist   = band
+//	           and the own exercises of the user (exercises.go)
 //	album    = all recordings of one kind (original, karaoke …) of a band
 //
 // IDs: band "duo", album "duo.karaoke", playlist "duo.e12" or "duo.e12.karaoke", song "duo.100" (media_file.id). A band ID has no dot.
+// The exercises have the ID "~own" in place of the band.
 // Only answers in JSON (f=json) exist, not the XML of old apps.
 
 const subsonicVersion = "1.16.1"
@@ -112,11 +114,12 @@ var kindNames = map[string]string{
 type player struct {
 	ctx context.Context
 	reg *registry
+	own *exercises // nil = not offered
 	id  Identity
 	q   url.Values
 }
 
-func registerPlayer(mux *http.ServeMux, cfg Config, reg *registry) {
+func registerPlayer(mux *http.ServeMux, cfg Config, reg *registry, own *exercises) {
 	mux.HandleFunc("/rest/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -141,12 +144,12 @@ func registerPlayer(mux *http.ServeMux, cfg Config, reg *registry) {
 			}
 		}
 		if method == "stream" || method == "download" {
-			if !streamRecording(w, withIdentity(r, id), reg) {
+			if !streamRecording(w, withIdentity(r, id), reg, own) {
 				writeSubsonic(w, nil, errSubsonicNotFound)
 			}
 			return
 		}
-		answer, err := (&player{r.Context(), reg, id, r.Form}).answer(method)
+		answer, err := (&player{r.Context(), reg, own, id, r.Form}).answer(method)
 		writeSubsonic(w, answer, err)
 	})
 }
@@ -192,10 +195,14 @@ func writeSubsonic(w http.ResponseWriter, answer map[string]any, err error) {
 }
 
 // streamRecording passes the request on to the band, which checks the rights and serves the file (/api/media/<id>).
-func streamRecording(w http.ResponseWriter, r *http.Request, reg *registry) bool {
+func streamRecording(w http.ResponseWriter, r *http.Request, reg *registry, own *exercises) bool {
 	bandID, id, ok := cutID(r.Form.Get("id"))
-	if _, err := strconv.ParseInt(id, 10, 64); !ok || err != nil {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if !ok || err != nil {
 		return false
+	}
+	if bandID == ownID {
+		return own != nil && own.serveFile(w, r, n) == nil
 	}
 	band, done, ok := reg.use(bandID)
 	if !ok || !identityOf(r).CanOpen(bandID) {
@@ -336,7 +343,15 @@ func (p *player) may(b *openBand) (func(id int64) bool, error) {
 // one are followed by their other recordings, one playlist per kind; for all setlists that would be too long a list.
 func (p *player) playlists() ([]playerPlaylist, error) {
 	out := []playerPlaylist{}
-	err := p.bands(func(b *openBand, _ bool) error {
+	own, err := p.exercises()
+	if err != nil {
+		return nil, err
+	}
+	if own.SongCount > 0 {
+		own.Songs = nil
+		out = append(out, own)
+	}
+	err = p.bands(func(b *openBand, _ bool) error {
 		may, err := p.may(b)
 		if err != nil {
 			return err
@@ -382,6 +397,12 @@ func (p *player) playlists() ([]playerPlaylist, error) {
 
 func (p *player) playlist(id string) (out playerPlaylist, err error) {
 	bandID, rest, _ := cutID(id)
+	if id == ownID+"."+ownListID {
+		if out, err = p.exercises(); err == nil && out.SongCount == 0 {
+			err = errSubsonicNotFound
+		}
+		return out, err
+	}
 	setlistID, kind, ofKind := strings.Cut(rest, ".")
 	n, ok := parseStageID(setlistID)
 	if !ok || ofKind && !recording.Valid(kind) {
@@ -451,6 +472,22 @@ func (p *player) fromSetlist(b *openBand, sl *editor.Setlist, rep *editor.Repert
 	}
 	out.SongCount = len(out.Songs)
 	return out, more
+}
+
+// exercises is the playlist with the exercises of the user. They are in no album and in no search, only here.
+func (p *player) exercises() (playerPlaylist, error) {
+	out := playerPlaylist{ID: ownID + "." + ownListID, Owner: p.id.User, Created: subsonicTime(""), Changed: subsonicTime(""), Songs: []playerSong{}}
+	if p.own == nil {
+		return out, nil
+	}
+	name, list, err := p.own.list(p.ctx, p.id)
+	out.Name = name
+	for i, e := range list {
+		out.Songs = append(out.Songs, playerSong{ID: ownID + "." + strconv.FormatInt(e.ID, 10), Title: e.Title, Album: name, Track: i + 1,
+			Size: e.Size, ContentType: media.AudioExt[e.Ext], Suffix: strings.TrimPrefix(e.Ext, "."), Path: name + "/" + e.Title + e.Ext, Type: "music"})
+	}
+	out.SongCount = len(out.Songs)
+	return out, err
 }
 
 func subsonicTime(updated string) string {
@@ -575,6 +612,18 @@ func (p *player) albums() ([]playerAlbum, error) {
 // song finds one recording, also of a song that is no longer in use but still in a setlist.
 func (p *player) song(id string) (out playerSong, err error) {
 	bandID, _, _ := cutID(id)
+	if bandID == ownID {
+		list, err := p.exercises()
+		for _, s := range list.Songs {
+			if s.ID == id {
+				return s, nil
+			}
+		}
+		if err == nil {
+			err = errSubsonicNotFound
+		}
+		return out, err
+	}
 	err = p.band(bandID, func(b *openBand) error {
 		albums, err := p.albumsOf(b, true)
 		if err != nil {

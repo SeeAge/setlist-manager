@@ -4,6 +4,7 @@ import { h } from './dom.js';
 import { confirmDelete } from './confirm.js';
 import { homeLink, setTitle, viewButtons } from './nav.js';
 import { clearDevice } from './data.js';
+import { exercises } from './exercises.js';
 import { formatBytes } from './player-core.js';
 import { fetchSession, knownSession, logout, serverFetch } from './session.js';
 import { describeRights, isAdmin, suggestPassword } from './session-core.js';
@@ -80,7 +81,7 @@ export function renderAccount(app) {
             },
         }, t('Sign out')));
 
-    content.append(change, androidApp(say), playerAccess(say), leave);
+    content.append(change, exercises(api, messageBox), androidApp(say), playerAccess(say), leave);
     app.replaceChildren(page(t('My account'), who, box, content));
     (async () => {
         const info = await fetchSession();

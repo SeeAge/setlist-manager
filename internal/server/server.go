@@ -81,6 +81,8 @@ type Config struct {
 	Version Version
 	// AndroidApp is the path of the installation file of the Android app, which need not exist; "" = not offered.
 	AndroidApp string
+	// ExercisesDir is the folder for the exercises of the users, created when needed; "" = not offered.
+	ExercisesDir string
 	// Operator is named on the public pages /about and /privacy; without a name and a contact there are none.
 	Operator Operator
 }
@@ -105,14 +107,18 @@ func New(cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	registerBands(mux, bands)
+	own := newExercises(cfg)
+	registerBands(mux, bands, own)
+	if own != nil {
+		registerExercises(mux, own)
+	}
 	if cfg.BandFiles != nil {
 		registerBandAdmin(mux, bands, cfg)
 	}
 	if cfg.Accounts != nil {
-		registerAccounts(mux, cfg, bands)
+		registerAccounts(mux, cfg, bands, own)
 	}
-	registerPlayer(mux, cfg, bands)
+	registerPlayer(mux, cfg, bands, own)
 	if cfg.AndroidApp != "" {
 		registerAndroidApp(mux, cfg.AndroidApp)
 	}

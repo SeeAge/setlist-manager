@@ -68,7 +68,7 @@ func loginHandler(t *testing.T) http.Handler {
 	t.Helper()
 	h, err := New(Config{Bands: []Band{testBand(t, "first-band", "First Band"), testBand(t, "second-band", "Second Band")},
 		UI:       fstest.MapFS{"index.html": {Data: []byte("app")}, "sw.js": {Data: []byte("x")}},
-		Accounts: testAccounts(t), RequireLogin: true, Version: Version{Commit: "abc123"}, AndroidApp: filepath.Join(t.TempDir(), "android", "app.apk")})
+		Accounts: testAccounts(t), RequireLogin: true, Version: Version{Commit: "abc123"}, AndroidApp: filepath.Join(t.TempDir(), "android", "app.apk"), ExercisesDir: filepath.Join(t.TempDir(), "exercises")})
 	if err != nil {
 		t.Fatal(err)
 	}

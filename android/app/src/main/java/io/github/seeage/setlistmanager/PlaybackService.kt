@@ -305,13 +305,16 @@ class PlaybackService : MediaLibraryService() {
         return MediaItemsWithStartPosition(setlist.tracks.map { item(it) }, index, position)
     }
 
-    /** Bands (if there are several), setlists, songs; null = unknown. */
+    /** Bands (if there are several) and the exercises of the user, setlists, songs; null = unknown. */
     private suspend fun children(parent: String): List<MediaItem>? {
         val bands = library.bands()
         val part = parent.split('|')
         val band = if (parent == ROOT) bands.singleOrNull() else bands.find { it.id == part.getOrNull(1) }
         return when {
-            parent == ROOT && band == null -> bands.map { folder("$BAND|${it.id}", it.name) }
+            parent == ROOT && band == null -> bands.map {
+                // The exercises are a single list: it opens without a step in between.
+                folder(if (it.own) "$SETLIST|${it.id}|${Band.EXERCISES}" else "$BAND|${it.id}", it.name)
+            }
             band == null -> null
             parent == ROOT || part[0] == BAND -> library.setlists(band).map { folder("$SETLIST|${band.id}|${it.id}", it.name, it.dateText()) }
             part[0] == SETLIST && part.size == 3 -> library.setlist(band, part[2]).tracks.map { item(it) }

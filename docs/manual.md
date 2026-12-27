@@ -27,7 +27,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 | **Lyrics colors** | `#/lyrics/colors` | colors for voices |
 | **Bands** | `#/bands` | create, rename and delete bands, administrators only |
 | **Users** | `#/users` | users and rights, administrators only |
-| **My account** | `#/account` | change your own password, access for a player app, sign out |
+| **My account** | `#/account` | change your own password, your own exercises, access for a player app, sign out |
 
 The former German addresses (`#/buehne`, `#/texte` …) lead to the current ones, so old bookmarks keep working (`ui/js/addresses.js`).
 
@@ -353,6 +353,7 @@ speaks the read-only part of that protocol under `/rest/` (`internal/server/play
 |---|---|
 | Playlist | a setlist in its order, reserve included, with the recordings “Practice” plays, at the pitch of the setlist; without songs that have no MP3 |
 | Playlist “… – Second voice”, “… – Karaoke” … | all recordings of that kind in this setlist, for the gigs to come and the latest one |
+| Playlist with your exercises | what you uploaded under [My exercises](#my-exercises), first in the list |
 | Album | all recordings of one kind (original, transposed, karaoke …) of the songs in use |
 | Artist | the band |
 
@@ -360,6 +361,17 @@ speaks the read-only part of that protocol under `/rest/` (`internal/server/play
 - The app shows the lyrics of the song on the phone, without the colors. If a song has several lyrics, the first one.
 - Setlists cannot be changed in the app. A recording chosen for a song under “Practice” only applies in the browser.
 - For playing without a network, download the setlist in the app. If a file is replaced later under the same name, download it again there.
+
+### My exercises
+
+Under **My account → My exercises** everybody can upload audio files of their own, for example to warm up the voice, rename them and put them in order.
+They appear as one playlist in the [Android app](android.md), in Android Auto and in player apps. The playlist has the name you give it there.
+
+- Only the account they belong to can see, hear and change them. The server refuses everybody else, administrators included. Whoever has access to the
+  server itself can of course read the files.
+- At most 500 MB per user. Deleting a user deletes their exercises.
+- The files are in `data/exercises`, titles and order in `data/users.sqlite` (`internal/accounts/exercises.go`, `internal/server/exercises.go`).
+- They do not appear under “Practice”, because they belong to no band, and passages in them can be repeated but not saved.
 
 ## Audio: recordings of the songs (`#/audio`)
 
@@ -526,6 +538,7 @@ data/bands/second-band/setlist.sqlite   another band
 data/bands/second-band/audio            MP3s in the app
 data/bands/second-band/lyrics           optional: DOCX files for the first import
 data/users.sqlite                       users of all bands
+data/exercises                          exercises of the users, see My exercises
 data/android/setlist-manager.apk        optional: the Android app, see docs/android.md
 ```
 

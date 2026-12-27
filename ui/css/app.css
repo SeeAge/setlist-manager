@@ -199,6 +199,13 @@ a.setlist-name:hover { color: var(--tool-hover); }
     .setlists:not(:has(.setlist-actions > :nth-child(4))) > li > .setlist-actions { flex: none; }
 }
 .ed-new .setlist-actions + .setlist-actions { margin-top: 1rem; }
+.exercises { list-style: none; padding: 0; margin: 0 0 .8rem; }
+.exercises li { display: flex; align-items: center; gap: .4rem; padding: .3rem 0; border-top: 1px solid var(--border); }
+.exercises input { flex: 1; min-width: 0; }
+.exercises .icon { flex: none; }
+.exercises .ex-play { width: 2.2em; padding: 0; } /* the same for both signs */
+.exercises .hint { flex: none; margin: 0; font-size: .8rem; }
+@media (max-width: 30rem) { .exercises .hint { display: none; } }
 .home footer { margin-top: 2rem; }
 .home footer .privacy-link { margin-left: .8rem; }
 

@@ -157,7 +157,7 @@ type SessionInfo struct {
 }
 
 // registerAccounts adds login, logout, the own password, and the user administration for admins.
-func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
+func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry, own *exercises) {
 	store := cfg.Accounts
 	guard := newLoginGuard()
 	// Checking a password is expensive on purpose; two at a time keep the NAS responsive under attack.
@@ -333,9 +333,17 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry) {
 			httpError(w, http.StatusBadRequest, msg.New("you cannot delete yourself"))
 			return
 		}
+		_, exercises, err := store.ExerciseList(r.Context(), id)
+		if err != nil {
+			accountError(w, err)
+			return
+		}
 		if err := store.Delete(r.Context(), id, needAdmin); err != nil {
 			accountError(w, err)
 			return
+		}
+		if own != nil {
+			own.removeFiles(exercises)
 		}
 		deleteMarksOf(context.WithoutCancel(r.Context()), reg, id)
 		slog.Info("user deleted", "by", identityOf(r).User, "id", id)
@@ -352,7 +360,7 @@ func accountError(w http.ResponseWriter, err error) {
 	case errors.Is(err, errAnswered):
 	case errors.Is(err, accounts.ErrLogin):
 		httpError(w, http.StatusUnauthorized, err)
-	case errors.Is(err, accounts.ErrNotFound):
+	case errors.Is(err, accounts.ErrNotFound), errors.Is(err, accounts.ErrNoExercise):
 		httpError(w, http.StatusNotFound, err)
 	case errors.Is(err, accounts.ErrLastAdmin), errors.As(err, &input):
 		httpError(w, http.StatusBadRequest, err)

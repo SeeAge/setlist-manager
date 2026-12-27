@@ -71,6 +71,20 @@ CREATE TABLE IF NOT EXISTS player_access (
     password        TEXT    NOT NULL,                   -- readable, the protocol of the apps needs it
     created_at      INTEGER NOT NULL
 );
+-- Audio files of a single user, see exercises.go. The files are in data/exercises/<id><ext>.
+CREATE TABLE IF NOT EXISTS exercise (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,  -- never used again: devices keep files by ID
+    user_id         INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    title           TEXT    NOT NULL,
+    ext             TEXT    NOT NULL,
+    size            INTEGER NOT NULL,
+    position        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_exercise_user ON exercise(user_id);
+CREATE TABLE IF NOT EXISTS exercise_list (
+    user_id         INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    name            TEXT    NOT NULL
+);
 -- Credentials from the environment that were already taken over (hash), see EnsureEnvUser.
 CREATE TABLE IF NOT EXISTS env_user (key TEXT PRIMARY KEY, hash TEXT NOT NULL);
 -- What concerns all bands: first_band (ID).

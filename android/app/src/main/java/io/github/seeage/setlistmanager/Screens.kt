@@ -131,14 +131,15 @@ fun SetlistsScreen(library: Library, player: PlayerState?, open: (SetlistInfo) -
     var error by remember { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        try { lists = library.bands().map { it to library.setlists(it) } } catch (e: IOException) { error = context.explain(e) }
+        // The exercises on top, above the long lists.
+        try { lists = library.bands().sortedBy { !it.own }.map { it to library.setlists(it) } } catch (e: IOException) { error = context.explain(e) }
     }
     Page(stringResource(R.string.setlists), null, { TextButton({ leaving = true }) { Text(stringResource(R.string.sign_out)) } }, { MiniPlayer(player, openPlayer) }) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             if (error != "") item { Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
             if (lists?.all { it.second.isEmpty() } == true) item { Text(stringResource(R.string.no_setlists), Modifier.padding(16.dp)) }
             for ((band, setlists) in lists.orEmpty()) {
-                if (lists!!.size > 1 && setlists.isNotEmpty()) item { Heading(band.name) }
+                if (lists!!.size > 1 && setlists.isNotEmpty()) item { Heading(if (band.own) stringResource(R.string.my_exercises) else band.name) }
                 items(setlists) { s ->
                     Column(Modifier.fillMaxWidth().clickable { open(s) }.padding(16.dp, 12.dp)) {
                         Text(s.name)
@@ -349,7 +350,8 @@ private fun Lyrics(library: Library, track: Track) {
         loaded = true
     }
     if (!loaded) return
+    val lines = text
     // Black like on stage, because the colors of the voices are made for it.
-    text?.let { Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.Black).padding(16.dp), color = Color.White, fontSize = 18.sp, lineHeight = 26.sp) }
-        ?: Text(stringResource(R.string.no_lyrics), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (lines != null) Text(lines, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.Black).padding(16.dp), color = Color.White, fontSize = 18.sp, lineHeight = 26.sp)
+    else if (!track.band.own) Text(stringResource(R.string.no_lyrics), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

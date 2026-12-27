@@ -165,7 +165,7 @@ func (reg *registry) serve(id string, w http.ResponseWriter, r *http.Request) bo
 }
 
 // registerBands mounts the API of every band and the list of bands the user may open.
-func registerBands(mux *http.ServeMux, reg *registry) {
+func registerBands(mux *http.ServeMux, reg *registry, own *exercises) {
 	first := reg.infos()[0].ID
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { reg.serve(first, w, r) })
 	mux.HandleFunc("GET /api/bands", signedIn(func(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +174,17 @@ func registerBands(mux *http.ServeMux, reg *registry) {
 		for _, b := range reg.infos() {
 			if id.CanOpen(b.ID) {
 				list = append(list, b)
+			}
+		}
+		// Only for players that ask for it: the exercises are no band to edit.
+		if own != nil && r.URL.Query().Get("own") == "1" {
+			name, exercises, err := own.list(r.Context(), id)
+			if err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			if len(exercises) > 0 {
+				list = append(list, BandInfo{ID: ownID, Name: name, Base: ownBase})
 			}
 		}
 		writeJSON(w, http.StatusOK, list)

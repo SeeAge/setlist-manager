@@ -82,6 +82,20 @@ class PlaybackServiceTest {
     }
 
     @Test
+    fun `the exercises are a playlist beside the band and play in their order`() {
+        server.exercises = true
+        val root = children(get(browser.getLibraryRoot(null)).value!!.mediaId)
+        assertEquals(listOf("First Band", "Einsingen"), root.map { it.mediaMetadata.title.toString() })
+        val exercises = children(root[1].mediaId)
+        assertEquals(listOf("Lip trill", "Scales"), exercises.map { it.mediaMetadata.title.toString() })
+        browser.setMediaItem(exercises[0])
+        browser.prepare()
+        browser.play()
+        until("plays") { "GET /bands/~own/api/media/5" in server.requests && browser.mediaItemCount == 2 }
+        assertNull(browser.playerError)
+    }
+
+    @Test
     fun `a chosen song plays within its setlist, and the button switches the recording at the same position`() {
         play(2)
         assertEquals(2, browser.mediaItemCount)

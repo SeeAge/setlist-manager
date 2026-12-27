@@ -11,6 +11,7 @@ Folders on the Synology:
 | `/docker/setlist-manager/data` | all data, **back this up** |
 | `/docker/setlist-manager/data/bands/<id>` | one folder per band with its own `setlist.sqlite`; the first band of a new installation is in `first-band` |
 | `/docker/setlist-manager/data/users.sqlite` | users and rights, created by the server |
+| `/docker/setlist-manager/data/exercises` | audio files that users uploaded under “My exercises” |
 | e.g. `/docker/nextcloud/data/<user>/files/Music` | MP3s of all bands, mounted read-only (`SV_HOST_MUSIC` in `.env`) |
 
 ## 1. Preparation

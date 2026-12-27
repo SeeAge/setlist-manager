@@ -1483,6 +1483,21 @@ const texts = {
     'please tick all permissions when signing in with Google': 'bitte bei der Anmeldung bei Google alle Berechtigungen anhaken',
     'Google cannot be reached: {error}': 'Google ist nicht erreichbar: {error}',
     'this calendar does not exist or cannot be changed with this Google account': 'diesen Kalender gibt es nicht, oder das Google-Konto darf ihn nicht ändern',
+
+    // Exercises
+    'My exercises': 'Meine Übungen',
+    'Your own audio files, for example to warm up your voice. They appear as a playlist in the Android app, in Android Auto and in player apps. Only you can see and hear them, administrators cannot either.': 'Deine eigenen Audiodateien, zum Beispiel zum Einsingen. Sie erscheinen als Playlist in der Android-App, in Android Auto und in Player-Apps. Nur du kannst sie sehen und hören, selbst andere Administratoren nicht.',
+    'Warm-up': 'Einsingen',
+    'Name of the playlist': 'Name der Playlist',
+    'Name of the exercise': 'Name der Übung',
+    'Move up': 'Nach oben',
+    'Move down': 'Nach unten',
+    'Pause': 'Pause',
+    'Delete exercise?': 'Übung löschen?',
+    '“{name}” is deleted from the server. This cannot be undone.': '„{name}“ wird vom Server gelöscht. Das lässt sich nicht rückgängig machen.',
+    'This file cannot be played here.': 'Diese Datei lässt sich hier nicht abspielen.',
+    'this exercise no longer exists': 'diese Übung gibt es nicht mehr',
+    'there is no more room for your exercises (max. {max} MB in total)': 'für deine Übungen ist kein Platz mehr (höchstens {max} MB insgesamt)',
 };
 
 export default { name: 'Deutsch', locale: 'de-DE', texts };

@@ -11,6 +11,7 @@ plays the same setlists. The source is in `android/`.
 
   The second line shows the recording and the passage. Android Auto does not let media apps show lyrics.
 - Setlists are sorted by gig date, the next gig first.
+- Your own exercises (**My account → My exercises** in the browser) are a playlist above the setlists, in Android Auto beside the bands. Needs a version of the app newer than v1.3.1.
 - **Save offline** (in a setlist) loads all its recordings and lyrics. Everything else that was open once can also be opened without a
   connection. Saving a passage needs one.
 

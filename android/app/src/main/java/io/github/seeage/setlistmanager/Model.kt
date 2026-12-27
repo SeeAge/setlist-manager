@@ -8,7 +8,15 @@ import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
 
 /** A band the user may open. base is the prefix of its API, "" for the first one. */
-data class Band(val id: String, val name: String, val base: String)
+data class Band(val id: String, val name: String, val base: String) {
+    /** Not a band but the exercises of the user, with one setlist (internal/server/exercises.go). */
+    val own get() = id == "~own"
+
+    companion object {
+        /** ID of the one setlist of own. */
+        const val EXERCISES = "exercises"
+    }
+}
 
 /** date: of the gig, null = none or unknown. */
 data class SetlistInfo(val band: Band, val id: String, val name: String, val date: LocalDate? = null)

@@ -33,7 +33,7 @@ func playerHandler(t *testing.T) http.Handler {
 		bands = append(bands, b)
 	}
 	h, err := New(Config{Bands: bands, UI: fstest.MapFS{"index.html": {Data: []byte("app")}, "sw.js": {Data: []byte("x")}},
-		Accounts: testAccounts(t), RequireLogin: true})
+		Accounts: testAccounts(t), RequireLogin: true, ExercisesDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

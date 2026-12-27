@@ -15,6 +15,7 @@
     <string name="not_a_server">No Setlist-Manager answers at this address.</string>
     <string name="server_error">The server answered with error %1$d.</string>
     <string name="setlists">Setlists</string>
+    <string name="my_exercises">My exercises</string>
     <string name="no_setlists">No setlists yet.</string>
     <string name="no_songs">No song of this setlist has an MP3.</string>
     <string name="save_offline">Save offline</string>

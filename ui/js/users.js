@@ -111,15 +111,16 @@ function androidApp(say) {
         uploadBtn.disabled = false;
     }
     async function load() {
-        const { size, changed } = await api('/api/android-app');
-        state.textContent = size ? t('Version of {date}, {size}', { date: new Date(changed * 1000).toLocaleDateString(locale, { dateStyle: 'medium' }), size: formatBytes(size) })
+        const { size, changed, version } = await api('/api/android-app');
+        const values = { version, date: new Date(changed * 1000).toLocaleDateString(locale, { dateStyle: 'medium' }), size: formatBytes(size) };
+        state.textContent = size ? (version ? t('Version {version} of {date}, {size}', values) : t('Version of {date}, {size}', values))
             : t('The app is not on this server yet. An administrator can upload it here.');
         download.hidden = !size;
         uploadBtn.hidden = !isAdmin(knownSession()?.identity);
     }
     fetchSession().then(info => { if (info?.loginRequired) load().catch(e => say(e.message, true)); });
     return h('section', { class: 'ed-new' }, h('h2', {}, t('Android app')),
-        h('p', { class: 'hint' }, t('Plays your setlists on the phone and in Android Auto, with buttons for the recording and for repeating a passage. Open the file on the phone and allow the installation, then sign in with your username and password.')),
+        h('p', { class: 'hint' }, t('Plays your setlists on the phone and in Android Auto, with buttons for the recording and for repeating a passage. Open the file on the phone and allow the installation, then sign in with your username and password. The installed app offers new versions by itself.')),
         state, h('div', { class: 'setlist-actions' }, download, uploadBtn, picker));
 }
 

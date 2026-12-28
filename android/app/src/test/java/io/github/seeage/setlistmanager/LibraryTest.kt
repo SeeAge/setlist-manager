@@ -81,4 +81,23 @@ class LibraryTest {
         val original = t.copy(recordings = listOf(t.recordings[1], t.recordings[0], t.recordings[2]))
         assertEquals("original", library.chosen(original).kind)
     }
+
+    @Test
+    fun `an update is loaded once`() {
+        signIn()
+        assertEquals(0, runBlocking { library.offeredVersion() }.code) // older server
+        server.app = """{"size":7,"changed":5,"versionCode":10400,"version":"1.4.0"}"""
+        val version = runBlocking { library.offeredVersion() }
+        assertEquals(AppVersion(10400, "1.4.0", 5), version)
+        val percents = mutableListOf<Int>()
+        val file = runBlocking { library.loadUpdate(version) { percents += it } }
+        assertEquals("new app", file.readText())
+        assertEquals(100, percents.last())
+        assertEquals(file, runBlocking { library.loadUpdate(version) { } })
+        assertEquals(1, server.requests.count { it.endsWith(".apk") })
+        // The administrator has replaced the file: the old one goes.
+        val newer = runBlocking { library.loadUpdate(version.copy(changed = 6)) { } }
+        assertTrue(newer.exists())
+        assertFalse(file.exists())
+    }
 }

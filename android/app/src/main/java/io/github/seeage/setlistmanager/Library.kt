@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -312,6 +313,48 @@ class Library(private val context: Context) {
             if (copy.exists()) parseSetlist(copy.readText(), band).tracks.forEach { t -> t.recordings.forEach { used += fileOf(it.path).name } }
         }
         audio.listFiles()?.filter { it.name !in used }?.forEach { it.delete() }
+    }
+
+    // --- update of the app ---
+
+    suspend fun offeredVersion(): AppVersion = withContext(Dispatchers.IO) {
+        val text = send("GET", "/api/android-app")
+        try { parseAppVersion(text) } catch (_: JSONException) { throw NotAServer() }
+    }
+
+    /** Loads the app from the server; a file that is already complete is used again, e.g. after cancelling the installation. */
+    suspend fun loadUpdate(version: AppVersion, progress: (percent: Int) -> Unit): File = withContext(Dispatchers.IO) {
+        val folder = File(context.cacheDir, "update") // res/xml/file_paths.xml
+        val file = File(folder, "${version.code}-${version.changed}.apk")
+        if (file.exists()) return@withContext file
+        folder.deleteRecursively()
+        online {
+            val c = request(server, "GET", "/api/android-app/setlist-manager.apk", readMs = 30_000)
+            try {
+                c.check()
+                val total = c.contentLengthLong
+                store(file) { part ->
+                    var size = 0L
+                    c.inputStream.use { from ->
+                        part.outputStream().use { to ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                ensureActive()
+                                val n = from.read(buffer)
+                                if (n < 0) break
+                                to.write(buffer, 0, n)
+                                size += n
+                                if (total > 0) progress((size * 100 / total).toInt())
+                            }
+                        }
+                    }
+                    if (total >= 0 && size != total) throw IOException("update: $size of $total bytes")
+                }
+            } finally {
+                c.disconnect()
+            }
+        }
+        file
     }
 
     // --- where the player stopped ---

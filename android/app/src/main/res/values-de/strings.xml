@@ -50,4 +50,8 @@
     <string name="lyrics">Lyrics</string>
     <string name="no_lyrics">Keine Lyrics auf dem Gerät oder dem Server.</string>
     <string name="playback_failed">Diese Aufnahme lässt sich gerade nicht abspielen.</string>
+    <string name="update_available">Version %1$s ist verfügbar</string>
+    <string name="update_installed">Installiert: %1$s</string>
+    <string name="update">Aktualisieren</string>
+    <string name="update_loading">Lade … %1$d %%</string>
 </resources>

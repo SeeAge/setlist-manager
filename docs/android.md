@@ -25,8 +25,16 @@ The server needs the version with passages (`/api/practice/marks`); with an olde
    After that the app may have to be switched on under “Customize launcher”.
 
 The server only offers the app after an administrator has uploaded the APK on the same page (**Upload APK**), or put it at
-`data/android/setlist-manager.apk`. The server cannot build it, because the signing key is not in the repository. New versions are uploaded
-the same way; the phone installs them over the old one and keeps its data.
+`data/android/setlist-manager.apk`. The server cannot build it, because the signing key is not in the repository.
+
+## Update
+
+An administrator uploads the new version the same way. From then on the app shows it above the setlists whenever it is opened:
+**Update** loads the file from the server and opens the installer of Android. The app keeps its data; music stops while Android replaces it.
+
+- The first time Android asks whether the Setlist-Manager may install apps. Allow it and go back.
+- The app only offers a version with a higher number than its own. Android refuses a file that is signed with another key.
+- Versions up to v1.3.1 cannot do this yet: install the next one once by hand, as above. The server has to be newer than v1.3.1, too.
 
 ## Build
 

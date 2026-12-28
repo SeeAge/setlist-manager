@@ -1,5 +1,6 @@
 package io.github.seeage.setlistmanager
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -10,10 +11,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -85,5 +89,35 @@ class ScreensTest {
         waitFor("First line\nSecond voice\n")
         shoot("player")
         ui.onNodeWithText("First line\nSecond voice\n").performScrollTo()
+    }
+
+    @Test
+    fun `a newer app on the server is offered and opened in the installer`() {
+        server.app = """{"size":7,"changed":5,"versionCode":10400,"version":"1.4.0"}"""
+        val library = ui.activity.library
+        kotlinx.coroutines.runBlocking { library.signIn(server.address, "tim", "pw") }
+        ui.setContent { AppTheme { Screens(library, null) } }
+        waitFor("Version 1.4.0 ist verfügbar")
+        waitFor("Summer party")
+        shoot("update")
+        ui.onNodeWithText("Aktualisieren").performClick()
+        var intent: Intent? = null
+        ui.waitUntil(10_000) { intent = shadowOf(ui.activity).nextStartedActivity; intent != null }
+        assertEquals(Intent.ACTION_VIEW, intent!!.action)
+        assertEquals("application/vnd.android.package-archive", intent.type)
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals("new app", ui.activity.contentResolver.openInputStream(intent.data!!)!!.use { it.readBytes().decodeToString() })
+    }
+
+    @Test
+    fun `the same version is not offered`() {
+        server.app = """{"size":7,"changed":5,"versionCode":${ui.activity.installedVersion().code},"version":"0.2"}"""
+        val library = ui.activity.library
+        kotlinx.coroutines.runBlocking { library.signIn(server.address, "tim", "pw") }
+        ui.setContent { AppTheme { Screens(library, null) } }
+        waitFor("Summer party")
+        ui.waitUntil(10_000) { "GET /api/android-app" in server.requests }
+        ui.waitForIdle()
+        ui.onNodeWithText("Aktualisieren").assertDoesNotExist()
     }
 }

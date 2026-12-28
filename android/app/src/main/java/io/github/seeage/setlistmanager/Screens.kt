@@ -135,17 +135,20 @@ fun SetlistsScreen(library: Library, player: PlayerState?, open: (SetlistInfo) -
         try { lists = library.bands().sortedBy { !it.own }.map { it to library.setlists(it) } } catch (e: IOException) { error = context.explain(e) }
     }
     Page(stringResource(R.string.setlists), null, { TextButton({ leaving = true }) { Text(stringResource(R.string.sign_out)) } }, { MiniPlayer(player, openPlayer) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-            if (error != "") item { Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
-            if (lists?.all { it.second.isEmpty() } == true) item { Text(stringResource(R.string.no_setlists), Modifier.padding(16.dp)) }
-            for ((band, setlists) in lists.orEmpty()) {
-                if (lists!!.size > 1 && setlists.isNotEmpty()) item { Heading(if (band.own) stringResource(R.string.my_exercises) else band.name) }
-                items(setlists) { s ->
-                    Column(Modifier.fillMaxWidth().clickable { open(s) }.padding(16.dp, 12.dp)) {
-                        Text(s.name)
-                        s.dateText()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Column(Modifier.padding(padding)) {
+            UpdateCard(library) // not in the list: scrolling away would stop the download
+            LazyColumn(Modifier.fillMaxSize()) {
+                if (error != "") item { Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+                if (lists?.all { it.second.isEmpty() } == true) item { Text(stringResource(R.string.no_setlists), Modifier.padding(16.dp)) }
+                for ((band, setlists) in lists.orEmpty()) {
+                    if (lists!!.size > 1 && setlists.isNotEmpty()) item { Heading(if (band.own) stringResource(R.string.my_exercises) else band.name) }
+                    items(setlists) { s ->
+                        Column(Modifier.fillMaxWidth().clickable { open(s) }.padding(16.dp, 12.dp)) {
+                            Text(s.name)
+                            s.dateText()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                        HorizontalDivider()
                     }
-                    HorizontalDivider()
                 }
             }
         }

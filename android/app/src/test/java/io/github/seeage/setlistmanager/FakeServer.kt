@@ -20,6 +20,8 @@ class FakeServer {
     @Volatile var marks = """[{"id":7,"songId":3,"name":"Chorus","startMs":1000,"endMs":2000}]"""
     /** The user has exercises. */
     @Volatile var exercises = false
+    /** Answer about the app on the server; the default is that of an older server. */
+    @Volatile var app = """{"size":0,"changed":0}"""
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = answer(request)
@@ -46,6 +48,8 @@ class FakeServer {
             path == "/bands/~own/api/setlists" -> json("""[{"id":"exercises","name":"Einsingen","uploaded":"0001-01-01T00:00:00Z"}]""")
             path == "/bands/~own/api/setlists/exercises" -> json("""{"id":"exercises","name":"Einsingen","entries":[
                 {"songName":"Lip trill","audio":{"url":"/bands/~own/api/media/5","size":10}},{"songName":"Scales","audio":{"url":"/bands/~own/api/media/4","size":10}}]}""")
+            path == "/api/android-app" -> json(app)
+            path == "/api/android-app/setlist-manager.apk" -> MockResponse().setBody("new app")
             path == "/api/setlists" -> json("""[{"id":"e1","name":"Summer party","uploaded":"2026-01-01"}]""")
             path == "/api/setlists/e1" -> json(ModelTest.SETLIST)
             path == "/api/settings" -> json("""{"voices":[{"key":"2","color":"#00ffff"}]}""")

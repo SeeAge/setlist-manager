@@ -51,4 +51,8 @@
     <string name="lyrics">Lyrics</string>
     <string name="no_lyrics">No lyrics on this device or the server.</string>
     <string name="playback_failed">This recording cannot be played right now.</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_installed">Installed: %1$s</string>
+    <string name="update">Update</string>
+    <string name="update_loading">Loading … %1$d %%</string>
 </resources>

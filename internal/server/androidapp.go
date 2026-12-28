@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,6 +22,9 @@ const (
 type AndroidApp struct {
 	Size    int64 `json:"size"`    // bytes, 0 = there is none
 	Changed int64 `json:"changed"` // Unix seconds
+	// The installed app compares the code with its own and offers the update; 0 = not readable.
+	VersionCode int64  `json:"versionCode"`
+	Version     string `json:"version"`
 }
 
 // registerAndroidApp offers the Android app (docs/android.md) to all users. The server cannot build it, because the
@@ -35,6 +39,9 @@ func registerAndroidApp(mux *http.ServeMux, file string) {
 		}
 		if err == nil {
 			app = AndroidApp{Size: info.Size(), Changed: info.ModTime().Unix()}
+			if app.VersionCode, app.Version, err = apkVersion(file); err != nil {
+				log.Printf("version of the Android app: %v", err) // the download works all the same
+			}
 		}
 		writeJSON(w, http.StatusOK, app)
 	}))

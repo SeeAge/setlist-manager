@@ -534,6 +534,7 @@ html[data-tool="keyboard"] .col-key, .setlist-list:not(.standard-columns) :is(.c
 .lx-chip button { background: none; border: none; color: var(--danger); font-size: 1.2rem; cursor: pointer; min-width: 2rem; min-height: 2rem; }
 .lx-song-input { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .45em .6em; font-size: 1rem; min-width: 14rem; }
 .lx-footer { padding: .6rem .8rem 1.5rem; background: var(--surface); }
+@container (max-width: 400px) { .setlist-actions > .check { flex-basis: 100%; } } /* phone: the buttons stay side by side */
 .lx-all-white { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .lx-search { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: .65em .9em; font-size: 1rem; margin: .5rem 0 1rem; box-shadow: var(--shadow); }
 

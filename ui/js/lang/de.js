@@ -923,6 +923,7 @@ const texts = {
     'Loading image …': 'Lade Bild …',
     'Unsaved': 'Ungespeichert',
     'Select text first, then format it.': 'Erst Text markieren, dann formatieren.',
+    'Tap a line first, then align it.': 'Erst in eine Zeile tippen, dann ausrichten.',
     'Title missing': 'Titel fehlt',
     'Conflict': 'Konflikt',
     'Load the other version (discard my changes)': 'Andere Fassung laden (meine Änderungen verwerfen)',

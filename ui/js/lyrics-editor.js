@@ -583,6 +583,7 @@ export function renderTextEditor(app, kind, idParam) {
         for (const el of doc.querySelectorAll('img.selected')) el.classList.remove('selected');
         image = img;
         image?.classList.add('selected');
+        updateAlign();
     }
     doc.addEventListener('click', e => { if (canWrite) selectImage(e.target.tagName === 'IMG' ? e.target : null); });
     /** The document only has the hash of an image; the browser loads it from the server. */
@@ -682,12 +683,64 @@ export function renderTextEditor(app, kind, idParam) {
         }
         const color = common(f => f.color || '');
         colorSelect.value = color !== undefined && color in TEXT_COLORS ? color : '-';
+        updateAlign();
+    }
+    function updateAlign() {
+        const lines = selectedLines();
+        const all = value => lines.length > 0 && lines.every(p => (p.dataset.align || '') === value);
+        alignLeft.setAttribute('aria-pressed', String(all('')));
+        alignCenter.setAttribute('aria-pressed', String(all('center')));
+    }
+    /** The lines (paragraphs) the alignment applies to: the line of the tapped image, else those of the
+     *  selection, also when the focus has moved on, e.g. to the title. */
+    function selectedLines() {
+        const lines = [...doc.children];
+        if (image) return lines.filter(p => p.contains(image));
         const sel = getSelection();
-        let p = sel.anchorNode?.nodeType === Node.TEXT_NODE ? sel.anchorNode.parentElement : sel.anchorNode;
-        while (p && p.parentElement !== doc) p = p.parentElement;
-        const a = p?.dataset?.align || '';
-        alignLeft.setAttribute('aria-pressed', String(a === ''));
-        alignCenter.setAttribute('aria-pressed', String(a === 'center'));
+        const range = sel.rangeCount && doc.contains(sel.anchorNode) ? sel.getRangeAt(0) : savedRange;
+        if (!range || !doc.contains(range.startContainer)) return [];
+        // Between two lines, e.g. after the text was replaced.
+        if (range.collapsed && range.startContainer === doc) return lines.slice(Math.min(range.startOffset, lines.length - 1)).slice(0, 1);
+        const hit = lines.filter(p => range.intersectsNode(p));
+        // A triple click selects up to the start of the next line, which is not meant.
+        if (hit.length > 1 && endsBefore(hit[hit.length - 1], range)) hit.pop();
+        return hit;
+    }
+    /** Whether the range ends before the first content of the line. */
+    function endsBefore(line, range) {
+        if (!line.contains(range.endContainer)) return false;
+        const head = document.createRange();
+        head.setStart(line, 0);
+        head.setEnd(range.endContainer, range.endOffset);
+        return !head.toString() && !head.cloneContents().querySelector('img, br');
+    }
+    /** Every line is a <p>. When all text is deleted, browsers remove the last one too and then
+     *  write loose text and <div>, which have no alignment. */
+    function normalizeLines() {
+        if (doc.firstChild && [...doc.childNodes].every(n => n.nodeName === 'P')) return;
+        const sel = getSelection();
+        const points = sel.rangeCount && doc.contains(sel.anchorNode)
+            ? [[sel.anchorNode, sel.anchorOffset], [sel.focusNode, sel.focusOffset]] : null;
+        let loose = null;
+        for (const node of [...doc.childNodes]) {
+            if (node.nodeName === 'P') { loose = null; continue; }
+            if (BLOCKS.has(node.nodeName)) {
+                const p = h('p');
+                Object.assign(p.dataset, node.dataset);
+                p.append(...node.childNodes);
+                node.replaceWith(p);
+                for (const point of points || []) if (point[0] === node) point[0] = p;
+                loose = null;
+                continue;
+            }
+            if (!loose) node.before(loose = h('p'));
+            loose.append(node);
+        }
+        if (!doc.firstChild) doc.append(h('p', { 'data-size': DEFAULT_SIZE }, h('br')));
+        applyFormat(doc);
+        if (!points) return;
+        for (const point of points) if (point[0] === doc) point.splice(0, 2, doc.children[Math.min(point[1], doc.children.length - 1)], 0);
+        sel.setBaseAndExtent(...points[0], ...points[1]);
     }
     function restoreSelection() {
         if (!savedRange) return;
@@ -751,19 +804,17 @@ export function renderTextEditor(app, kind, idParam) {
         format({ [prop]: !selectionFormats().every(f => f[prop]) });
     }
     function align(value) {
-        const sel = getSelection();
-        if (!sel.rangeCount || !doc.contains(sel.anchorNode)) return;
+        normalizeLines();
+        const lines = selectedLines();
+        if (!lines.length) { show(t('Tap a line first, then align it.'), false); return; }
+        show(null);
         snapshot();
-        const range = sel.getRangeAt(0);
-        let any = false;
-        for (const p of doc.children) {
-            if (range.intersectsNode(p)) {
-                any = true;
-                if (value) p.dataset.align = value; else delete p.dataset.align;
-                p.style.textAlign = '';
-            }
+        for (const p of lines) {
+            if (value) p.dataset.align = value; else delete p.dataset.align;
+            p.style.textAlign = '';
         }
-        if (any) { changed(); updateToolbar(); }
+        changed();
+        updateAlign();
     }
 
     // --- undo (own snapshots: formatting is done outside the browser's undo stack)
@@ -772,19 +823,33 @@ export function renderTextEditor(app, kind, idParam) {
         if (undoStack.length > 100) undoStack.shift();
         redoStack.length = 0;
     }
+    /** Undo and redo replace all nodes. The caret stays in its line, else the next change would hit the first one. */
+    function replaceContent(html) {
+        const sel = getSelection();
+        const path = [];
+        if (sel.rangeCount && doc.contains(sel.focusNode)) {
+            path.unshift(sel.focusOffset);
+            for (let n = sel.focusNode; n !== doc; n = n.parentNode) path.unshift([...n.parentNode.childNodes].indexOf(n));
+        }
+        doc.innerHTML = html;
+        savedRange = null;
+        selectImage(null);
+        if (!path.length) return;
+        let node = doc;
+        while (path.length > 1 && node.childNodes.length) node = node.childNodes[Math.min(path.shift(), node.childNodes.length - 1)];
+        sel.collapse(node, Math.min(path[0], node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length));
+    }
     function undo() {
         if (!undoStack.length) return;
         redoStack.push(doc.innerHTML);
-        doc.innerHTML = undoStack.pop();
-        selectImage(null);
+        replaceContent(undoStack.pop());
         changed();
         updateToolbar();
     }
     function redo() {
         if (!redoStack.length) return;
         undoStack.push(doc.innerHTML);
-        doc.innerHTML = redoStack.pop();
-        selectImage(null);
+        replaceContent(redoStack.pop());
         changed();
         updateToolbar();
     }
@@ -795,10 +860,16 @@ export function renderTextEditor(app, kind, idParam) {
         // One undo step per typing burst.
         if (!typingSnapshot) { snapshot(); typingSnapshot = setTimeout(() => { typingSnapshot = null; }, 1000); }
     });
-    doc.addEventListener('input', () => { if (image && !doc.contains(image)) image = null; applyFormat(doc); changed(); });
+    doc.addEventListener('input', e => {
+        if (image && !doc.contains(image)) image = null;
+        if (!e.isComposing) normalizeLines(); // changing nodes would disturb the keyboard of a tablet
+        applyFormat(doc);
+        changed();
+    });
     doc.addEventListener('keydown', e => {
         if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '\t'); }
         const mod = e.ctrlKey || e.metaKey;
+        if (image && (/^(Arrow|Page|Home|End)/.test(e.key) || !mod && e.key.length === 1)) selectImage(null); // the caret counts again
         if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
         if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
         if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
@@ -900,6 +971,7 @@ export function renderTextEditor(app, kind, idParam) {
         white = !!text?.white;
         drawWhite();
         doc.innerHTML = text?.html || `<p data-size="${DEFAULT_SIZE}"><br></p>`;
+        savedRange = null;
         selectImage(null);
         showImages();
         applyFormat(doc);

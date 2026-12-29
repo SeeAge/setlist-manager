@@ -294,7 +294,7 @@ controls as “Vocals”, but with sheet music instead of lyrics. It only stops 
 - **Page format** “Landscape” or “Portrait” per sheet: the page is scaled to the width of the screen; landscape shows more at a glance on a tablet.
   The import uses the format of the DOCX file.
 - **White background:** sheets are shown on black like the lyrics. The switch “White background” in the editor or in the list turns a
-  sheet to white, “Background of all sheets” above the list turns all of them at once. White text becomes black, other text colors stay.
+  sheet to white, “Background of all sheets” above the list turns all of them at once. White text becomes black, light colors such as yellow get darker; the stored text keeps its colors.
   The setting is stored per sheet for the whole band; new and imported sheets start on black. Setlists saved offline take it over
   when they are opened with a connection.
 - **Key and transposing:** every sheet has the key it is written in. It is played in the (sounding) key of the singers

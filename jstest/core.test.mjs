@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, singerParts, titleParts, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers, sortByGig, isoDate, takeSheetBackgrounds }
     from '../ui/js/core.js';
+import { colorOnWhite } from '../ui/js/lyrics-view.js';
 
 const song = (name, duration = '', reserve = '') => ({ songName: name, lyricsFileName: name, duration, reserve });
 const sample = () => [
@@ -219,6 +220,13 @@ test('stageDiffers: tells when a copy on the device shows another setlist than t
     assert.equal(stageDiffers(old, server()), false);
     // Deleted on the server or not reachable: the copy stays as it is.
     assert.equal(stageDiffers(copy, null), false);
+});
+
+test('colorOnWhite: white turns black, light colors get darker, dark ones stay', () => {
+    for (const white of ['#ffffff', '#eeeeee']) assert.equal(colorOnWhite(white), '#000000');
+    assert.equal(colorOnWhite('#aa0000'), '#aa0000');
+    const [r, g, b] = colorOnWhite('#ffff00').match(/[0-9a-f]{2}/g).map(x => parseInt(x, 16));
+    assert.ok(r === g && b === 0 && r > 0x60 && r < 0x80, `${r} ${g} ${b}`); // still yellowish
 });
 
 test('takeSheetBackgrounds: a copy takes over the background per sheet', () => {

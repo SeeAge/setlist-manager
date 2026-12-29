@@ -478,9 +478,10 @@ html[data-tool="keyboard"] .col-key, .setlist-list:not(.standard-columns) :is(.c
 .lyrics-body .lyrics-doc { --pt: calc(100cqw / var(--page-w) * var(--zoom-lyrics, 1)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Sheets of the keyboarder: a landscape page fits a tablet in landscape. Scans get a white page, also transparent ones. */
 .lyrics-doc[data-page="landscape"] { --page-w: 842; }
-/* A sheet with a white background: white text turns black (--ink also for text colored white, lyrics-view.js), other colors stay. */
-.lyrics-doc.white { --ink: #000; background: #fff; }
-.lyrics-doc.white, .lyrics-doc.white [data-voice="1"] { color: var(--ink); }
+/* A sheet with a white background: white text turns black, light colors get darker (--on-white from lyrics-view.js, over the inline color). */
+.lyrics-doc.white { background: #fff; }
+.lyrics-doc.white, .lyrics-doc.white [data-voice="1"] { color: #000; }
+.lyrics-doc.white [data-color] { color: var(--on-white) !important; }
 .lyrics-doc img { max-width: 100%; height: auto; vertical-align: middle; background: #fff; }
 .lyrics-body .lyrics-doc img { pointer-events: none; }
 .lx-doc img { cursor: pointer; }

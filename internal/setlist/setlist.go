@@ -23,6 +23,8 @@ type Entry struct {
 	LyricsFileName string `json:"lyricsFileName"`
 	// SheetID is the sheet of the keyboarder (from the editor), 0 = none.
 	SheetID int64 `json:"sheetId,omitempty"`
+	// SheetWhite shows this sheet on a white background.
+	SheetWhite bool `json:"sheetWhite,omitempty"`
 	// SheetKey is the key the sheet is written in, Key the one the song is played in with this singer.
 	SheetKey string `json:"sheetKey,omitempty"`
 	Key      string `json:"key,omitempty"`

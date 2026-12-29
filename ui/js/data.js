@@ -5,7 +5,7 @@ import { currentViews } from './addresses.js';
 import { serverError, t } from './i18n.js';
 import { bandKey, bandUrl } from './bands.js';
 import { isSetlistKey } from './bands-core.js';
-import { isEditorSetlist, songGaps, stageDiffers } from './core.js';
+import { isEditorSetlist, songGaps, stageDiffers, takeSheetBackgrounds } from './core.js';
 import { chosenAudio, recordingId } from './player-core.js';
 import { knownSession, serverFetch } from './session.js';
 
@@ -155,11 +155,22 @@ export async function addColumnFields(setlist) {
     } catch { return false; }
 }
 
-/** Has the setlist been changed on the server since it was saved on this device? false without a copy or a connection. */
-export async function setlistOutdated(id) {
-    const copy = await localGet('setlist:' + id);
+/**
+ * Has the setlist been changed on the server since it was saved on this device? false without a copy or a connection.
+ * The background of the sheets is no such change: setlist (as shown) and the copy just take it over.
+ */
+export async function setlistOutdated(setlist) {
+    const key = 'setlist:' + setlist.id;
+    const copy = await localGet(key);
     if (!copy) return false;
-    try { return stageDiffers(copy, await api(`/api/setlists/${encodeURIComponent(id)}`)); } catch { return false; }
+    try {
+        const fresh = await api(`/api/setlists/${encodeURIComponent(setlist.id)}`);
+        if (fresh) {
+            takeSheetBackgrounds(setlist.entries, fresh.entries);
+            if (takeSheetBackgrounds(copy.entries, fresh.entries)) await localSet(key, copy);
+        }
+        return stageDiffers(copy, fresh);
+    } catch { return false; }
 }
 
 /** Setlist for the metronome. */

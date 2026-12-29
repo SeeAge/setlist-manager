@@ -112,6 +112,7 @@ CREATE TABLE sheet (
     content_html    TEXT    NOT NULL,
     page            TEXT    NOT NULL DEFAULT 'landscape' CHECK (page IN ('landscape','portrait')),
     song_key        TEXT,                           -- key the sheet is written in; NULL = not set
+    is_white        INTEGER NOT NULL DEFAULT 0 CHECK (is_white IN (0,1)),   -- 1 = shown on a white background, white text in black
     revision        INTEGER NOT NULL DEFAULT 1,
     updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );

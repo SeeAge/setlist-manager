@@ -46,6 +46,17 @@ func TestSheetPerKey(t *testing.T) {
 	if id, n, _ := stage(1); id != 2 || n == nil || *n != 0 {
 		t.Errorf("own sheet not used: %d %v", id, n)
 	}
+	exec(`UPDATE sheet SET is_white = 1 WHERE id = 2`)
+	for singer, want := range map[int64]bool{1: true, 2: false} { // each sheet has its own background
+		rep, err := LoadRepertoire(ctx, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sl := &Setlist{Present: []int64{singer}, Sections: []Section{{Kind: "set", Name: "Set 1", Entries: []Entry{{ArrangementID: 3}}}}}
+		if got := StageSetlist(sl, rep)[1].SheetWhite; got != want {
+			t.Errorf("singer %d: white %v, want %v", singer, got, want)
+		}
+	}
 	// Nothing to compare: a sheet, but no number.
 	exec(`UPDATE sheet SET song_key = NULL`)
 	if id, n, _ := stage(1); id == 0 || n != nil {

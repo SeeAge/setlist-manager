@@ -9,6 +9,23 @@ export function renderLyrics(el, html) {
     applyFormat(el);
 }
 
+/**
+ * A text color (#rrggbb, chosen for the black page) on a white page: white and nearly white turn black, other colors
+ * get darker until they are readable (contrast 4.5:1), dark ones stay.
+ */
+export function colorOnWhite(color) {
+    if (/^#([d-f][0-9a-f]){3}$/i.test(color)) return '#000000';
+    const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+    const linear = v => v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+    let shade = rgb;
+    for (let f = 1; f > 0; f -= 0.02) {
+        shade = rgb.map(v => Math.round(v * f));
+        const [r, g, b] = shade.map(linear);
+        if (1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 4.5) break;
+    }
+    return '#' + shade.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
 /** Applies data-size, data-color and the image width data-w as inline styles (CSS cannot read them as values). */
 export function applyFormat(root) {
     for (const el of root.querySelectorAll('[data-size]')) {
@@ -16,7 +33,9 @@ export function applyFormat(root) {
         el.style.fontSize = size > 0 ? `calc(var(--pt) * ${size})` : '';
     }
     for (const el of root.querySelectorAll('[data-color]')) {
-        el.style.color = /^#[0-9a-f]{6}$/i.test(el.dataset.color) ? el.dataset.color : '';
+        const color = /^#[0-9a-f]{6}$/i.test(el.dataset.color) ? el.dataset.color : '';
+        el.style.color = color;
+        el.style.setProperty('--on-white', color && colorOnWhite(color)); // used by .lyrics-doc.white
     }
     for (const el of root.querySelectorAll('img[data-w]')) {
         const width = Number(el.dataset.w);

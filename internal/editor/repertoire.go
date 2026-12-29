@@ -45,6 +45,7 @@ type SheetRef struct {
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
 	Key   string `json:"key"`
+	White bool   `json:"white,omitempty"` // shown on a white background
 }
 
 // LyricsRef is a text of an arrangement (#/lyrics/<id>).
@@ -108,7 +109,7 @@ func pickSheet(sheets []SheetRef, played string) *CastSheet {
 // loadSheetRefs returns the sheets per arrangement (all arrangements if id is 0).
 func loadSheetRefs(ctx context.Context, db *sql.DB, id int64) (map[int64][]SheetRef, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT x.arrangement_id, s.id, s.title, COALESCE(s.song_key, '')
+		SELECT x.arrangement_id, s.id, s.title, COALESCE(s.song_key, ''), s.is_white
 		FROM arrangement_sheet x JOIN sheet s ON s.id = x.sheet_id
 		WHERE ? = 0 OR x.arrangement_id = ? ORDER BY s.title COLLATE NOCASE`, id, id)
 	if err != nil {
@@ -119,7 +120,7 @@ func loadSheetRefs(ctx context.Context, db *sql.DB, id int64) (map[int64][]Sheet
 	for rows.Next() {
 		var arrID int64
 		var s SheetRef
-		if err := rows.Scan(&arrID, &s.ID, &s.Title, &s.Key); err != nil {
+		if err := rows.Scan(&arrID, &s.ID, &s.Title, &s.Key, &s.White); err != nil {
 			return nil, err
 		}
 		out[arrID] = append(out[arrID], s)

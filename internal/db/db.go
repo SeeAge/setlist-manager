@@ -102,6 +102,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		{"arrangement_cast", "is_duet", "INTEGER NOT NULL DEFAULT 0 CHECK (is_duet IN (0,1))"},
 		{"arrangement_cast", "lyrics_id", "INTEGER REFERENCES lyrics(id) ON DELETE SET NULL"},
 		{"sheet", "song_key", "TEXT"},
+		{"sheet", "is_white", "INTEGER NOT NULL DEFAULT 0 CHECK (is_white IN (0,1))"},
 		{"setlist_entry", "skip_change", "INTEGER NOT NULL DEFAULT 0"},
 		{"gig", "state", "TEXT NOT NULL DEFAULT 'confirmed' CHECK (state IN ('application','inquiry','confirmed','cancelled'))"},
 		{"gig", "version", "INTEGER NOT NULL DEFAULT 1"},

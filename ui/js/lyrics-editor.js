@@ -49,6 +49,8 @@ const KEYS = { [t('Major')]: ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', '
     [t('Minor')]: ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Hm'] };
 const TEXT_COLORS = { '': t('White'), '#ffff00': t('Yellow'), '#ff9900': t('Orange'), '#ff5555': t('Red'), '#00ff00': t('Green'), '#00ffff': t('Light blue'), '#ff66ff': t('Pink') };
 
+const WHITE_HINT = t('White background, white text turns black');
+
 async function api(path, options = {}) {
     let res;
     try {
@@ -88,6 +90,9 @@ export function renderTextList(app, kind) {
     const actions = h('div', { class: 'upload' });
     let texts = [];
     let writable = false;
+    // Sheets: the background of all sheets at once; pressed is what all of them have.
+    const allWhite = [[false, t('Black')], [true, t('White')]].map(([white, label]) =>
+        h('button', { type: 'button', class: 'lx-btn', 'data-white': String(white), onclick: () => setWhite(texts, white) }, label));
     const show = (lines, isError) => {
         message.replaceChildren(...[].concat(lines).flatMap((l, i) => i ? [h('br'), l] : [l]));
         message.className = 'message' + (isError ? ' error' : '');
@@ -105,11 +110,30 @@ export function renderTextList(app, kind) {
                     text.songs.length ? t('Versions: {titles}', { titles: text.songs.map(s => s.title).join(', ') }) : t('not assigned to any version'),
                     sheets && (text.key ? ' · ' + t('key {key}', { key: text.key }) : h('span', { class: 'tag warn' }, t('Key missing'))))),
             h('div', { class: 'setlist-actions' },
+                sheets && writable && h('label', { class: 'check', title: WHITE_HINT }, h('input', { type: 'checkbox', checked: text.white,
+                    'aria-label': t('White background: {title}', { title: text.title }), onchange: e => setWhite([text], e.target.checked) }), t('White background')),
                 h('a', { class: 'button', href: `${kind.route}/${text.id}` }, t('Open')),
                 writable && h('button', { type: 'button', class: 'button danger', onclick: () => remove(text) }, t('Delete'))))));
+        for (const b of allWhite) {
+            b.setAttribute('aria-pressed', String(texts.length > 0 && texts.every(x => String(x.white) === b.dataset.white)));
+            b.disabled = texts.length === 0;
+        }
         if (shown.length === 0) list.append(h('li', { class: 'hint' }, texts.length ? t('Nothing found.') : kind.none));
     }
     search.addEventListener('input', draw);
+
+    /** Background of one sheet or of all of them (changed = texts), stored at once. */
+    async function setWhite(changed, white) {
+        try {
+            await api(changed === texts ? `${kind.api}/white` : `${kind.api}/${changed[0].id}/white`, { method: 'PUT', body: { white } });
+            for (const x of changed) x.white = white;
+            show([]);
+        } catch (e) {
+            show(e.message, true);
+            message.scrollIntoView({ block: 'nearest' });
+        }
+        draw();
+    }
 
     async function remove(text) {
         if (!await confirmDelete(kind.confirm, t('“{name}” is deleted. This cannot be undone.', { name: text.title }))) return;
@@ -171,7 +195,9 @@ export function renderTextList(app, kind) {
                     input.disabled = false;
                 });
                 actions.replaceChildren(...(writable ? [h('a', { class: 'button primary', href: '#/sheets/new' }, kind.create), label] : []),
-                    h('a', { class: 'button tool-link t-keyboard', href: TOOLS.keyboard.href }, `${TOOLS.keyboard.icon} ${TOOLS.keyboard.name}`));
+                    h('a', { class: 'button tool-link t-keyboard', href: TOOLS.keyboard.href }, `${TOOLS.keyboard.icon} ${TOOLS.keyboard.name}`),
+                    ...(writable ? [h('span', { class: 'lx-all-white', title: WHITE_HINT }, h('span', { class: 'lx-label' }, t('Background of all sheets:')),
+                        h('span', { class: 'lx-modes', role: 'group', 'aria-label': t('Background of all sheets') }, ...allWhite))] : []));
             } else if (writable) {
                 const importButton = h('button', { class: 'button' }, t('Import DOCX lyrics'));
                 importButton.addEventListener('click', async () => {
@@ -426,6 +452,7 @@ export function renderTextEditor(app, kind, idParam) {
     let conflict = false;
     let mode = Object.keys(kind.modes)[0]; // color convention or page format of this text
     let songKey = '';         // sheets: key they are written in
+    let white = false;        // sheets: white background
     let colors = { voices: [], persons: [] };
     const undoStack = [], redoStack = [];
 
@@ -486,6 +513,25 @@ export function renderTextEditor(app, kind, idParam) {
     });
     const imageInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true });
     imageInput.addEventListener('change', () => { const f = imageInput.files[0]; imageInput.value = ''; if (f) addImage(f); });
+    const whiteButton = btn(t('White background'), WHITE_HINT, () => { white = !white; drawWhite(); saveWhite(); });
+    /** White text is black on the white page, so the color is called like that, too. */
+    function drawWhite() {
+        doc.classList.toggle('white', white);
+        whiteButton.setAttribute('aria-pressed', String(white));
+        colorSelect.querySelector('option[value=""]').textContent = white ? t('Black') : TEXT_COLORS[''];
+    }
+    /** The background is stored apart from the text, at once. A new sheet gets it after it was saved for the first time. */
+    async function saveWhite() {
+        if (!text) return;
+        const wanted = white;
+        try {
+            await api(`${kind.api}/${text.id}/white`, { method: 'PUT', body: { white: wanted } });
+            text.white = wanted;
+        } catch (e) {
+            if (white === wanted) { white = !!text.white; drawWhite(); }
+            show(e.message, true);
+        }
+    }
     const alignLeft = btn(t('Left'), t('Align left'), () => align(''));
     const alignCenter = btn(t('Center'), t('Centered'), () => align('center'));
 
@@ -497,7 +543,7 @@ export function renderTextEditor(app, kind, idParam) {
         sizeSelect,
         btn('A+', t('Larger'), () => image ? resizeImage(1) : format({ size: step(1) })),
         h('span', { class: 'lx-sep' }),
-        bold, italic, underline, mono, ...(sheets ? [colorSelect, btn(t('Image'), t('Insert an image, e.g. a photo or scan of the sheet music'), () => imageInput.click()), imageInput] : []),
+        bold, italic, underline, mono, ...(sheets ? [colorSelect, btn(t('Image'), t('Insert an image, e.g. a photo or scan of the sheet music'), () => imageInput.click()), imageInput, h('span', { class: 'lx-sep' }), whiteButton] : []),
         h('span', { class: 'lx-sep' }),
         alignLeft, alignCenter,
         h('span', { class: 'lx-sep' }),
@@ -870,6 +916,7 @@ export function renderTextEditor(app, kind, idParam) {
                 if (sheets && body.key === songKey && alive) drawTransposes();
             } else {
                 text = await api(kind.api, { method: 'POST', body });
+                if (white) await saveWhite();
                 if (alive) history.replaceState(null, '', `${kind.route}/${text.id}`);
                 drawSongs();
                 drawFooter();
@@ -921,6 +968,8 @@ export function renderTextEditor(app, kind, idParam) {
         setTitle(text?.title || kind.create, TOOLS[kind.tool].name);
         mode = text?.mode in kind.modes ? text.mode : Object.keys(kind.modes)[0];
         songKey = text?.key || '';
+        white = !!text?.white;
+        drawWhite();
         doc.innerHTML = text?.html || `<p data-size="${DEFAULT_SIZE}"><br></p>`;
         savedRange = null;
         selectImage(null);

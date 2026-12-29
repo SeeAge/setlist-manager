@@ -14,7 +14,7 @@ func TestMoveSheetLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Exec(`DROP TABLE arrangement_sheet; ALTER TABLE sheet DROP COLUMN song_key;
+	if _, err := d.Exec(`DROP TABLE arrangement_sheet; ALTER TABLE sheet DROP COLUMN song_key; ALTER TABLE sheet DROP COLUMN is_white;
 		ALTER TABLE arrangement ADD COLUMN sheet_id INTEGER REFERENCES sheet(id) ON DELETE SET NULL;
 		INSERT INTO sheet (id, title, content_html) VALUES (7, 'Angels', '');
 		INSERT INTO song (id, title) VALUES (1, 'Angels');
@@ -29,6 +29,10 @@ func TestMoveSheetLinks(t *testing.T) {
 		var n, arr, sheet int
 		if err := d.QueryRow(`SELECT count(*), max(arrangement_id), max(sheet_id) FROM arrangement_sheet`).Scan(&n, &arr, &sheet); err != nil || n != 1 || arr != 1 || sheet != 7 {
 			t.Errorf("links: %d %d %d %v", n, arr, sheet, err)
+		}
+		var white bool
+		if err := d.QueryRow(`SELECT is_white FROM sheet WHERE id = 7`).Scan(&white); err != nil || white {
+			t.Errorf("old sheets stay on black: %v %v", white, err)
 		}
 		if has, _ := HasColumn(ctx, d, "arrangement", "sheet_id"); has {
 			t.Error("old column stays")

@@ -103,6 +103,34 @@ func TestSheetsAPI(t *testing.T) {
 	if _, stage := call(t, srv, "buehne", "view", "GET", "/api/sheets/"+id+"/stage", ""); !strings.Contains(stage["html"].(string), `src="data:image/png;base64,`) {
 		t.Errorf("stage: %v", stage)
 	}
+	// The background: per sheet and for all, without touching the revision; saving the text keeps it.
+	white := func(id string) any {
+		t.Helper()
+		_, got := call(t, srv, "buehne", "view", "GET", "/api/sheets/"+id, "")
+		return got["white"]
+	}
+	_, second := call(t, srv, "band", "pw", "POST", "/api/sheets", `{"title":"Second","html":"<p>x</p>"}`)
+	other := toJSON(second["id"])
+	for _, path := range []string{"/api/sheets/" + id + "/white", "/api/sheets/white"} {
+		if status, _ := call(t, srv, "buehne", "view", "PUT", path, `{"white":true}`); status != 403 {
+			t.Errorf("viewer %s: want 403, got %d", path, status)
+		}
+	}
+	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/sheets/"+id+"/white", `{"white":true}`); status != 204 || white(id) != true || white(other) != false {
+		t.Errorf("one sheet white: %d %v %v", status, white(id), white(other))
+	}
+	if status, got := withKey("4", ""); status != 200 || got["white"] != true {
+		t.Errorf("background after saving: %d %v", status, got)
+	}
+	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/sheets/white", `{"white":true}`); status != 204 || white(id) != true || white(other) != true {
+		t.Errorf("all white: %d %v %v", status, white(id), white(other))
+	}
+	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/sheets/white", `{"white":false}`); status != 204 || white(id) != false || white(other) != false {
+		t.Errorf("all black: %d %v %v", status, white(id), white(other))
+	}
+	if status, _ := call(t, srv, "band", "pw", "PUT", "/api/sheets/999/white", `{"white":true}`); status != 404 {
+		t.Errorf("unknown sheet: want 404, got %d", status)
+	}
 	if status, _ := call(t, srv, "band", "pw", "DELETE", "/api/sheets/"+id, ""); status != 204 {
 		t.Errorf("delete: %d", status)
 	}

@@ -58,7 +58,8 @@ type Sheet struct {
 	Title     string `json:"title"`
 	HTML      string `json:"html,omitempty"`
 	Page      string `json:"mode"`
-	Key       string `json:"key"` // key the sheet is written in, "" = not set
+	Key       string `json:"key"`   // key the sheet is written in, "" = not set
+	White     bool   `json:"white"` // white background, white text turns black
 	Revision  int64  `json:"revision"`
 	UpdatedAt string `json:"updatedAt"`
 	Songs     []Song `json:"songs"`
@@ -74,14 +75,14 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 // List returns all sheets without their content, sorted by title.
 func (s *Store) List(ctx context.Context) ([]Sheet, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, page, COALESCE(song_key, ''), revision, updated_at FROM sheet ORDER BY title COLLATE NOCASE`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title, page, COALESCE(song_key, ''), is_white, revision, updated_at FROM sheet ORDER BY title COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
 	list := []Sheet{}
 	for rows.Next() {
 		var x Sheet
-		if err := rows.Scan(&x.ID, &x.Title, &x.Page, &x.Key, &x.Revision, &x.UpdatedAt); err != nil {
+		if err := rows.Scan(&x.ID, &x.Title, &x.Page, &x.Key, &x.White, &x.Revision, &x.UpdatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -173,8 +174,8 @@ func (s *Store) CountBySetlist(ctx context.Context) (map[int64]int, error) {
 // Get loads one sheet.
 func (s *Store) Get(ctx context.Context, id int64) (Sheet, error) {
 	var x Sheet
-	err := s.db.QueryRowContext(ctx, `SELECT id, title, content_html, page, COALESCE(song_key, ''), revision, updated_at FROM sheet WHERE id = ?`, id).
-		Scan(&x.ID, &x.Title, &x.HTML, &x.Page, &x.Key, &x.Revision, &x.UpdatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT id, title, content_html, page, COALESCE(song_key, ''), is_white, revision, updated_at FROM sheet WHERE id = ?`, id).
+		Scan(&x.ID, &x.Title, &x.HTML, &x.Page, &x.Key, &x.White, &x.Revision, &x.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Sheet{}, ErrNotFound
 	}
@@ -293,6 +294,19 @@ func (s *Store) Update(ctx context.Context, id int64, title, html, page string, 
 		return Sheet{}, ErrConflict
 	}
 	return s.Get(ctx, id)
+}
+
+// SetWhite chooses the white or the black background of one sheet, or of all sheets if id is 0. The content
+// and its revision stay, so a sheet open in an editor does not get a conflict.
+func (s *Store) SetWhite(ctx context.Context, id int64, white bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE sheet SET is_white = ? WHERE ? = 0 OR id = ?`, white, id, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 && id != 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Delete removes a sheet; arrangements lose the link (ON DELETE CASCADE).

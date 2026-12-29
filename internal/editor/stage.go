@@ -186,7 +186,7 @@ func StageSetlist(sl *Setlist, rep *Repertoire) []setlist.Entry {
 				x.StartNote = c.StartNote
 			}
 			if s := pickSheet(a.Sheets, x.Key); s != nil {
-				x.SheetID, x.SheetKey, x.Transpose = s.ID, s.Key, s.Transpose
+				x.SheetID, x.SheetKey, x.SheetWhite, x.Transpose = s.ID, s.Key, s.White, s.Transpose
 			}
 			if e.IsReserve || sec.Kind == "reserve" {
 				x.Reserve = "x"

@@ -478,7 +478,7 @@ async function renderStage(id, tool, at = null) {
     } }, t('Setlist changed – update'));
     data.addColumnFields(setlist).then(async added => {
         if (added) drawColumns();
-        updateButton.hidden = !(await data.setlistOutdated(id));
+        updateButton.hidden = !(await data.setlistOutdated(setlist));
     });
 
     // Column list next to the setlist, for those who may edit setlists. It applies to this view of the whole band.
@@ -681,7 +681,7 @@ async function renderStage(id, tool, at = null) {
         if (request !== lyricsRequest) return;
         if (doc) {
             // Stored format, cleaned by the server (internal/richtext).
-            const page = h('div', { class: 'lyrics-doc', 'data-page': keys && doc.mode });
+            const page = h('div', { class: 'lyrics-doc' + (keys && entry.sheetWhite ? ' white' : ''), 'data-page': keys && doc.mode });
             renderLyrics(page, doc.html);
             lyricsBody.replaceChildren(page);
         }

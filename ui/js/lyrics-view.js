@@ -9,6 +9,9 @@ export function renderLyrics(el, html) {
     applyFormat(el);
 }
 
+/** White or nearly white, so not readable on a white page. */
+const isWhite = color => /^#([d-f][0-9a-f]){3}$/i.test(color);
+
 /** Applies data-size, data-color and the image width data-w as inline styles (CSS cannot read them as values). */
 export function applyFormat(root) {
     for (const el of root.querySelectorAll('[data-size]')) {
@@ -16,7 +19,9 @@ export function applyFormat(root) {
         el.style.fontSize = size > 0 ? `calc(var(--pt) * ${size})` : '';
     }
     for (const el of root.querySelectorAll('[data-color]')) {
-        el.style.color = /^#[0-9a-f]{6}$/i.test(el.dataset.color) ? el.dataset.color : '';
+        const color = /^#[0-9a-f]{6}$/i.test(el.dataset.color) ? el.dataset.color : '';
+        // White text turns black on a white page (.lyrics-doc.white sets --ink).
+        el.style.color = isWhite(color) ? `var(--ink, ${color})` : color;
     }
     for (const el of root.querySelectorAll('img[data-w]')) {
         const width = Number(el.dataset.w);

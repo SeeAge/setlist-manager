@@ -110,6 +110,23 @@ func registerSheets(mux *http.ServeMux, cfg Band) {
 		reply(w, http.StatusOK, x, err)
 	})))
 
+	// The background: of one sheet, or of all sheets of the band at once.
+	setWhite := func(w http.ResponseWriter, r *http.Request, id int64) {
+		var body struct {
+			White bool `json:"white"`
+		}
+		if !readJSON(w, r, &body) {
+			return
+		}
+		if err := store.SetWhite(r.Context(), id, body.White); err != nil {
+			sheetError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+	mux.HandleFunc("PUT /api/sheets/{id}/white", requireRole(RoleRepertoire, withID(setWhite)))
+	mux.HandleFunc("PUT /api/sheets/white", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) { setWhite(w, r, 0) }))
+
 	// One DOCX file per request, so the browser can show the progress and one bad file does not stop the others.
 	mux.HandleFunc("POST /api/sheets/import", requireRole(RoleRepertoire, func(w http.ResponseWriter, r *http.Request) {
 		data, name, ok := uploadedFile(w, r)

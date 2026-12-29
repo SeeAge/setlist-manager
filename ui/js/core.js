@@ -54,6 +54,14 @@ export function stageDiffers(copy, server) {
     return copy.entries.some((e, i) => fields.some(f => value(e, f) !== value(server.entries[i], f)));
 }
 
+/** Rows take over the background of their sheet from the rows of the server. Returns whether one has changed. */
+export function takeSheetBackgrounds(rows, server) {
+    const white = new Map(server.filter(hasSheet).map(e => [e.sheetId, !!e.sheetWhite]));
+    const changed = rows.filter(e => white.has(e.sheetId) && !!e.sheetWhite !== white.get(e.sheetId));
+    for (const e of changed) e.sheetWhite = white.get(e.sheetId);
+    return changed.length > 0;
+}
+
 /** "A, B, C und 4 weiteren": names a few titles only. */
 export function shortList(titles, max = 5) {
     if (titles.length <= max + 1) return titles.join(', ');

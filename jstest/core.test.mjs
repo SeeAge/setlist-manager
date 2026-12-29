@@ -1,7 +1,7 @@
 import './setup-de.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, singerParts, titleParts, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers, sortByGig, isoDate }
+import { StageNavigator, isSheetStop, formatTranspose, parseDuration, remainingSeconds, singerColor, singerParts, titleParts, guitarColor, formatHours, formatMinutes, isEditorSetlist, songGaps, shortList, returnSetlist, stageDiffers, sortByGig, isoDate, takeSheetBackgrounds }
     from '../ui/js/core.js';
 
 const song = (name, duration = '', reserve = '') => ({ songName: name, lyricsFileName: name, duration, reserve });
@@ -219,6 +219,14 @@ test('stageDiffers: tells when a copy on the device shows another setlist than t
     assert.equal(stageDiffers(old, server()), false);
     // Deleted on the server or not reachable: the copy stays as it is.
     assert.equal(stageDiffers(copy, null), false);
+});
+
+test('takeSheetBackgrounds: a copy takes over the background per sheet', () => {
+    const rows = [{ songName: 'A', sheetId: 1 }, { songName: 'B', sheetId: 2, sheetWhite: true }, { songName: 'C', sheetId: 3, sheetWhite: true }, { songName: 'D' }];
+    const server = [{ songName: 'B', sheetId: 2 }, { songName: 'A', sheetId: 1, sheetWhite: true }, { songName: 'D' }];
+    assert.equal(takeSheetBackgrounds(rows, server), true);
+    assert.deepEqual(rows.map(e => !!e.sheetWhite), [true, false, true, false]); // 3 is unknown to the server and stays
+    assert.equal(takeSheetBackgrounds(rows, server), false);
 });
 
 test('setlists are listed by gig: next one first, then the past ones', () => {

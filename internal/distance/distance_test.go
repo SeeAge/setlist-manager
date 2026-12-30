@@ -22,6 +22,7 @@ func TestCandidates(t *testing.T) {
 	}{
 		{Address{"Main Street 5, 12345 Springfield", "Springfield"}, "Main Street 5, 12345 Springfield|12345 Springfield*|Springfield*"},
 		{Address{"Hall 3, Main Street 5,  12345 Springfield (park behind it)", ""}, "Hall 3, Main Street 5, 12345 Springfield|Main Street 5, 12345 Springfield|12345 Springfield*"},
+		{Address{"Inn, Main Street 5, 12345 Springfield, Germany", ""}, "Inn, Main Street 5, 12345 Springfield|Main Street 5, 12345 Springfield|12345 Springfield*"},
 		{Address{"Market square of 12345 Springfield", "Springfield"}, "Market square of 12345 Springfield|12345 Springfield*|Springfield*"},
 		{Address{"Marquee", "Springfield"}, "Marquee|Marquee, Springfield|Springfield*"},
 		{Address{"", "Springfield"}, "Springfield*"},

@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS route (
 // Address is where a trip starts or ends. Town helps if the text alone is not found, e.g. "Marquee behind the school".
 type Address struct{ Text, Town string }
 
-func (a Address) key() string { return tidy(a.Text) + "\n" + tidy(a.Town) }
+func (a Address) key() string { return withoutCountry(a.Text) + "\n" + tidy(a.Town) }
 
 // Empty reports whether there is nothing to look for.
 func (a Address) Empty() bool { return tidy(a.Text) == "" && tidy(a.Town) == "" }
@@ -149,11 +149,15 @@ func (f *Finder) Leg(ctx context.Context, from, to Address) (Leg, error) {
 
 // Forget removes an address that is no longer used, e.g. where somebody has lived.
 func (f *Finder) Forget(ctx context.Context, a Address) error {
-	_, err := f.db.ExecContext(ctx, `DELETE FROM route WHERE from_query = ?1 OR to_query = ?1`, a.key())
-	if err == nil {
-		_, err = f.db.ExecContext(ctx, `DELETE FROM place WHERE query = ?`, a.key())
+	for _, key := range []string{a.key(), tidy(a.Text) + "\n" + tidy(a.Town)} { // older versions kept the country
+		if _, err := f.db.ExecContext(ctx, `DELETE FROM route WHERE from_query = ?1 OR to_query = ?1`, key); err != nil {
+			return err
+		}
+		if _, err := f.db.ExecContext(ctx, `DELETE FROM place WHERE query = ?`, key); err != nil {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 // known returns a place from the database; nil if it has not been looked up, with UnknownTo if the map does not have it.
@@ -274,10 +278,15 @@ type candidate struct {
 
 var (
 	inBrackets = regexp.MustCompile(`\([^)]*\)`)
+	country    = regexp.MustCompile(`(?i),\s*(deutschland|germany|österreich|austria|schweiz|switzerland)$`)
 	postcode   = regexp.MustCompile(`\b\d{4,5}\s+\pL[^,\d]*`)
 )
 
 func tidy(s string) string { return strings.Trim(strings.Join(strings.Fields(s), " "), " ,") }
+
+// withoutCountry removes the country that Google puts behind an address. Otherwise "12345 Town, Germany" would pass for an
+// exact address, and at last the middle of the country would be found.
+func withoutCountry(s string) string { return tidy(country.ReplaceAllString(tidy(s), "")) }
 
 // candidates are the texts to look for, the best one first: the map does not know "Hall 3, Main Street 5, 12345 Town
 // (park behind it)", but the address in it.
@@ -289,7 +298,7 @@ func candidates(a Address) []candidate {
 			list = append(list, candidate{text, rough})
 		}
 	}
-	text, town := tidy(inBrackets.ReplaceAllString(a.Text, " ")), tidy(a.Town)
+	text, town := withoutCountry(inBrackets.ReplaceAllString(a.Text, " ")), tidy(a.Town)
 	add(text, false)
 	if town != "" && text != "" && !strings.Contains(strings.ToLower(text), strings.ToLower(town)) {
 		add(text+", "+town, false)

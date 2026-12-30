@@ -41,7 +41,7 @@
         Google verschickt an sie die Einladungen. Wer den Kalender sehen kann, sieht auch diese Termine. Für die Daten dort gilt die <a href="https://policies.google.com/privacy?hl=de">Datenschutzerklärung von Google</a>.</p>
     <p><b>Was gespeichert wird:</b> der Zugriff auf den Kalender (ein Token von Google), der Name des Kalenders und zu den eigenen Terminen der App deren Kennung, das Datum und die eingeladenen Adressen. Die anderen Termine des Kalenders werden
         nicht gespeichert, sie bleiben nur kurz im Arbeitsspeicher.</p>
-    <p><b>Weitergabe:</b> Daten aus dem Google-Konto sehen nur die angemeldeten Mitglieder der Band, sonst werden sie an niemanden weitergegeben. Sie werden nicht verkauft, nicht für Werbung und nicht zur Prüfung der Kreditwürdigkeit verwendet.
+    <p><b>Weitergabe:</b> Daten aus dem Google-Konto sehen nur die angemeldeten Mitglieder der Band, sonst werden sie an niemanden weitergegeben{{if .Distances}}, mit einer Ausnahme: Nutzt jemand das Fahrtenbuch, gehen die Adressen von Bandmeetings an OpenStreetMap, um die Entfernung zu finden, ohne Titel, Datum und Namen{{end}}. Sie werden nicht verkauft, nicht für Werbung und nicht zur Prüfung der Kreditwürdigkeit verwendet.
         Der Betreiber sieht sie nur ein, soweit es für die Sicherheit, mit Zustimmung der Betroffenen für die Behebung eines Fehlers oder gesetzlich nötig ist.</p>
     <p><b>Schutz:</b> Die Verbindung zu Google ist verschlüsselt. Das Token bleibt auf dem Server und wird nie an einen Browser geschickt. Den Kalender sehen in der App nur angemeldete Benutzer der Band.</p>
     <p><b>Speicherdauer und Löschung:</b> „Trennen“ in der App löscht das Token und den Namen des Kalenders sofort. Die Termine bleiben im Google Kalender und können dort gelöscht werden. Der Zugriff lässt sich auch jederzeit im
@@ -51,7 +51,7 @@
     {{end}}
     {{if .Distances}}<h2>Entfernungen im Fahrtenbuch</h2>
     <p>Trägst du eine Heimatadresse ein, sucht die App die Kilometer deiner Fahrten bei zwei Diensten von OpenStreetMap: nominatim.openstreetmap.org (OpenStreetMap Foundation) findet die Adressen, routing.openstreetmap.de (FOSSGIS e.V.) die Strecken.
-        Sie bekommen vom Server der App deine Heimatadresse und die Adressen von Proberaum und Gigs, aber keine Namen und kein Datum. Das Ergebnis speichert die App, damit sie jede Adresse nur einmal schickt.
+        Sie bekommen vom Server der App deine Heimatadresse und die Adressen von Proberaum, Gigs und Bandmeetings aus dem Google Kalender, aber keine Namen, Titel und kein Datum. Das Ergebnis speichert die App, damit sie jede Adresse nur einmal schickt.
         Löschst du deine Heimatadresse, löscht die App auch die Ergebnisse dazu. Mehr zu den Diensten: <a href="https://osmfoundation.org/wiki/Privacy_Policy">Datenschutz der OpenStreetMap Foundation</a>, <a href="https://routing.openstreetmap.de/about.html">Routendienst des FOSSGIS e.V.</a></p>
     {{end}}
     <h2>Wer sonst Daten bekommt</h2>

@@ -30,11 +30,12 @@ const PROBLEMS = {
     'unknown-home': t('OpenStreetMap does not know your home address'),
     'unknown-room': t('OpenStreetMap does not know the address of the rehearsal room'),
     'unknown-address': t('OpenStreetMap does not know this address, please enter the kilometers or correct the address of the gig'),
-    'by-hand': t('please enter the kilometers, places from the calendar are not sent to OpenStreetMap'),
+    'unknown-place': t('OpenStreetMap does not know this place, please enter the kilometers'),
+    'by-hand': t('the calendar has no address, please enter the kilometers'),
     'no-road': t('there is no road there, please enter the kilometers'),
 };
 /** Problems that concern many trips are named once above the table, the others in the row. */
-const IN_ROW = ['pending', 'no-address', 'unknown-address', 'by-hand', 'no-road'];
+const IN_ROW = ['pending', 'no-address', 'unknown-address', 'unknown-place', 'by-hand', 'no-road'];
 const VIA = { '': t('direct'), there: t('via the rehearsal room on the way there'), both: t('via the rehearsal room both ways') };
 
 const kmText = km => km.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -175,7 +176,7 @@ export function renderLogbook(app) {
             h('td', { class: 'log-what' }, gig ? h('a', { class: 't-gigs', href: `#/gigs/${x.gigId}` }, name) : name,
                 !gig && x.venue && h('span', { class: 'hint' }, x.venue),
                 notes && h('span', { class: 'hint' }, notes),
-                x.found && gig && !x.manual && h('span', { class: 'hint log-osm' + (x.rough ? ' warn' : '') }, x.rough ? t('Only roughly found, please check: {place}', { place: x.found }) : x.found),
+                x.found && x.kind !== 'rehearsal' && !x.manual && h('span', { class: 'hint log-osm' + (x.rough ? ' warn' : '') }, x.rough ? t('Only roughly found, please check: {place}', { place: x.found }) : x.found),
                 x.counts && !x.manual && IN_ROW.includes(x.problem) && h('span', { class: 'hint warn' }, PROBLEMS[x.problem])),
             h('td', { class: 'log-via' }, via || null), h('td', { class: 'num' }, km || null),
             h('td', { class: 'num' }, x.counts && x.km != null ? euroText(euros(x.km)) : null));

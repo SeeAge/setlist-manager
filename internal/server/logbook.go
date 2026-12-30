@@ -46,7 +46,8 @@ const (
 	kmUnknownRoom = "unknown-room"
 	kmUnknownGig  = "unknown-address"
 	kmNoRoad      = "no-road"
-	kmByHand      = "by-hand" // places from the Google calendar are passed on to nobody
+	kmUnknownSpot = "unknown-place" // of a meeting
+	kmByHand      = "by-hand"       // the calendar has no address of the meeting
 )
 
 type logTrip struct {
@@ -299,7 +300,11 @@ func (l *logbook) addBand(ctx context.Context, b Band, name string, finder *dist
 		if !member && t.Reason == "" {
 			t.Reason = reasonSubstitute
 		}
-		if err := finish(t, distance.Address{Text: room.Address}); err != nil {
+		to := distance.Address{Text: room.Address}
+		if t.Kind == "meeting" && !t.atRoom {
+			to = distance.Address{Text: t.Venue}
+		}
+		if err := finish(t, to); err != nil {
 			return err
 		}
 	}
@@ -453,6 +458,11 @@ func placeReason(place string) string {
 	return ""
 }
 
+// isAddress reports whether a place in the calendar can be looked up. "At Mia's" would find anything, and goes to nobody.
+func isAddress(place string) bool {
+	return placeReason(place) == "" && strings.ContainsAny(place, ",0123456789")
+}
+
 // isRoom reports whether a place in the calendar is the rehearsal room. Google puts the name of a place in front of the
 // address and the country behind it.
 func isRoom(place, room string) bool {
@@ -500,7 +510,7 @@ func (t *logTrip) finish(ctx context.Context, finder *distance.Finder, changes [
 func (t *logTrip) meters(ctx context.Context, finder *distance.Finder, home, room string, to distance.Address) (int, string, error) {
 	viaRoom := t.Kind == "gig" && t.Via != editor.ViaNot
 	switch {
-	case t.Kind == "meeting" && !t.atRoom:
+	case t.Kind == "meeting" && !t.atRoom && !isAddress(t.Venue):
 		return 0, kmByHand, nil
 	case finder == nil:
 		return 0, kmOff, nil
@@ -518,6 +528,9 @@ func (t *logTrip) meters(ctx context.Context, finder *distance.Finder, home, roo
 	}
 	atHome, atRoom := distance.Address{Text: home}, distance.Address{Text: room}
 	goal := kmUnknownGig
+	if t.Kind == "meeting" {
+		goal = kmUnknownSpot
+	}
 	if t.atRoom {
 		goal = kmUnknownRoom
 	}

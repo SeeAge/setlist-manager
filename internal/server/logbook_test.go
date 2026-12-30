@@ -72,7 +72,8 @@ func TestLogbook(t *testing.T) {
 			}
 			io.WriteString(w, `{"items":[`+strings.Join([]string{entry("a", "Probe", "2024-01-10"), entry("b", "Probe Technik", "2024-01-10"),
 				entry("c", "Probe", "2024-01-17"), entry("d", "Keine Probe", "2024-01-24"), entry("e", "Holiday", "2024-01-25"), entry("f", "Probe", "2023-12-31"), entry("g", "Probe", "2025-01-08"),
-				meeting("h", "2025-01-08", "Room 1"), meeting("i", "2025-01-15", "Room 1, Germany"), meeting("j", "2025-01-22", ""), meeting("k", "2025-01-29", "Pizzeria, Main Street 1")}, ",")+`]}`)
+				meeting("h", "2025-01-08", "Room 1"), meeting("i", "2025-01-15", "Room 1, Germany"), meeting("j", "2025-01-22", ""), meeting("k", "2025-01-29", "Hall 1, Germany"),
+				meeting("l", "2025-02-05", "Pizzeria, Main Street 1"), meeting("m", "2025-02-12", "At Mia's")}, ",")+`]}`)
 		default:
 			io.WriteString(w, `{}`)
 		}
@@ -203,12 +204,12 @@ func TestLogbook(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", what, got, want)
 		}
 	}
-	meetings("meetings", "01-08 rehearsal + 20|01-08 meeting same-day|01-15 meeting + 20|01-22 meeting no-place|01-29 meeting + by-hand")
+	meetings("meetings", "01-08 rehearsal + 20|01-08 meeting same-day|01-15 meeting + 20|01-22 meeting no-place|01-29 meeting + 60|02-05 meeting + unknown-place|02-12 meeting + by-hand")
 	for _, body := range []string{`{"date":"2025-01-08","meeting":"18:00","counts":true,"km":5}`, `{"date":"2025-01-22","meeting":"18:00","counts":true}`, `{"date":"2025-01-29","meeting":"18:00","km":12}`} {
 		put(me, "/api/logbook/trips", `{"band":"first-band",`+body[1:], 204)
 	}
 	put(me, "/api/logbook/trips", `{"band":"first-band","date":"2025-01-08","meeting":"soon","counts":true}`, 400)
-	meetings("changed meetings", "01-08 rehearsal + 20|01-08 meeting + 5 same-day|01-15 meeting + 20|01-22 meeting + no-placeby-hand|01-29 meeting + 12 by-hand")
+	meetings("changed meetings", "01-08 rehearsal + 20|01-08 meeting + 5 same-day|01-15 meeting + 20|01-22 meeting + no-placeby-hand|01-29 meeting + 12|02-05 meeting + unknown-place|02-12 meeting + by-hand")
 
 	trip := func(gig int64, date, counts, via, km string) string {
 		return fmt.Sprintf(`{"band":"first-band","gigId":%d,"date":%q,"counts":%s,"via":%q,"km":%s}`, gig, date, counts, via, km)

@@ -85,6 +85,11 @@ CREATE TABLE IF NOT EXISTS exercise_list (
     user_id         INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
     name            TEXT    NOT NULL
 );
+-- Where a user lives, for the mileage log, see home.go.
+CREATE TABLE IF NOT EXISTS home (
+    user_id         INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    address         TEXT    NOT NULL
+);
 -- Credentials from the environment that were already taken over (hash), see EnsureEnvUser.
 CREATE TABLE IF NOT EXISTS env_user (key TEXT PRIMARY KEY, hash TEXT NOT NULL);
 -- What concerns all bands: first_band (ID).

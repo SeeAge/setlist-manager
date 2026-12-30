@@ -16,6 +16,7 @@
     <ul>
         <li><b>Accounts:</b> user name, name, rights and a hash of the password. If you create access for a player app, its generated password is stored as well.</li>
         <li><b>People of a band:</b> name, roles, colors, the songs they sing or play and, if entered, their e-mail address.</li>
+        <li><b>Mileage log:</b> your home address, if you enter it, and what you change about your trips. In the app only you can see this.</li>
         <li><b>Gigs:</b> date, times, venue, organizer, technology, fee, notes and who takes part or is missing.</li>
         <li><b>Songs and setlists</b> with lyrics, sheet music, recordings and marks for practicing, and who changed something and when.</li>
         <li><b>Failed sign-ins:</b> the IP address, in the memory and the log of the server, to stop attempts to guess passwords. The log also notes who changed accounts and settings.</li>
@@ -34,7 +35,7 @@
         <li><b>See and edit events</b>. Google gives this permission for all calendars of the account. The app only uses it for the calendar that was chosen, or that is being looked at before it is chosen.</li>
     </ul>
     <p><b>What the app reads:</b> names and time zones of the calendars, and the events of the chosen calendar: title, time, location, link, who created them, and the guests of the events the app created.</p>
-    <p><b>What it is used for:</b> to show the events to the signed-in members of the band in the app, for example absences on the day of a gig, and to keep the gigs in the calendar up to date.
+    <p><b>What it is used for:</b> to show the events to the signed-in members of the band in the app, for example absences on the day of a gig, to keep the gigs in the calendar up to date, and to list the rehearsals in the mileage log.
         The app only changes and deletes events it created itself.</p>
     <p><b>What the app sends to Google:</b> for each gig its status, occasion, venue, address, times and technology, the names of members who are missing and, once the gig is confirmed, the e-mail addresses of those who take part.
         Google sends them the invitations. Whoever can see the calendar can see these entries. The <a href="https://policies.google.com/privacy">privacy policy of Google</a> applies to the data there.</p>
@@ -48,9 +49,14 @@
     <p>The use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.
         Google Workspace APIs are not used to develop, improve, or train non-personalized AI and/or ML models.</p>
     {{end}}
+    {{if .Distances}}<h2>Distances in the mileage log</h2>
+    <p>If you enter your home address, the app looks up the kilometers of your trips with two services of OpenStreetMap: nominatim.openstreetmap.org (OpenStreetMap Foundation) finds the addresses, routing.openstreetmap.de (FOSSGIS e.V.) the routes.
+        The server of the app sends them your home address and the addresses of the rehearsal room and the gigs, but no names and no dates. The app stores the result, so that it sends each address only once.
+        If you delete your home address, the app deletes its results as well. More about the services: <a href="https://osmfoundation.org/wiki/Privacy_Policy">privacy policy of the OpenStreetMap Foundation</a>, <a href="https://routing.openstreetmap.de/about.html">routing service of FOSSGIS e.V.</a></p>
+    {{end}}
     <h2>Who else gets data</h2>
     <p>Signed-in users see the data of their own band, as far as their rights go. Apart from that, data is only passed on{{if .Calendar}} to Google, as described above{{end}}{{if .Nextcloud}}{{if .Calendar}}, and{{end}} to the Nextcloud
-        the operator has connected, which gets the recordings{{end}}{{if not (or .Calendar .Nextcloud)}} if the law requires it{{end}}.</p>
+        the operator has connected, which gets the recordings{{end}}{{if not (or .Calendar .Nextcloud)}} if the law requires it{{end}}.{{if .Distances}} Addresses for the mileage log go to OpenStreetMap, see above.{{end}}</p>
 
     <h2>How long data is kept</h2>
     <p>Data stays until it is deleted in the app or the operator is asked to delete it. Deleted bands and backups are kept by the operator until they are removed by hand. Sign-ins end after 180 days without a visit.</p>

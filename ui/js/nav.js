@@ -24,6 +24,9 @@ export const TOOLS = {
         text: t('The Google calendar of the band with gigs and absences.') },
     fees: { name: t('Fees'), href: '#/fees', icon: '€',
         text: t('What the band was paid in a year and who got how much, for the tax return.') },
+
+    logbook: { name: t('Mileage log'), href: '#/logbook', icon: '⇄',
+        text: t('Your trips to rehearsals and gigs of a year, with kilometers and euros for the tax return.') },
     setlists: { name: t('Setlists'), href: '#/editor', icon: '☰',
         text: t('Put songs together by keyboard or drag and drop, with attendance, length and print versions.') },
     vocals: { name: t('Vocals'), href: '#/vocals', icon: '▶\uFE0E',
@@ -67,6 +70,7 @@ export function bandSwitch() {
 export function toolForHash(hash) {
     if (/^#\/gigs\b/.test(hash)) return 'gigs';
     if (/^#\/calendar\b/.test(hash)) return 'calendar';
+    if (/^#\/logbook\b/.test(hash)) return 'logbook';
     if (/^#\/fees\b/.test(hash)) return 'fees';
     if (/^#\/(editor|print)\b/.test(hash)) return 'setlists';
     if (/^#\/vocals\b/.test(hash)) return 'vocals';

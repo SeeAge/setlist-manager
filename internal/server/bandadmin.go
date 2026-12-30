@@ -14,6 +14,7 @@ import (
 
 	"github.com/SeeAge/setlist-manager/internal/cloud"
 	"github.com/SeeAge/setlist-manager/internal/db"
+	"github.com/SeeAge/setlist-manager/internal/editor"
 	"github.com/SeeAge/setlist-manager/internal/gcal"
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
@@ -78,6 +79,8 @@ type managedBand struct {
 	Cloud *cloud.Status `json:"cloud,omitempty"`
 	// Calendar is the connection with a Google calendar; nil = no access to Google set.
 	Calendar *gcal.Status `json:"calendar,omitempty"`
+	// Rehearsal is where the band rehearses, for the mileage log.
+	Rehearsal editor.Rehearsal `json:"rehearsal"`
 }
 
 func cleanBandName(name string) (string, error) {
@@ -178,6 +181,10 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 				return
 			}
 			if m.Folder, _, err = db.MediaFolder(r.Context(), b.Editor.DB()); err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			if m.Rehearsal, err = b.Editor.Rehearsal(r.Context()); err != nil {
 				httpError(w, http.StatusInternalServerError, err)
 				return
 			}
@@ -320,6 +327,24 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 	}))
 
 	registerCalendarAdmin(mux, reg, admin)
+
+	mux.HandleFunc("PUT /api/bands/{id}/rehearsal", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+		b, ok := reg.find(r.PathValue("id"))
+		if !ok {
+			httpError(w, http.StatusNotFound, ErrNoBand)
+			return
+		}
+		var req editor.Rehearsal
+		if !readJSON(w, r, &req) {
+			return
+		}
+		if err := b.Editor.SetRehearsal(ctx, req); err != nil {
+			editorError(w, r, err)
+			return
+		}
+		slog.Info("rehearsal room saved", "by", identityOf(r).User, "band", b.ID)
+		w.WriteHeader(http.StatusNoContent)
+	}))
 
 	// Taking over the MP3 folder runs in the background, GET tells how far it is.
 	mux.HandleFunc("POST /api/bands/{id}/import", change(func(ctx context.Context, w http.ResponseWriter, r *http.Request) {

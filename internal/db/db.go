@@ -86,6 +86,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			arrangement_id INTEGER NOT NULL REFERENCES arrangement(id) ON DELETE CASCADE,
 			name TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL);
 		CREATE INDEX IF NOT EXISTS ix_practice_mark ON practice_mark(arrangement_id);
+		CREATE TABLE IF NOT EXISTS trip (
+			id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, gig_id INTEGER REFERENCES gig(id) ON DELETE CASCADE,
+			date TEXT NOT NULL DEFAULT '', counts INTEGER, via TEXT NOT NULL DEFAULT '' CHECK (via IN ('','there','both')), km REAL);
+		CREATE INDEX IF NOT EXISTS ix_trip ON trip(user_id);
+		CREATE TABLE IF NOT EXISTS user_person (user_id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES person(id) ON DELETE CASCADE);
 		CREATE TABLE IF NOT EXISTS gcal_event (
 			event_id TEXT PRIMARY KEY, gig_id INTEGER NOT NULL, gig_created TEXT NOT NULL, part TEXT NOT NULL, calendar_id TEXT NOT NULL,
 			hash TEXT NOT NULL, notice TEXT NOT NULL, invited TEXT NOT NULL, gig_date TEXT NOT NULL);

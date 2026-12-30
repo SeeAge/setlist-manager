@@ -338,6 +338,11 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry, own *exerci
 			accountError(w, err)
 			return
 		}
+		home, err := store.Home(r.Context(), id)
+		if err != nil {
+			accountError(w, err)
+			return
+		}
 		if err := store.Delete(r.Context(), id, needAdmin); err != nil {
 			accountError(w, err)
 			return
@@ -346,6 +351,8 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry, own *exerci
 			own.removeFiles(exercises)
 		}
 		deleteMarksOf(context.WithoutCancel(r.Context()), reg, id)
+		deleteLogbookOf(context.WithoutCancel(r.Context()), reg, id)
+		forgetHome(r.Context(), cfg.Distances, home)
 		slog.Info("user deleted", "by", identityOf(r).User, "id", id)
 		w.WriteHeader(http.StatusNoContent)
 	}))

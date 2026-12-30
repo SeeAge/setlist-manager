@@ -15,6 +15,7 @@ import (
 
 	"github.com/SeeAge/setlist-manager/internal/accounts"
 	"github.com/SeeAge/setlist-manager/internal/cloud"
+	"github.com/SeeAge/setlist-manager/internal/distance"
 	"github.com/SeeAge/setlist-manager/internal/editor"
 	"github.com/SeeAge/setlist-manager/internal/gcal"
 	"github.com/SeeAge/setlist-manager/internal/lyrics"
@@ -83,6 +84,8 @@ type Config struct {
 	AndroidApp string
 	// ExercisesDir is the folder for the exercises of the users, created when needed; "" = not offered.
 	ExercisesDir string
+	// Distances looks up the kilometers for the mileage log; nil = users enter them by hand.
+	Distances *distance.Finder
 	// Operator is named on the public pages /about and /privacy; without a name and a contact there are none.
 	Operator Operator
 }
@@ -117,6 +120,7 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	if cfg.Accounts != nil {
 		registerAccounts(mux, cfg, bands, own)
+		registerLogbook(mux, cfg.Accounts, bands, cfg.Distances)
 	}
 	registerPlayer(mux, cfg, bands, own)
 	if cfg.AndroidApp != "" {
@@ -124,7 +128,7 @@ func New(cfg Config) (http.Handler, error) {
 	}
 
 	if cfg.Operator.Name != "" && cfg.Operator.Contact != "" {
-		registerPublicPages(mux, cfg.Operator, cfg.Bands[0].Calendar != nil, cfg.Bands[0].Cloud != nil)
+		registerPublicPages(mux, cfg.Operator, cfg.Bands[0].Calendar != nil, cfg.Bands[0].Cloud != nil, cfg.Distances != nil)
 	}
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })

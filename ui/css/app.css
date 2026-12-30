@@ -29,6 +29,7 @@
     /* One subdued color per tool: tile, buttons that lead there, stripe at the top of its pages. */
     --c-gigs: #4a5f78;     --c-gigs-soft: #e5ebf1;
     --c-calendar: #8a5a44; --c-calendar-soft: #f5e9e3;
+    --c-logbook: #8f3b98;  --c-logbook-soft: #f6e6f8;
     --c-fees: #2a7a45;     --c-fees-soft: #dff3e5;
     --c-setlists: #3457d5; --c-setlists-soft: #e6ecff;
     --c-vocals: #7b4cc4;    --c-vocals-soft: #efe7fb;
@@ -69,6 +70,7 @@
     --accent-soft: #232c4a;
     --c-gigs: #a3b8d0;     --c-gigs-soft: #27313d;
     --c-calendar: #d6a68f; --c-calendar-soft: #3a2820;
+    --c-logbook: #dc9be6;  --c-logbook-soft: #3a2140;
     --c-fees: #74cf92;     --c-fees-soft: #17341f;
     --c-setlists: #7c9cff; --c-setlists-soft: #232c4a;
     --c-vocals: #b394f0;    --c-vocals-soft: #2e2546;
@@ -95,8 +97,8 @@
 }
 
 :root {
-    --tools-gradient: linear-gradient(90deg, var(--c-gigs) 0% 8.3%, var(--c-calendar) 8.3% 16.7%, var(--c-setlists) 16.7% 25%, var(--c-vocals) 25% 33.3%, var(--c-metronome) 33.3% 41.7%,
-        var(--c-sheets) 41.7% 50%, var(--c-practice) 50% 58.3%, var(--c-fees) 58.3% 66.7%, var(--c-repertoire) 66.7% 75%, var(--c-audio) 75% 83.3%, var(--c-lyrics) 83.3% 91.7%, var(--c-people) 91.7% 100%);
+    --tools-gradient: linear-gradient(90deg, var(--c-gigs) 0% 7.7%, var(--c-calendar) 7.7% 15.4%, var(--c-setlists) 15.4% 23.1%, var(--c-vocals) 23.1% 30.8%, var(--c-metronome) 30.8% 38.5%, var(--c-sheets) 38.5% 46.2%,
+        var(--c-practice) 46.2% 53.8%, var(--c-logbook) 53.8% 61.5%, var(--c-fees) 61.5% 69.2%, var(--c-repertoire) 69.2% 76.9%, var(--c-audio) 76.9% 84.6%, var(--c-lyrics) 84.6% 92.3%, var(--c-people) 92.3% 100%);
 }
 
 * { box-sizing: border-box; }
@@ -246,6 +248,7 @@ html:not(.on-stage) .button.nav-home:hover {
 :root, .t-setlists { --tool: var(--c-setlists); --tool-soft: var(--c-setlists-soft); }
 .t-gigs, html[data-tool="gigs"] { --tool: var(--c-gigs); --tool-soft: var(--c-gigs-soft); }
 .t-calendar, html[data-tool="calendar"] { --tool: var(--c-calendar); --tool-soft: var(--c-calendar-soft); }
+.t-logbook, html[data-tool="logbook"] { --tool: var(--c-logbook); --tool-soft: var(--c-logbook-soft); }
 .t-fees, html[data-tool="fees"] { --tool: var(--c-fees); --tool-soft: var(--c-fees-soft); }
 .t-vocals, html[data-tool="vocals"] { --tool: var(--c-vocals); --tool-soft: var(--c-vocals-soft); }
 .t-metronome, html[data-tool="metronome"] { --tool: var(--c-metronome); --tool-soft: var(--c-metronome-soft); }
@@ -256,7 +259,7 @@ html:not(.on-stage) .button.nav-home:hover {
 .t-people, html[data-tool="people"] { --tool: var(--c-people); --tool-soft: var(--c-people-soft); }
 .t-keyboard, .t-sheets, html[data-tool="keyboard"], html[data-tool="sheets"] { --tool: var(--c-sheets); --tool-soft: var(--c-sheets-soft); }
 /* Hover: the tool color pulled toward the text color (darker on light, lighter on dark). */
-:root, .t-gigs, .t-calendar, .t-fees, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
+:root, .t-gigs, .t-calendar, .t-logbook, .t-fees, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
     --tool-hover: color-mix(in srgb, var(--tool) 72%, var(--text));
 }
 html[data-tool]::before {
@@ -269,6 +272,7 @@ html.on-stage::before { display: none; }
    (:root[...] outranks the theme blocks above; overview and Setlisten keep the blue). */
 :root[data-tool="gigs"] { --accent: var(--c-gigs); --accent-soft: var(--c-gigs-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="calendar"] { --accent: var(--c-calendar); --accent-soft: var(--c-calendar-soft); --accent-hover: var(--tool-hover); }
+:root[data-tool="logbook"] { --accent: var(--c-logbook); --accent-soft: var(--c-logbook-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="fees"] { --accent: var(--c-fees); --accent-soft: var(--c-fees-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="vocals"] { --accent: var(--c-vocals); --accent-soft: var(--c-vocals-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="metronome"] { --accent: var(--c-metronome); --accent-soft: var(--c-metronome-soft); --accent-hover: var(--tool-hover); }
@@ -593,6 +597,7 @@ button.link { background: none; border: 0; color: var(--tool); cursor: pointer; 
 /* A list of setlists is as wide as its longest name: never wider than the page. */
 .ed-fields label, .ed-fields select { max-width: 100%; min-width: 0; }
 .ed-fields input[type=text] { min-width: 10rem; }
+.ed-fields.wide label { flex: 1 1 18rem; }
 
 .editor { --side: 360px; }
 .ed-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow); }
@@ -1536,3 +1541,45 @@ html[data-tool="metronome"] .col-bpm.changed { color: #ffc34d; }
 .metro-label { width: max(90px, calc(230 * var(--m))); color: var(--st-dim); font-size: max(13px, calc(30 * var(--m))); }
 .metro-group input[type=range] { flex: 1; min-height: 44px; accent-color: #a9cc5e; }
 .stage .metro .metro-done { margin-left: auto; }
+
+/* ---------------------------------------------------------------- Mileage log (#/logbook) */
+.log-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .8rem; margin: 1rem 0; }
+.log-sum { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: .7rem 1rem; box-shadow: var(--shadow); }
+.log-sum b { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.log-sum.total { background: var(--tool-soft); border-color: var(--tool); }
+.log-sum span { color: var(--muted); font-size: .85rem; }
+.log-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); font-size: .92rem; }
+.log-table th { background: var(--surface-2); color: var(--muted); font-size: .78rem; text-align: left; padding: .5rem; border-bottom: 1px solid var(--border); }
+.log-table td { padding: .5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.log-table tbody tr:last-child td { border-bottom: 0; }
+.log-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log-table .log-date { white-space: nowrap; }
+.log-table input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin: .1rem; }
+.log-table .log-km { width: 5.5rem; text-align: right; }
+.log-table .log-km.manual { border-color: var(--accent); font-weight: 600; }
+.log-table .hint { display: block; font-size: .83rem; }
+.log-table .hint.warn { color: var(--warn); }
+.log-table tr.off :is(.log-date, .log-what, .num) { color: var(--muted); }
+.log-setup ul { margin: .3rem 0 0; padding-left: 1.2rem; }
+.log-setup li { padding: .2rem 0; }
+.log-setup .message { margin: .5rem 0; }
+.log-print { display: none; }
+@media (max-width: 700px) {
+    .log-table, .log-table tbody { display: block; }
+    .log-table thead { display: none; }
+    .log-table tr { display: grid; grid-template-columns: 2rem 1fr auto auto; border-bottom: 1px solid var(--border); padding: .3rem .2rem; align-items: center; }
+    .log-table tbody tr:last-child { border-bottom: 0; }
+    .log-table td { border: 0; padding: .2rem .3rem; }
+    .log-table .log-what { grid-column: 2 / -1; grid-row: 2; }
+    .log-table .log-via { grid-column: 2 / -1; grid-row: 3; }
+    .log-table .log-via:empty { display: none; }
+}
+@media print {
+    :root[data-tool="logbook"] :is(body, #app), :root[data-tool="logbook"] { background: #fff; }
+    .logbook { max-width: none; padding: 0; }
+    .logbook :is(.home-header .button, .view-buttons, .cal-nav, .log-setup, .message, .log-check, .log-osm), .log-table tr:is(.off, .planned) { display: none; }
+    .log-print { display: block; }
+    .logbook :is(.log-table, .log-sum) { box-shadow: none; }
+    .log-table tr { break-inside: avoid; }
+    .log-table :is(input, select) { border: 0; background: none; padding: 0; appearance: none; color: inherit; font: inherit; }
+}

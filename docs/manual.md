@@ -20,6 +20,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 | **Metronome** | `#/metronome` | setlist with tempo and a metronome for each song for the drummer, offline |
 | **Keyboard** | `#/keyboard` | setlist with sheet music for the keyboard player, offline |
 | **Practice** | `#/practice` | listen to the MP3s of a setlist in order, also offline |
+| **Mileage log** | `#/logbook` | your own trips to rehearsals and gigs, with kilometers and euros for the tax return |
 | **Repertoire** | `#/songs` | songs, versions, singers, keys, files |
 | **Audio** | `#/audio` | recordings of every song (original, transposed, rehearsal, karaoke, second voice) with a player |
 | **Lyrics** | `#/lyrics` | edit lyrics |
@@ -28,7 +29,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 | **Lyrics colors** | `#/lyrics/colors` | colors for voices |
 | **Bands** | `#/bands` | create, rename and delete bands, administrators only |
 | **Users** | `#/users` | users and rights, administrators only |
-| **My account** | `#/account` | change your own password, your own exercises, access for a player app, sign out |
+| **My account** | `#/account` | change your own password, your home address, your own exercises, access for a player app, sign out |
 
 The former German addresses (`#/buehne`, `#/texte` …) lead to the current ones, so old bookmarks keep working (`ui/js/addresses.js`).
 
@@ -586,6 +587,7 @@ data/android/setlist-manager.apk        optional: the Android app, see docs/andr
     an account in the settings (`SV_NEXTCLOUD_URL`).
   - **Google calendar** connects the band with its calendar, see [below](#google-calendar-of-the-band). The button is only there with
     a Google app in the settings (`SV_GOOGLE_CLIENT_ID`).
+  - **Rehearsal room** is the address of the rehearsal room, for the [mileage log](#mileage-log-logbook).
   - **Delete** asks for the name as confirmation and moves the folder to `data/bands/_geloescht/<id>_<time>`.
     It can be restored under “Deleted bands”. The data is only gone for good once this folder is deleted
     by hand. MP3s in the music folder are not touched.
@@ -691,6 +693,38 @@ The app needs a Google app of its own, which costs nothing. The names of the pag
 - The entries are visible to everyone signed in to the band except substitutes.
 - API: `GET /api/calendar?from=<date>&to=<date>`; for admins `/api/bands/<id>/calendar` (`PUT` chooses the calendar, `POST` syncs now, `DELETE` disconnects).
 
+## Mileage log (`#/logbook`)
+
+The trips of a year to rehearsals and gigs, of all bands the user plays in, with the sum of the kilometers and the euros at 30 cents per kilometer. Everybody with an account has their own log,
+which nobody else sees in the app, administrators neither. Substitutes and servers without a login have none.
+
+**What it needs**
+
+- The **home address** of the user, under “My account”.
+- The **address of the rehearsal room** of each band, entered by an administrator under “Bands” → **Rehearsal room**.
+- **Who the user is** in each band. The app recognizes a member with the name of the user; otherwise choose the person at the top of the page. Bands with “not in this band” are left out.
+
+**Which trips count**
+
+- **Gigs** that are confirmed and where the person is “there” or entered as a substitute. The others are listed too, with the reason why they do not count: cancelled, not confirmed, not there, not known yet.
+- **Rehearsals** are the entries of the [Google calendar of the band](#google-calendar-of-the-band) whose title contains “Probe” or “rehearsal”, one per day. Another word can be set next to the address of the rehearsal room.
+  Entries that say that the rehearsal is off (“Keine Probe”, “Probe fällt aus”, “cancelled” …) do not count. Without a calendar there are no rehearsals. The app does not store them: what is deleted in the calendar is gone here, too.
+- The tick **Driven** takes a trip out, or counts one that does not count by itself.
+- Trips count from their day on. Those ahead are marked “still ahead”.
+
+**Kilometers**
+
+- There and back, by the fastest way. For a gig choose the way: **direct** (default), **via the rehearsal room on the way there**, or **both ways**.
+- They are calculated with [OpenStreetMap](https://www.openstreetmap.org/copyright): Nominatim finds the addresses, the router of FOSSGIS the way. The services allow one request per second, so the first time takes a while.
+  The result is stored in `users.sqlite`, so every address is only sent once. They get addresses, but no names or dates. `SV_DISTANCES=off` turns this off.
+- Under each gig is the place that was found. If the map only knows the town, the app says so: check the kilometers, or enter a better address for the gig. A field left empty is calculated again.
+- **Kilometers entered by hand** always win, for example after a detour.
+- After moving house, all years are calculated from the new address. Print a year before you change it.
+
+**Print** gives the trips that count, with name, addresses and sums; “Save as PDF” in the print dialog makes a file. Whether each trip may be claimed with 30 cents per kilometer driven is for the tax office or a tax adviser to say.
+
+API: `GET /api/logbook?year=<year>`, `PUT /api/logbook/trips`, `PUT /api/logbook/bands/<id>`, `GET`/`PUT /api/session/home`, for administrators `PUT /api/bands/<id>/rehearsal`.
+
 ## Privacy policy
 
 With `SV_OPERATOR_NAME` and `SV_OPERATOR_CONTACT` the app has a privacy policy at `/privacy` and a page about the app at `/about`, in English and German (`?lang=de`), without signing in. The sign-in window and the overview link to the policy. Name and contact
@@ -706,6 +740,7 @@ Whoever runs the server is responsible for it: check that it fits, for example i
 | `SV_NEXTCLOUD_URL` | – | Nextcloud to [sync the MP3s](#syncing-the-mp3s-with-a-nextcloud) with, e.g. `https://cloud.example.com` |
 | `SV_NEXTCLOUD_USER` / `SV_NEXTCLOUD_PASSWORD` | – | its user name (not the e-mail address) and an app password |
 | `SV_GOOGLE_CLIENT_ID` / `SV_GOOGLE_CLIENT_SECRET` | – | Google app for the [Google calendar of the band](#google-calendar-of-the-band) |
+| `SV_DISTANCES` | – | `off` = do not look up the distances for the [mileage log](#mileage-log-logbook) at OpenStreetMap; everybody then enters the kilometers by hand |
 | `SV_OPERATOR_NAME` / `SV_OPERATOR_CONTACT` | – | who runs the server; both together turn on the public pages `/about` and `/privacy`, see [Privacy policy](#privacy-policy) |
 | `SV_BANDS_DIR` | `/data/bands` | the bands, one folder each, see [Several bands](#several-bands). The folder above it is the data folder |
 | `SV_AUTH_USER` / `SV_AUTH_PASSWORD` | `band` / empty | administrator, created on the first start; a password changed here resets the account. Empty = no login, everyone may do everything, but only on the computer itself (`http://localhost:8080`), not from the network |

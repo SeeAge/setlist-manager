@@ -711,7 +711,7 @@ which nobody else sees in the app, administrators neither. Substitutes and serve
 
 - **Gigs** that are confirmed and where the person is “there” or entered as a substitute. The others are listed too, with the reason why they do not count: cancelled, not confirmed, not there, not known yet.
 - **Rehearsals** are the entries of the [Google calendar of the band](#google-calendar-of-the-band) whose title contains “Probe” or “rehearsal”, one per day. Another word can be set next to the address of the rehearsal room.
-  Entries that say that the rehearsal is off (“Keine Probe”, “Probe fällt aus”, “cancelled” …) do not count. Without a calendar there are no rehearsals. The app does not store them: what is deleted in the calendar is gone here, too.
+  Entries that say that the rehearsal is off (“Keine Probe”, “Probe fällt aus”, “cancelled” …) do not count. Without a calendar there are no rehearsals. The app does not store them: what is deleted in the calendar is gone here, too. Changes in the calendar show after a minute at the latest when the page is opened, or at once with **Read calendar again**.
   Bands that share a calendar both list its rehearsals and meetings: set a word per band, or untick the rehearsals of the other band, so that no trip is claimed twice.
 - **Meetings** are the entries whose title contains “Meeting”, “Besprechung”, “Weihnachtsfeier” or “Christmas party”; the words can be set in the same place. All of them are listed, but some do not count until you tick them:
   those without a place in the calendar, which are probably online, those whose place is a link or says “online”, and those in the rehearsal room on the day of a rehearsal.
@@ -730,7 +730,7 @@ which nobody else sees in the app, administrators neither. Substitutes and serve
 
 **Print** gives the trips that count, with name, addresses and sums; “Save as PDF” in the print dialog makes a file. Whether each trip may be claimed with 30 cents per kilometer driven is for the tax office or a tax adviser to say.
 
-API: `GET /api/logbook?year=<year>&band=<id>`, `PUT /api/logbook/trips`, `PUT /api/logbook/bands/<id>`, `GET`/`PUT /api/session/home`, for administrators `PUT /api/bands/<id>/rehearsal`.
+API: `GET /api/logbook?year=<year>&band=<id>` (`&reread=1` asks Google at once), `PUT /api/logbook/trips`, `PUT /api/logbook/bands/<id>`, `GET`/`PUT /api/session/home`, for administrators `PUT /api/bands/<id>/rehearsal`.
 
 ## Privacy policy
 

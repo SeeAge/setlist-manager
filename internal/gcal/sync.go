@@ -523,6 +523,13 @@ type Entry struct {
 	Link     string `json:"link"` // the entry in the Google calendar
 }
 
+// Reread makes Entries ask Google again, even if it has just done so.
+func (s *Sync) Reread() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.read)
+}
+
 // Entries are all entries of the days from and to and those between, in the time zone of the calendar.
 func (s *Sync) Entries(ctx context.Context, from, to string) ([]Entry, error) {
 	c, err := s.settings(ctx)

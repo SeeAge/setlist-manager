@@ -49,9 +49,10 @@ export function renderLogbook(app) {
     const [box, say] = messageBox();
     const years = h('div', { class: 'cal-nav' });
     const print = h('button', { type: 'button', class: 'button', disabled: true, onclick: () => window.print() }, t('Print'));
+    const reread = h('button', { type: 'button', class: 'button', hidden: true, title: t('Reads the entries of the Google calendar again'), onclick: rereadCalendar }, t('Read calendar again'));
     const content = h('div', {}, h('p', { class: 'hint' }, t('Loading …')));
     app.replaceChildren(h('div', { class: 'home logbook' },
-        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.logbook.name), print, viewButtons()), box, years, content));
+        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.logbook.name), print, reread, viewButtons()), box, years, content));
     // On paper always dark on white.
     const theme = document.documentElement.dataset;
     let before = null;
@@ -60,12 +61,13 @@ export function renderLogbook(app) {
     window.addEventListener('beforeprint', toPaper);
     window.addEventListener('afterprint', fromPaper);
 
-    async function load() {
+    /** again: asks Google even if it has just been asked. True if the page shows the answer. */
+    async function load(again = false) {
         clearTimeout(timer);
         const wanted = year;
         let next;
         try {
-            next = await api(`/api/logbook?year=${wanted}&band=${encodeURIComponent(currentBand().id)}`);
+            next = await api(`/api/logbook?year=${wanted}&band=${encodeURIComponent(currentBand().id)}${again ? '&reread=1' : ''}`);
             if (!knownSession()) await fetchSession(); // first page on this device
         } catch (e) {
             if (!alive || wanted !== year) return;
@@ -78,7 +80,18 @@ export function renderLogbook(app) {
         // Typing goes on while the distances come in.
         const typing = content.contains(document.activeElement) && document.activeElement.matches('.log-km, select');
         if (!typing) draw();
-        if (typing || isLooking(log.trips)) timer = setTimeout(load, 2500);
+        if (typing || isLooking(log.trips)) timer = setTimeout(() => load(), 2500);
+        return true;
+    }
+
+    async function rereadCalendar() {
+        say('');
+        reread.disabled = true;
+        const done = await load(true);
+        reread.disabled = false;
+        if (!alive || !done || log.band.error) return; // the page says what went wrong
+        const n = kind => log.trips.filter(x => x.kind === kind).length;
+        say(t('Calendar read again: {rehearsals}, {meetings}.', { rehearsals: tn(n('rehearsal'), '{n} rehearsal', '{n} rehearsals'), meetings: tn(n('meeting'), '{n} meeting', '{n} meetings') }));
     }
 
     /** Sends a change; the page is drawn again with what the server has. */
@@ -92,6 +105,7 @@ export function renderLogbook(app) {
 
     function draw() {
         print.disabled = false;
+        reread.hidden = !log.band.calendar;
         const button = (y, text, label) => h('button', { type: 'button', class: 'button small', title: label, 'aria-label': label, onclick: () => { year = y; load(); } }, text);
         years.replaceChildren(button(year - 1, '‹', t('Previous year')), h('h2', { 'aria-live': 'polite' }, year), button(year + 1, '›', t('Next year')),
             ...log.years.filter(y => y !== year).map(y => button(y, y)));

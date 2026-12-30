@@ -164,6 +164,9 @@ func registerLogbook(mux *http.ServeMux, store *accounts.Store, reg *registry, f
 					name = info.Name
 				}
 			}
+			if b.Calendar != nil && r.URL.Query().Get("reread") == "1" {
+				b.Calendar.Reread()
+			}
 			log, err := loadLogbook(r.Context(), store, b, name, finder, identityOf(r), year)
 			if err != nil {
 				httpError(w, http.StatusInternalServerError, err)

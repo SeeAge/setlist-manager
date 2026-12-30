@@ -1571,8 +1571,9 @@ html[data-tool="metronome"] .col-bpm.changed { color: #ffc34d; }
 .log-setup ul { margin: .3rem 0 0; padding-left: 1.2rem; }
 .log-setup li { padding: .2rem 0; }
 .log-setup .message { margin: .5rem 0; }
-.log-print { display: none; }
-@media (max-width: 700px) {
+.log-print, .log-table .log-print { display: none; }
+@page logbook { size: A4; margin: 12mm; }
+@media screen and (max-width: 700px) {
     .log-table, .log-table tbody { display: block; }
     .log-table thead { display: none; }
     .log-table tr { display: grid; grid-template-columns: 2rem 1fr auto auto; border-bottom: 1px solid var(--border); padding: .3rem .2rem; align-items: center; }
@@ -1590,9 +1591,23 @@ html[data-tool="metronome"] .col-bpm.changed { color: #ffc34d; }
         color-scheme: light;
     }
     :root[data-tool="logbook"], :root[data-tool="logbook"] :is(body, #app) { background: #fff; color: #000; }
-    .logbook { max-width: none; padding: 0; }
-    .logbook :is(.home-header .button, .view-buttons, .cal-nav, .log-setup, .message, .log-check, .log-osm), .log-table tr:is(.off, .planned) { display: none; }
+    .logbook { page: logbook; max-width: none; padding: 0 1px; font-size: 10pt; }
+    .logbook > div > .hint { font-size: 8pt; }
+    .logbook .home-header { padding: 0; margin: 0 0 .3rem; }
+    .logbook h1 { font-size: 15pt; }
+    .log-from p { margin: 0; line-height: 1.35; }
+    .log-sums { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .4rem; margin: .6rem 0; }
+    .log-sum { padding: .3rem .5rem; }
+    .log-sum b { font-size: 11pt; }
+    .log-sum span { font-size: 7.5pt; }
+    .log-table { font-size: 9pt; }
+    .log-table :is(th, td) { padding: .25rem .35rem; }
+    .log-table .log-to { width: 32%; font-size: 7.5pt; line-height: 1.25; }
+    .log-table .log-via { font-size: 8pt; }
+    .logbook :is(.home-header .button, .view-buttons, .cal-nav, .log-setup, .message, .log-check, .log-osm, .log-screen, .log-via select), .log-table tr:is(.off, .planned) { display: none; }
     .log-print { display: block; }
+    .logbook span.log-print { display: inline; }
+    .log-table :is(th, td).log-print { display: table-cell; }
     .logbook :is(.log-table, .log-sum) { box-shadow: none; }
     .log-table tr { break-inside: avoid; }
     .log-table :is(input, select) { border: 0; background: none; padding: 0; appearance: none; color: inherit; font: inherit; }

@@ -50,9 +50,10 @@ export function renderLogbook(app) {
     const years = h('div', { class: 'cal-nav' });
     const print = h('button', { type: 'button', class: 'button', disabled: true, onclick: () => window.print() }, t('Print'));
     const reread = h('button', { type: 'button', class: 'button', hidden: true, title: t('Reads the entries of the Google calendar again'), onclick: rereadCalendar }, t('Read calendar again'));
+    const paperTitle = h('span', { class: 'log-print' });
     const content = h('div', {}, h('p', { class: 'hint' }, t('Loading …')));
     app.replaceChildren(h('div', { class: 'home logbook' },
-        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.logbook.name), print, reread, viewButtons()), box, years, content));
+        h('header', { class: 'home-header' }, homeLink(), h('h1', {}, h('span', { class: 'log-screen' }, TOOLS.logbook.name), paperTitle), print, reread, viewButtons()), box, years, content));
 
     /** again: asks Google even if it has just been asked. True if the page shows the answer. */
     async function load(again = false) {
@@ -98,6 +99,10 @@ export function renderLogbook(app) {
 
     function draw() {
         print.disabled = false;
+        const identity = knownSession()?.identity;
+        const who = log.band.persons.find(p => p.id === log.band.personId)?.name || identity?.name || identity?.user;
+        // The browser prints the title of the page, too, and offers it as the name of the PDF.
+        document.title = paperTitle.textContent = [TOOLS.logbook.name, who, year].filter(Boolean).join(' - ');
         reread.hidden = !log.band.calendar;
         const button = (y, text, label) => h('button', { type: 'button', class: 'button small', title: label, 'aria-label': label, onclick: () => { year = y; load(); } }, text);
         years.replaceChildren(button(year - 1, '‹', t('Previous year')), h('h2', { 'aria-live': 'polite' }, year), button(year + 1, '›', t('Next year')),
@@ -142,18 +147,16 @@ export function renderLogbook(app) {
         return h('section', { class: 'ed-new log-setup' }, h('ul', {}, rows));
     }
 
-    /** Only on paper: whose log it is. */
+    /** Only on paper: from where the trips go. */
     function printHead() {
-        const identity = knownSession()?.identity;
-        return h('div', { class: 'log-print' }, h('p', {}, h('b', {}, `${identity?.name || identity?.user || ''}, ${year}`)),
-            h('p', {}, log.band.name),
+        return h('div', { class: 'log-print log-from' }, h('p', {}, log.band.name),
             log.home && h('p', {}, t('Home address:'), ' ', log.home),
             log.band.room && h('p', {}, t('Rehearsal room: {address}', { address: log.band.room })));
     }
 
     function table() {
         return h('table', { class: 'log-table' },
-            h('thead', {}, h('tr', {}, h('th', { class: 'log-check' }, t('Driven')), h('th', {}, t('Date')), h('th', {}, t('Occasion')), h('th', {}, t('Way')), h('th', { class: 'num' }, 'km'), h('th', { class: 'num' }, t('Euro')))),
+            h('thead', {}, h('tr', {}, h('th', { class: 'log-check' }, t('Driven')), h('th', {}, t('Date')), h('th', {}, t('Occasion')), h('th', { class: 'log-print' }, t('Destination')), h('th', {}, t('Way')), h('th', { class: 'num' }, 'km'), h('th', { class: 'num' }, t('Euro')))),
             h('tbody', {}, log.trips.map(row)));
     }
 
@@ -180,12 +183,13 @@ export function renderLogbook(app) {
         ].filter(Boolean).join(' · ');
         return h('tr', { class: [!x.counts && 'off', planned && 'planned'].filter(Boolean).join(' ') || null },
             h('td', { class: 'log-check' }, driven), h('td', { class: 'log-date' }, gigDate(x.date)),
-            h('td', { class: 'log-what' }, gig ? h('a', { class: 't-gigs', href: `#/gigs/${x.gigId}` }, name) : name,
-                !gig && x.venue && h('span', { class: 'hint' }, x.venue),
+            h('td', { class: 'log-what' }, gig ? [h('a', { class: 't-gigs log-screen', href: `#/gigs/${x.gigId}` }, name), h('span', { class: 'log-print' }, name)] : name,
+                !gig && x.venue && h('span', { class: 'hint log-screen' }, x.venue),
                 notes && h('span', { class: 'hint' }, notes),
                 x.found && x.kind !== 'rehearsal' && !x.manual && h('span', { class: 'hint log-osm' + (x.rough ? ' warn' : '') }, x.rough ? t('Only roughly found, please check: {place}', { place: x.found }) : x.found),
                 x.counts && !x.manual && IN_ROW.includes(x.problem) && h('span', { class: 'hint warn' }, PROBLEMS[x.problem])),
-            h('td', { class: 'log-via' }, via || null), h('td', { class: 'num' }, km || null),
+            h('td', { class: 'log-print log-to' }, x.address),
+            h('td', { class: 'log-via' }, via ? [via, h('span', { class: 'log-print' }, VIA[x.via])] : null), h('td', { class: 'num' }, km || null),
             h('td', { class: 'num' }, x.counts && x.km != null ? euroText(euros(x.km)) : null));
     }
 

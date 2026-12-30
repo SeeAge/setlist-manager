@@ -243,6 +243,13 @@ func TestLogbook(t *testing.T) {
 	check("changed", "01-10 rehearsal + 20|01-17 rehearsal|01-24 rehearsal cancelled|02-01 gig + 60|02-02 gig absent|02-03 gig cancelled|02-04 gig + 33.5 unknown-address|02-05 gig cancelled")
 	// Room 1 is on the way to Hall 1. With the room behind the house the detour shows.
 	put(admin, "/api/bands/first-band/rehearsal", `{"address":"Hall 1","words":""}`, 204)
+	addresses := []string{}
+	for _, x := range load(me).Trips {
+		addresses = append(addresses, x.Kind+" "+x.Address)
+	}
+	if got := strings.Join(addresses, "|"); got != "rehearsal Hall 1|rehearsal Hall 1|rehearsal Hall 1|gig Hall 1|gig Hall 1|gig Hall 1|gig Nowhere 7|gig Hall 1" {
+		t.Errorf("addresses: %s", got)
+	}
 	put(me, "/api/session/home", `{"address":"Room 1"}`, 204)
 	put(admin, "/api/bands/first-band/rehearsal", `{"address":"Home 1","words":""}`, 204)
 	if got := show(load(me)); !strings.Contains(got, "02-01 gig + 80") { // 2→1→4 and back

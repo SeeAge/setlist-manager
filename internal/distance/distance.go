@@ -103,6 +103,15 @@ func New(ctx context.Context, db *sql.DB) (*Finder, error) {
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return nil, err
 	}
+	// What was only found roughly or not at all is looked up again after a start: the map or the search may be better by now.
+	for _, q := range []string{
+		`DELETE FROM route WHERE to_query IN (SELECT query FROM place WHERE rough = 1) OR from_query IN (SELECT query FROM place WHERE rough = 1)`,
+		`DELETE FROM place WHERE rough = 1 OR lat IS NULL`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			return nil, err
+		}
+	}
 	return &Finder{
 		db: db, placeURL: "https://nominatim.openstreetmap.org/search", routeURL: "https://routing.openstreetmap.de/routed-car/route/v1/driving/",
 		http: &http.Client{Timeout: 20 * time.Second}, pause: pause, now: time.Now, failed: map[string]time.Time{},
@@ -279,6 +288,7 @@ type candidate struct {
 var (
 	inBrackets = regexp.MustCompile(`\([^)]*\)`)
 	country    = regexp.MustCompile(`(?i),\s*(deutschland|germany|österreich|austria|schweiz|switzerland)$`)
+	district   = regexp.MustCompile(`^(.*\d{4,5}\s+)(\pL[^,\d-]*)-(\pL[^,\d]*)$`)
 	postcode   = regexp.MustCompile(`\b\d{4,5}\s+\pL[^,\d]*`)
 )
 
@@ -304,6 +314,11 @@ func candidates(a Address) []candidate {
 		add(text+", "+town, false)
 	}
 	for rest := text; ; {
+		// "Main Street 5, 12345 Town-District": the map may only know the town or the district.
+		if m := district.FindStringSubmatch(rest); m != nil && strings.Contains(rest, ",") {
+			add(m[1]+m[2], false)
+			add(m[1]+m[3], false)
+		}
 		_, after, ok := strings.Cut(rest, ",")
 		if !ok {
 			break

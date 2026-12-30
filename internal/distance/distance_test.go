@@ -23,6 +23,7 @@ func TestCandidates(t *testing.T) {
 		{Address{"Main Street 5, 12345 Springfield", "Springfield"}, "Main Street 5, 12345 Springfield|12345 Springfield*|Springfield*"},
 		{Address{"Hall 3, Main Street 5,  12345 Springfield (park behind it)", ""}, "Hall 3, Main Street 5, 12345 Springfield|Main Street 5, 12345 Springfield|12345 Springfield*"},
 		{Address{"Inn, Main Street 5, 12345 Springfield, Germany", ""}, "Inn, Main Street 5, 12345 Springfield|Main Street 5, 12345 Springfield|12345 Springfield*"},
+		{Address{"Main Street 5, 12345 Springfield-Mill Creek", "Springfield"}, "Main Street 5, 12345 Springfield-Mill Creek|Main Street 5, 12345 Springfield|Main Street 5, 12345 Mill Creek|12345 Springfield-Mill Creek*|Springfield*"},
 		{Address{"Market square of 12345 Springfield", "Springfield"}, "Market square of 12345 Springfield|12345 Springfield*|Springfield*"},
 		{Address{"Marquee", "Springfield"}, "Marquee|Marquee, Springfield|Springfield*"},
 		{Address{"", "Springfield"}, "Springfield*"},
@@ -124,6 +125,16 @@ func TestLeg(t *testing.T) {
 	}
 	if l := wait(Address{Text: "Nowhere"}, home); l.State != UnknownFrom {
 		t.Errorf("%+v", l)
+	}
+
+	// After a start only what was found exactly is still known.
+	if _, err := New(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var places, routes int
+	d.QueryRow(`SELECT (SELECT count(*) FROM place), (SELECT count(*) FROM route)`).Scan(&places, &routes)
+	if places != 2 || routes != 1 { // home and the island
+		t.Errorf("after a start: %d places, %d routes", places, routes)
 	}
 
 	// Without an answer it is tried again, but not at once.

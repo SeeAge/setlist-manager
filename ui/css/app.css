@@ -972,6 +972,10 @@ input.invalid, select.invalid { border-color: var(--danger); }
 .gig-state.cancelled, .gig-state.cancelled_band { background: var(--danger-soft); color: var(--danger); }
 .gig-state.application { background: var(--surface-3); color: var(--text-2); }
 .with-panel .gig-opt { display: none; }
+@media (max-width: 1100px) { /* date to setlist can be wider than the place next to the open form */
+    .gigs .with-panel .sb-list { overflow-x: auto; }
+    .gigs .with-panel .sb-table th { position: relative; top: auto; }
+}
 .gigs .sb-form section:first-child { border-top: 0; }
 .gig-clock label:first-child { display: flex; flex-direction: column; gap: .2rem; }
 .gig-clock .check { font-weight: normal; }

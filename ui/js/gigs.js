@@ -116,7 +116,7 @@ export function renderGigs(app, startId) {
         date: { label: t('Date'), cls: 'gig-date', show: g => g.date ? formatDate(g.date, { weekday: 'short', day: '2-digit', month: '2-digit' }) : t('open##date'), edit: g => [dateInput(g)] },
         state: { label: t('Status'), show: g => h('span', { class: `gig-state ${g.state}` }, STATES[g.state]), edit: g => [choiceInput(g, 'state', STATES)] },
         title: textCol('title', t('Occasion'), { cls: 'gig-title', show: g => titleOf(g) }),
-        venue: textCol('venue', t('Venue'), { cls: 'gig-venue', opt: true }),
+        venue: textCol('venue', t('Venue'), { cls: 'gig-venue' }),
         arrive: clockCol(t('On site'), 'arrive', 'arriveTime', { opt: true }),
         soundcheck: clockCol(t('Soundcheck'), 'soundcheck', 'soundcheckTime', { opt: true }),
         start: clockCol(t('Start'), 'start', 'startTime'),

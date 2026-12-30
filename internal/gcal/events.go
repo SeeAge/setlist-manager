@@ -56,8 +56,6 @@ type event struct {
 	Guests      []string
 }
 
-const stateCancelled = "cancelled"
-
 const localTime = "2006-01-02T15:04:05"
 
 func (e event) allDay() bool { return len(e.Start) == len(time.DateOnly) }
@@ -98,7 +96,7 @@ func clock(date, hhmm string, prev time.Time) time.Time {
 // eventsOf are the entries of a gig. invited are the guests it has already: only a confirmed gig gets new ones.
 // A cancelled gig has no entries, so sync deletes those it had, and the guests are told.
 func eventsOf(g editor.GigDetail, persons map[int64]person, invited []string, w texts) []event {
-	if g.Date == "" || g.State == stateCancelled {
+	if g.Date == "" || editor.Cancelled(g.State) {
 		return nil
 	}
 	list := []event{}

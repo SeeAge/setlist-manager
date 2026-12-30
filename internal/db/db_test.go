@@ -135,3 +135,45 @@ func TestMoveLyricsLinks(t *testing.T) {
 		d.Close()
 	}
 }
+
+// Before 30.12.2026 a gig could only be cancelled, no matter by whom. Existing gigs keep their status and what belongs to them.
+func TestAllowCancelledByBand(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	d, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`ALTER TABLE gig DROP COLUMN state;
+		ALTER TABLE gig ADD COLUMN state TEXT NOT NULL DEFAULT 'confirmed' CHECK (state IN ('application','inquiry','confirmed','cancelled'));
+		INSERT INTO person (id, name) VALUES (1, 'Lena');
+		INSERT INTO gig (id, date, state) VALUES (1, '2026-01-01', 'cancelled'), (2, '2026-01-02', 'inquiry'), (3, '2026-01-03', 'confirmed');
+		INSERT INTO gig_participant (gig_id, person_id) VALUES (1, 1);
+		INSERT INTO setlist (id, gig_id, name) VALUES (1, 1, 'S')`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	for range 2 { // the second start changes nothing
+		if d, err = Open(ctx, path); err != nil {
+			t.Fatal(err)
+		}
+		var states string
+		var people, setlists int
+		if err := d.QueryRow(`SELECT (SELECT group_concat(state, '|') FROM (SELECT state FROM gig ORDER BY id)),
+			(SELECT count(*) FROM gig_participant), (SELECT count(*) FROM setlist)`).Scan(&states, &people, &setlists); err != nil ||
+			states != "cancelled|inquiry|confirmed" || people != 1 || setlists != 1 {
+			t.Errorf("%q %d %d %v", states, people, setlists, err)
+		}
+		d.Close()
+	}
+	if d, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`UPDATE gig SET state = 'cancelled_band' WHERE id = 1`); err != nil {
+		t.Error(err)
+	}
+	if _, err := d.Exec(`UPDATE gig SET state = 'nonsense' WHERE id = 1`); err == nil {
+		t.Error("unknown status accepted")
+	}
+}

@@ -33,9 +33,13 @@ const (
 
 var (
 	attendances = []string{AttendancePresent, AttendanceOpen, AttendanceAbsent, AttendanceSought}
-	gigStates   = []string{"application", "inquiry", "confirmed", "cancelled"}
+	gigStates   = []string{"application", "inquiry", "confirmed", "cancelled", "cancelled_band"}
 	approxTimes = []string{"arrive", "soundcheck", "start", "duration"}
 )
+
+// Cancelled reports whether a gig does not take place. Who cancelled it, the organizer ("cancelled") or the band
+// ("cancelled_band"), is only for information.
+func Cancelled(state string) bool { return state == "cancelled" || state == "cancelled_band" }
 
 // instrumentalist is the condition for members who only play: they have a role but none for vocals, and no song names
 // them as a singer. Members without any role count as singers.

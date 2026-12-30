@@ -315,7 +315,7 @@ func guessPerson(persons []editor.GigPerson, id Identity) int64 {
 
 // gigReason tells why a person does not drive to a gig, "" = they do.
 func gigReason(g editor.GigDetail, person int64) string {
-	if g.State == "cancelled" {
+	if editor.Cancelled(g.State) {
 		return reasonCancelled
 	}
 	reason := reasonAbsent

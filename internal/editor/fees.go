@@ -116,7 +116,7 @@ func loadFees(ctx context.Context, q queryer, id int64) ([]Fee, error) {
 	for i := range gigs {
 		g := &gigs[i]
 		f := saved[g.ID]
-		if id == 0 && f == nil && (g.Date == "" || (g.State != "confirmed" && (g.State != "cancelled" || g.Fee == ""))) {
+		if id == 0 && f == nil && (g.Date == "" || (g.State != "confirmed" && (!Cancelled(g.State) || g.Fee == ""))) {
 			continue // a cancelled gig may still be paid for
 		}
 		if f == nil {

@@ -73,6 +73,6 @@ test('suggestions: most frequent first', () => {
 });
 
 test('gigs that can get a setlist', () => {
-    const gigs = [gig(), gig({ id: 2, setlistId: 5 }), gig({ id: 3, state: 'cancelled' }), gig({ id: 4, date: '' }), gig({ id: 5, date: '2026-01-01' })];
+    const gigs = [gig(), gig({ id: 2, setlistId: 5 }), gig({ id: 3, state: 'cancelled' }), gig({ id: 4, date: '' }), gig({ id: 5, date: '2026-01-01' }), gig({ id: 6, state: 'cancelled_band' })];
     assert.deepEqual(gigsWithoutSetlist(gigs, '2026-05-01').map(g => g.id), [1]);
 });

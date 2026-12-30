@@ -232,6 +232,10 @@ func TestSyncGig(t *testing.T) {
 	if len(g.entries) != 0 || len(g.mails) != 1 || !strings.HasPrefix(g.mails[0], "DELETE") {
 		t.Errorf("cancelled: %v, mails %v", g.titles(), g.mails)
 	}
+	change(func(d *editor.GigDetail) { d.State = "cancelled_band" })
+	if len(g.entries) != 0 {
+		t.Errorf("cancelled by the band: %v", g.titles())
+	}
 	change(func(d *editor.GigDetail) { d.State = "confirmed" })
 	if main = g.entry("Bestätigt"); guestsOf(main) != "lena@example.org, tim@example.org" || len(g.mails) != 1 {
 		t.Errorf("confirmed again: %s, mails %v", guestsOf(main), g.mails)

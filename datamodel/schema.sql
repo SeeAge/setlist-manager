@@ -262,7 +262,7 @@ CREATE TABLE gig (
     id              INTEGER PRIMARY KEY,
     date            TEXT    NOT NULL,               -- ISO "2026-12-31", '' = not fixed yet (only without a setlist)
     state           TEXT    NOT NULL DEFAULT 'confirmed'
-                    CHECK (state IN ('application','inquiry','confirmed','cancelled')),
+                    CHECK (state IN ('application','inquiry','confirmed','cancelled','cancelled_band')),  -- cancelled = by the organizer
     arrive_time     TEXT,                           -- on site, "16:00"
     soundcheck_time TEXT,
     start_time      TEXT,                           -- "20:00"

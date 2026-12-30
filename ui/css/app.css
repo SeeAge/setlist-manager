@@ -969,7 +969,7 @@ input.invalid, select.invalid { border-color: var(--danger); }
 .sb-editing .gig-sub select { font-size: inherit; padding-block: .1rem; min-height: 0; }
 .gig-state { display: inline-block; border-radius: 999px; padding: .05em .6em; font-size: .8rem; font-weight: 600; white-space: nowrap; background: var(--warn-soft); color: var(--warn); }
 .gig-state.confirmed { background: var(--ok-soft); color: var(--ok); }
-.gig-state.cancelled { background: var(--danger-soft); color: var(--danger); }
+.gig-state.cancelled, .gig-state.cancelled_band { background: var(--danger-soft); color: var(--danger); }
 .gig-state.application { background: var(--surface-3); color: var(--text-2); }
 .with-panel .gig-opt { display: none; }
 .gigs .sb-form section:first-child { border-top: 0; }

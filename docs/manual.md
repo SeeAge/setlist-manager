@@ -77,7 +77,7 @@ The table shows date, status, occasion, venue, on site, soundcheck, start, lengt
   added there, such as address, organizer, technology or notes. Fee and admission only appear for those who may see them.
 - **Edit in the table:** as in the repertoire, the cells become inputs: date, status, occasion, venue, times, length and line-up. Enter / Shift+Enter goes to
   the row below / above, Esc takes back the typing. Rows keep their place until “Done”. “›” opens the form with all fields. Not offered on the phone, a tap opens the form there.
-- **Status:** application, inquiry, confirmed, cancelled. A gig may have no date yet; it then appears at the end of the current and later years.
+- **Status:** application, inquiry, confirmed, cancelled (organizer), cancelled (band). Who cancelled is only for information, everything else is the same for both. A gig may have no date yet; it then appears at the end of the current and later years.
 - **Times:** on site, soundcheck, start and the length with breaks. “approx.” marks what is not certain.
 - **Line-up:** in a new gig the whole band is there. A click on a name changes between there, missing and not known yet. For somebody who
   is missing, choose the substitute who stands in, or “wanted” as long as nobody is found; the table then points it out. Only substitutes whose roles

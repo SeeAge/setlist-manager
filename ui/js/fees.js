@@ -9,6 +9,7 @@ import { bandUrl, currentBand } from './bands.js';
 import { serverFetch } from './session.js';
 import { TOOLS, homeLink, setTitle, toolButton, viewButtons } from './nav.js';
 import { isoDate } from './core.js';
+import { isCancelled } from './gigs-core.js';
 import {
     euroText, feeYear, feeYears, feesOfYear, isEntered, isUnpaidGig, membersOf, moneyText, moneyValue, parseMoney, shareOf, substitutePay, toCsv, unpaid, yearTotals,
 } from './fees-core.js';
@@ -173,7 +174,7 @@ export function renderFees(app) {
     function tags(f) {
         const missing = unpaid(f);
         return [
-            f.state === 'cancelled' && h('span', { class: 'tag' }, t('cancelled')),
+            isCancelled(f) && h('span', { class: 'tag' }, t('cancelled')),
             !isEntered(f) && (played(f) ? h('span', { class: 'tag warn' }, t('fee missing')) : h('span', { class: 'tag' }, t('still to come'))),
             missing.length > 0 && h('span', { class: 'tag warn' }, t('pay missing for {names}', { names: missing.join(', ') })),
             f.left > 0 && h('span', { class: 'tag bad' }, t('{amount} not shared out', { amount: euroText(f.left) })),

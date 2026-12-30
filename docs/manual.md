@@ -725,7 +725,7 @@ which nobody else sees in the app, administrators neither. Substitutes and serve
 - There and back, by the fastest way. For a gig choose the way: **direct** (default), **via the rehearsal room on the way there**, or **both ways**.
 - They are calculated with [OpenStreetMap](https://www.openstreetmap.org/copyright): Nominatim finds the addresses, the router of FOSSGIS the way. The services allow one request per second, so the first time takes a while.
   The result is stored in `users.sqlite`, so every address is only sent once. They get addresses, also those of the meetings in the Google calendar, but no names, titles or dates. `SV_DISTANCES=off` turns this off.
-- Under each gig is the place that was found. If the map only knows the town, the app says so: check the kilometers, or enter a better address for the gig. A field left empty is calculated again.
+- Under each gig is the place that was found. If the map only knows the town, the app says so and tries again after the next start of the server: check the kilometers, or enter a better address for the gig. A field left empty is calculated again.
 - **Kilometers entered by hand** always win, for example after a detour.
 - After moving house, all years are calculated from the new address. Print a year before you change it.
 

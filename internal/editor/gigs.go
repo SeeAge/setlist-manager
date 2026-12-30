@@ -328,7 +328,7 @@ func (s *Store) SaveGig(ctx context.Context, id int64, g *GigDetail, terms bool,
 	return saved, tx.Commit()
 }
 
-// DeleteGig removes a gig. Its setlist would go with it, so it has to be deleted first.
+// DeleteGig removes a gig. Its setlist would go with it, so it has to be deleted first, and so has its fee.
 func (s *Store) DeleteGig(ctx context.Context, id int64, user string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -341,6 +341,13 @@ func (s *Store) DeleteGig(ctx context.Context, id int64, user string) error {
 	}
 	if g.SetlistID != 0 {
 		return invalid("this gig has a setlist; delete the setlist first")
+	}
+	var split bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gig_fee WHERE gig_id = ?)`, id).Scan(&split); err != nil {
+		return err
+	}
+	if split {
+		return invalid("the fee of this gig is entered; remove it under “Fees” first")
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM gig WHERE id = ?`, id); err != nil {
 		return err

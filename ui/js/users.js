@@ -253,8 +253,8 @@ export function renderUsers(app) {
         const label = (input, text) => h('label', { class: 'check' }, input, text);
         const memberRights = h('div', {},
             h('p', { class: 'user-checks' }, label(setlists, t('Edit setlists')), label(repertoire, t('Edit repertoire, lyrics and sheet music')),
-                label(terms, t('See fee and admission of the gigs'))),
-            h('p', { class: 'hint' }, t('Without a tick: view only, Vocals, Metronome, Keyboard and Practice. Whoever edits setlists also edits the gigs, with the third tick including fee and admission.')));
+                label(terms, t('See the fees: fee and admission of the gigs, page “Fees”'))),
+            h('p', { class: 'hint' }, t('Without a tick: view only, Vocals, Metronome, Keyboard and Practice. Whoever edits setlists also edits the gigs, with the third tick including fee and admission and the page “Fees”.')));
         const substituteHint = h('p', { class: 'hint' }, t('Only sees the setlists this person is entered in as a substitute, view only, and can listen to all audio files of the band.'));
         const limited = h('div', {},
             h('div', { class: 'ed-fields' }, h('label', {}, t('Band'), band), h('label', {}, t('Substitute (from “People”)'), substitute)),

@@ -88,7 +88,15 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		CREATE INDEX IF NOT EXISTS ix_practice_mark ON practice_mark(arrangement_id);
 		CREATE TABLE IF NOT EXISTS gcal_event (
 			event_id TEXT PRIMARY KEY, gig_id INTEGER NOT NULL, gig_created TEXT NOT NULL, part TEXT NOT NULL, calendar_id TEXT NOT NULL,
-			hash TEXT NOT NULL, notice TEXT NOT NULL, invited TEXT NOT NULL, gig_date TEXT NOT NULL)`); err != nil {
+			hash TEXT NOT NULL, notice TEXT NOT NULL, invited TEXT NOT NULL, gig_date TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS gig_fee (
+			gig_id INTEGER PRIMARY KEY REFERENCES gig(id), amount INTEGER NOT NULL, band_amount INTEGER NOT NULL DEFAULT 0,
+			paid_on TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', lineup TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 1);
+		CREATE TABLE IF NOT EXISTS gig_fee_share (
+			id INTEGER PRIMARY KEY, gig_id INTEGER NOT NULL REFERENCES gig_fee(gig_id) ON DELETE CASCADE,
+			person_id INTEGER REFERENCES person(id) ON DELETE SET NULL, name TEXT NOT NULL,
+			is_substitute INTEGER NOT NULL DEFAULT 0, is_fixed INTEGER NOT NULL DEFAULT 0, amount INTEGER);
+		CREATE INDEX IF NOT EXISTS ix_gig_fee_share ON gig_fee_share(gig_id)`); err != nil {
 		return err
 	}
 	// Databases created by the former import from the Songbase or by older versions before a column existed.

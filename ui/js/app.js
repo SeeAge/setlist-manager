@@ -20,6 +20,7 @@ import { LYRICS, SHEETS, renderTextList, renderTextEditor, renderColorSettings }
 import { renderPersons } from './persons.js';
 import { renderGigs } from './gigs.js';
 import { renderCalendar } from './calendar.js';
+import { renderFees } from './fees.js';
 import { STATES as GIG_STATES } from './gigs-core.js';
 import { renderAudio } from './audio.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
@@ -30,7 +31,7 @@ import { visibleColumns, columnsToStore } from './columns-core.js';
 import { columnPanel } from './column-panel.js';
 import { STAGE_COLUMNS, STAGE_VIEWS } from './stage-columns.js';
 import { serverFetch, substituteView } from './session.js';
-import { openToSubstitutes } from './session-core.js';
+import { openToSubstitutes, seesTerms } from './session-core.js';
 import { accountLinks, renderAccount, renderUsers } from './users.js';
 import { renderBands } from './band-admin.js';
 import { registerServiceWorker } from './update.js';
@@ -77,6 +78,7 @@ function route() {
     else if (e) cleanup = renderEditorList(app);
     else if (/^#\/gigs\b/.test(location.hash)) cleanup = renderGigs(app, Number(location.hash.match(/^#\/gigs\/(\d+)/)?.[1]));
     else if (/^#\/calendar\b/.test(location.hash)) cleanup = renderCalendar(app);
+    else if (/^#\/fees\b/.test(location.hash)) cleanup = renderFees(app);
     else if (/^#\/people\b/.test(location.hash)) cleanup = renderPersons(app);
     else if (/^#\/audio\b/.test(location.hash)) cleanup = renderAudio(app);
     else if (/^#\/bands\b/.test(location.hash)) renderBands(app);
@@ -115,11 +117,13 @@ function renderHome() {
             h('span', { class: 'tile-text' }, text));
     };
     const version = h('span', { class: 'app-version' });
+    const fees = tile('fees'); // only for those who may see them
+    const onSession = info => { fees.hidden = !seesTerms(info?.identity); version.replaceChildren(...versionText(info?.version)); };
     app.replaceChildren(h('div', { class: 'home' },
-        h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), status, accountLinks(info => version.replaceChildren(...versionText(info?.version))), languageSelect(), viewButtons()),
+        h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), status, accountLinks(onSession), languageSelect(), viewButtons()),
         bandSwitch(),
         h('h2', {}, t('Gig##overview')),
-        h('nav', { class: 'tiles' }, tile('gigs', substitute ? t('The gigs you are entered in as a substitute, with times, venue and line-up.') : undefined), !substitute && tile('calendar'), tile('setlists', substitute ? t('View and print the setlists you are entered in as a substitute.') : undefined), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio')),
+        h('nav', { class: 'tiles' }, tile('gigs', substitute ? t('The gigs you are entered in as a substitute, with times, venue and line-up.') : undefined), !substitute && tile('calendar'), tile('setlists', substitute ? t('View and print the setlists you are entered in as a substitute.') : undefined), tile('vocals'), tile('metronome'), tile('keyboard'), tile('practice'), substitute && tile('audio'), fees),
         !substitute && h('h2', {}, t('Maintain the repertoire')),
         !substitute && h('nav', { class: 'tiles' }, tile('repertoire'), tile('audio'), tile('lyrics'), tile('sheets'), tile('people')),
         h('h2', {}, t('Upcoming gigs')),

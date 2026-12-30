@@ -302,6 +302,29 @@ CREATE TABLE gig_participant (
     PRIMARY KEY (gig_id, person_id)
 );
 
+-- What the band was paid for a gig and how it was split, in cents. A gig without a row: not entered yet.
+CREATE TABLE gig_fee (
+    gig_id          INTEGER PRIMARY KEY REFERENCES gig(id),  -- no cascade: the split is kept for the tax return
+    amount          INTEGER NOT NULL,
+    band_amount     INTEGER NOT NULL DEFAULT 0,     -- stays with the band (partnership)
+    paid_on         TEXT    NOT NULL DEFAULT '',    -- day of the payment, '' = the day of the gig counts
+    note            TEXT    NOT NULL DEFAULT '',
+    lineup          TEXT    NOT NULL DEFAULT '',    -- who was there when it was split, "1,2,-7" (- = substitute)
+    version         INTEGER NOT NULL DEFAULT 1
+);
+
+-- Who gets how much. The amounts and names are kept as they were, even if the line-up changes or a person is deleted.
+CREATE TABLE gig_fee_share (
+    id              INTEGER PRIMARY KEY,
+    gig_id          INTEGER NOT NULL REFERENCES gig_fee(gig_id) ON DELETE CASCADE,
+    person_id       INTEGER REFERENCES person(id) ON DELETE SET NULL,
+    name            TEXT    NOT NULL,
+    is_substitute   INTEGER NOT NULL DEFAULT 0,
+    is_fixed        INTEGER NOT NULL DEFAULT 0,     -- entered by hand; 0 = equal share of the rest
+    amount          INTEGER                         -- NULL = substitute whose pay is not entered yet
+);
+CREATE INDEX ix_gig_fee_share ON gig_fee_share(gig_id);
+
 -- Entries the app has written into the Google calendar (internal/gcal). Not deleted with the gig, so that the sync finds what to remove.
 CREATE TABLE gcal_event (
     event_id        TEXT    PRIMARY KEY,            -- at Google

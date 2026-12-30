@@ -2,7 +2,7 @@ import './setup-de.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { describeRights, isAdmin, isOpenSetlist, isSubstitute, openToSubstitutes, suggestPassword, worksOffline } from '../ui/js/session-core.js';
+import { describeRights, isAdmin, isOpenSetlist, isSubstitute, openToSubstitutes, seesTerms, suggestPassword, worksOffline } from '../ui/js/session-core.js';
 
 test('login never covers stage, metronome and practice', () => {
     for (const hash of ['#/vocals', '#/vocals/e12', '#/metronome/e12', '#/keyboard/e12', '#/practice']) assert.ok(worksOffline(hash), hash);
@@ -11,11 +11,15 @@ test('login never covers stage, metronome and practice', () => {
     assert.ok(!isOpenSetlist('#/vocals'));
 });
 
+test('who sees the fees', () => {
+    assert.deepEqual([null, { roles: ['viewer', 'setlist'] }, { roles: ['substitute'] }, { roles: ['viewer', 'terms'] }, { roles: ['admin'] }].map(seesTerms), [false, false, false, true, true]);
+});
+
 test('rights in words', () => {
     const name = () => 'Second Band';
     assert.equal(describeRights({ admin: true }, name), 'Administrator · alle Bands');
     assert.equal(describeRights({ band: 'x' }, name), 'Second Band · nur ansehen');
-    assert.equal(describeRights({ band: 'x', seeTerms: true }, name), 'Second Band · nur ansehen · sieht Gage und Eintritt');
+    assert.equal(describeRights({ band: 'x', seeTerms: true }, name), 'Second Band · nur ansehen · sieht die Gagen');
     assert.equal(describeRights({ band: 'x', editSetlists: true, editRepertoire: true }, name), 'Second Band · bearbeitet Setlisten, Repertoire, Lyrics und Noten');
     assert.ok(isAdmin({ roles: ['admin'] }));
     assert.ok(!isAdmin(null) && !isAdmin({ roles: ['viewer'] }));

@@ -1037,14 +1037,14 @@ input.invalid, select.invalid { border-color: var(--danger); }
 @page fees-person { size: A4; margin: 15mm; }
 @media print {
     :root[data-tool="fees"] {
-        --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --text-2: #000; --muted: #444; --border: #bbb; --border-strong: #000; --shadow: none;
+        --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --text-2: #000; --muted: #444; --border: #bbb; --border-strong: #000; --shadow: none; --warn: #8a4700;
         color-scheme: light;
     }
     .fees { page: fees; }
     .fees:has(.fee-table.one) { page: fees-person; }
     .fees :is(.sb-head, .sb-panel, .message, .fee-tags) { display: none; }
     .fees .sb-body { display: block; }
-    .fees .with-panel .gig-opt, .fees .gig-opt { display: table-cell; }
+    .fees .with-panel .sb-main { display: block; } /* paper is narrow, and there the open form would take its place */
     .fees .sb-list { padding: 0; }
     .fees .sb-table { font-size: 9pt; border-radius: 0; }
     .fees .sb-table tr.selected { background: none !important; box-shadow: none; }

@@ -2,7 +2,7 @@ import './setup-de.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { feeYears, feesOfYear, moneyValue, parseMoney, shareOf, toCsv, unpaid, yearTotals } = await import('../ui/js/fees-core.js');
+const { feeYears, feesOfYear, membersOf, moneyValue, parseMoney, shareOf, toCsv, unpaid, yearTotals } = await import('../ui/js/fees-core.js');
 
 const share = (name, amount, extra = {}) => ({ personId: 1, name, substitute: false, included: amount != null, fixed: false, amount, ...extra });
 const fee = extra => ({ gigId: 1, version: 1, date: '2026-05-01', paidOn: '', amount: 0, band: 0, left: 0, shares: [], ...extra });
@@ -27,6 +27,11 @@ const year = [
     fee({ amount: 50000, left: 10000, shares: [share('Mia', 40000), share('Tim', null, { substitute: true, included: true })] }),
     fee({ version: 0, shares: [share('Lena', null, { included: true })] }),
 ];
+
+test('the members have a column before the first fee is entered', () => {
+    assert.deepEqual(membersOf(year), ['Ben', 'Lena', 'Mia']);
+    assert.deepEqual(membersOf(year.slice(0, 2)), ['Ben', 'Mia']);
+});
 
 test('totals of the year', () => {
     const totals = yearTotals(year);

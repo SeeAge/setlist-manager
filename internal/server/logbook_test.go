@@ -118,11 +118,11 @@ func TestLogbook(t *testing.T) {
 			t.Errorf("PUT %s %s: %d %s", path, body, rec.Code, rec.Body)
 		}
 	}
-	load := func(c *http.Cookie) logbook {
+	loadBand := func(c *http.Cookie, band string) logbook {
 		t.Helper()
 		for range 400 {
 			var l logbook
-			rec := send(h, c, "GET", "/api/logbook?year=2024", "")
+			rec := send(h, c, "GET", "/api/logbook?year=2024&band="+band, "")
 			if err := json.Unmarshal(rec.Body.Bytes(), &l); err != nil || rec.Code != 200 {
 				t.Fatal(rec.Code, rec.Body)
 			}
@@ -134,6 +134,7 @@ func TestLogbook(t *testing.T) {
 		t.Fatal("still pending")
 		return logbook{}
 	}
+	load := func(c *http.Cookie) logbook { return loadBand(c, "first-band") }
 	show := func(l logbook) string {
 		out := []string{}
 		for _, x := range l.Trips {
@@ -156,8 +157,8 @@ func TestLogbook(t *testing.T) {
 	}
 
 	l := load(me)
-	if len(l.Bands) != 1 || l.Bands[0].PersonID != person.ID || !l.Bands[0].Calendar || l.Home != "" {
-		t.Errorf("bands: %+v", l.Bands)
+	if l.Band.Name != "First Band" || l.Band.PersonID != person.ID || !l.Band.Calendar || l.Home != "" {
+		t.Errorf("band: %+v", l.Band)
 	}
 	check("without addresses", "01-10 rehearsal + no-home|01-17 rehearsal + no-home|01-24 rehearsal cancelled|02-01 gig + no-home|02-02 gig absent|02-03 gig cancelled|02-04 gig + no-home")
 
@@ -192,15 +193,24 @@ func TestLogbook(t *testing.T) {
 	put(me, "/api/logbook/trips", strings.Replace(trip(there, "", "false", "", "null"), "first", "second", 1), 404)
 
 	// Everybody has a log of their own; nobody sees the address of somebody else.
-	if rec := send(h, admin, "GET", "/api/logbook?year=2024", ""); strings.Contains(rec.Body.String(), "33.5") || !strings.Contains(rec.Body.String(), `"home":""`) {
+	if rec := send(h, admin, "GET", "/api/logbook?year=2024&band=first-band", ""); strings.Contains(rec.Body.String(), "33.5") || !strings.Contains(rec.Body.String(), `"home":""`) {
 		t.Errorf("admin: %s", rec.Body)
 	}
-	if l := load(admin); len(l.Bands) != 2 || len(l.Trips) != 0 {
+	if l := load(admin); l.Band.PersonID != 0 || len(l.Trips) != 0 {
 		t.Errorf("an account without a person: %+v", l)
 	}
 	put(admin, "/api/logbook/bands/first-band", fmt.Sprintf(`{"personId":%d}`, person.ID), 204)
 	if l := load(admin); len(l.Trips) == 0 {
 		t.Error("no trips after choosing a person")
+	}
+	// Every band has a log of its own.
+	if l := loadBand(admin, "second-band"); l.Band.ID != "second-band" || l.Band.PersonID != 0 || len(l.Trips) != 0 {
+		t.Errorf("second band: %+v", l)
+	}
+	for _, path := range []string{"/api/logbook?year=2024&band=second-band", "/api/logbook?year=2024"} {
+		if rec := send(h, me, "GET", path, ""); rec.Code != 404 {
+			t.Errorf("%s: %d", path, rec.Code)
+		}
 	}
 	put(me, "/api/logbook/bands/first-band", `{"personId":0}`, 204)
 	check("not in this band", "")

@@ -695,20 +695,21 @@ The app needs a Google app of its own, which costs nothing. The names of the pag
 
 ## Mileage log (`#/logbook`)
 
-The trips of a year to rehearsals and gigs, of all bands the user plays in, with the sum of the kilometers and the euros at 30 cents per kilometer. Everybody with an account has their own log,
+The trips of a year to rehearsals and gigs of the chosen band, with the sum of the kilometers and the euros at 30 cents per kilometer. Every band has a log of its own, and everybody with an account has their own,
 which nobody else sees in the app, administrators neither. Substitutes and servers without a login have none.
 
 **What it needs**
 
 - The **home address** of the user, under “My account”.
-- The **address of the rehearsal room** of each band, entered by an administrator under “Bands” → **Rehearsal room**.
-- **Who the user is** in each band. The app recognizes a member with the name of the user; otherwise choose the person at the top of the page. Bands with “not in this band” are left out.
+- The **address of the rehearsal room** of the band, entered by an administrator under “Bands” → **Rehearsal room**.
+- **Who the user is** in the band. The app recognizes a member with the name of the user; otherwise choose the person at the top of the page.
 
 **Which trips count**
 
 - **Gigs** that are confirmed and where the person is “there” or entered as a substitute. The others are listed too, with the reason why they do not count: cancelled, not confirmed, not there, not known yet.
 - **Rehearsals** are the entries of the [Google calendar of the band](#google-calendar-of-the-band) whose title contains “Probe” or “rehearsal”, one per day. Another word can be set next to the address of the rehearsal room.
   Entries that say that the rehearsal is off (“Keine Probe”, “Probe fällt aus”, “cancelled” …) do not count. Without a calendar there are no rehearsals. The app does not store them: what is deleted in the calendar is gone here, too.
+  Bands that share a calendar both list its rehearsals: set a word per band, or untick the rehearsals of the other band, so that no trip is claimed twice.
 - The tick **Driven** takes a trip out, or counts one that does not count by itself.
 - Trips count from their day on. Those ahead are marked “still ahead”.
 
@@ -723,7 +724,7 @@ which nobody else sees in the app, administrators neither. Substitutes and serve
 
 **Print** gives the trips that count, with name, addresses and sums; “Save as PDF” in the print dialog makes a file. Whether each trip may be claimed with 30 cents per kilometer driven is for the tax office or a tax adviser to say.
 
-API: `GET /api/logbook?year=<year>`, `PUT /api/logbook/trips`, `PUT /api/logbook/bands/<id>`, `GET`/`PUT /api/session/home`, for administrators `PUT /api/bands/<id>/rehearsal`.
+API: `GET /api/logbook?year=<year>&band=<id>`, `PUT /api/logbook/trips`, `PUT /api/logbook/bands/<id>`, `GET`/`PUT /api/session/home`, for administrators `PUT /api/bands/<id>/rehearsal`.
 
 ## Privacy policy
 

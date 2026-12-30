@@ -1618,6 +1618,7 @@ const texts = {
     'Rehearsals and meetings are missing, because the calendar could not be read: {error}': 'Proben und Meetings fehlen, weil der Kalender nicht gelesen werden konnte: {error}',
     'Driven': 'Gefahren',
     'Way': 'Strecke',
+    'Destination': 'Ziel',
     'Euro': 'Euro',
     'Counts for the mileage log': 'Zählt im Fahrtenbuch',
     '{name} on {date} counts': '{name} am {date} zählt',

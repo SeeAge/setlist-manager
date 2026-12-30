@@ -729,7 +729,7 @@ which nobody else sees in the app, administrators neither. Substitutes and serve
 - **Kilometers entered by hand** always win, for example after a detour.
 - After moving house, all years are calculated from the new address. Print a year before you change it.
 
-**Print** gives the trips that count, with name, addresses and sums; “Save as PDF” in the print dialog makes a file. Whether each trip may be claimed with 30 cents per kilometer driven is for the tax office or a tax adviser to say.
+**Print** gives the trips that count, with name, addresses, destinations and sums; “Save as PDF” in the print dialog makes a file. Whether each trip may be claimed with 30 cents per kilometer driven is for the tax office or a tax adviser to say.
 
 API: `GET /api/logbook?year=<year>&band=<id>` (`&reread=1` asks Google at once), `PUT /api/logbook/trips`, `PUT /api/logbook/bands/<id>`, `GET`/`PUT /api/session/home`, for administrators `PUT /api/bands/<id>/rehearsal`.
 

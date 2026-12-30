@@ -57,8 +57,9 @@ type logTrip struct {
 	Date    string `json:"date"`
 	Meeting string `json:"meeting"` // when the meeting starts, see editor.Trip
 	Title   string `json:"title"`
-	Venue   string `json:"venue"`  // of a meeting: the place in the calendar
-	Reason  string `json:"reason"` // why it does not count by itself, "" = it does
+	Venue   string `json:"venue"`   // of a meeting: the place in the calendar
+	Address string `json:"address"` // where the trip goes, as entered
+	Reason  string `json:"reason"`  // why it does not count by itself, "" = it does
 	Counts  bool   `json:"counts"`
 	Via     string `json:"via"`
 	// KM is what counts, there and back; Manual says that the user has entered it. Calculated is what the map says, if known.
@@ -267,6 +268,7 @@ func (l *logbook) addBand(ctx context.Context, b Band, name string, finder *dist
 		return err
 	}
 	finish := func(t logTrip, to distance.Address) error {
+		t.Address = cmp.Or(strings.TrimSpace(to.Text), to.Town)
 		if err := t.finish(ctx, finder, changes, l.Home, room.Address, to); err != nil {
 			return err
 		}

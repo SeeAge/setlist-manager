@@ -72,6 +72,7 @@ Under “Upcoming gigs” the overview shows the next three gigs that are not ca
 
 The gigs of a year in a table, on the phone as a list. A click opens a gig next to it. Every band has its own gigs.
 The table shows date, status, occasion, venue, on site, soundcheck, start, length with breaks, line-up and setlist.
+Next to an open gig it leaves out on site, soundcheck, length with breaks and the columns you have added.
 
 - **Columns:** “Columns” at the top opens the list of columns, see [Columns of the tables](#columns-of-the-tables). All other fields of a gig can be
   added there, such as address, organizer, technology or notes. Fee and admission only appear for those who may see them.

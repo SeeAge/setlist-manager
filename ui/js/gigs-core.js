@@ -2,7 +2,12 @@
 import { t } from './i18n.js';
 import { helpersFor } from './editor-core.js';
 
-export const STATES = { application: t('Application'), inquiry: t('Inquiry'), confirmed: t('Confirmed'), cancelled: t('Cancelled') };
+export const STATES = {
+    application: t('Application'), inquiry: t('Inquiry'), confirmed: t('Confirmed'),
+    cancelled: t('Cancelled (organizer)'), cancelled_band: t('Cancelled (band)'),
+};
+/** Whether a gig does not take place. Who cancelled it is only for information. */
+export const isCancelled = gig => gig.state === 'cancelled' || gig.state === 'cancelled_band';
 export const AUDIENCES = { public: t('public'), private: t('private') };
 
 const INSTRUMENTS = ['guitar', 'bass', 'keys', 'drums'];
@@ -102,4 +107,4 @@ export function suggestions(gigs, field) {
 }
 
 /** Gigs that can get a setlist: with a date from today on, not cancelled and without one. */
-export const gigsWithoutSetlist = (gigs, today) => gigs.filter(g => g.date >= today && !g.setlistId && g.state !== 'cancelled');
+export const gigsWithoutSetlist = (gigs, today) => gigs.filter(g => g.date >= today && !g.setlistId && !isCancelled(g));

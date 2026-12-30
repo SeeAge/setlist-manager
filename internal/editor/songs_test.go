@@ -472,6 +472,7 @@ func TestDeleteSubstitute(t *testing.T) {
 		{"next week", today.AddDate(0, 0, 7).Format(time.DateOnly), "inquiry", true},
 		{"no date", "", "inquiry", true},
 		{"cancelled", today.AddDate(0, 0, 7).Format(time.DateOnly), "cancelled", false},
+		{"cancelled by the band", today.AddDate(0, 0, 7).Format(time.DateOnly), "cancelled_band", false},
 		{"past", today.AddDate(0, 0, -7).Format(time.DateOnly), "confirmed", false},
 	} {
 		s := NewStore(openDemo(t))

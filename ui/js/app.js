@@ -22,7 +22,7 @@ import { renderGigs } from './gigs.js';
 import { renderCalendar } from './calendar.js';
 import { renderLogbook } from './logbook.js';
 import { renderFees } from './fees.js';
-import { STATES as GIG_STATES } from './gigs-core.js';
+import { STATES as GIG_STATES, isCancelled } from './gigs-core.js';
 import { renderAudio } from './audio.js';
 import { renderLyrics, applyVoiceColors } from './lyrics-view.js';
 import { renderPracticeList, renderPlayer } from './player.js';
@@ -156,7 +156,7 @@ function renderHome() {
         }
         const from = new Date().toISOString().slice(0, 10);
         const setlistOf = new Map(setlists.map(s => [s.id, s]));
-        const next = gigs.filter(g => g.date >= from && g.state !== 'cancelled').slice(0, 3);
+        const next = gigs.filter(g => g.date >= from && !isCancelled(g)).slice(0, 3);
         upcoming.replaceChildren(...next.map(g => {
             const s = setlistOf.get(g.setlistId);
             const date = gigDate(g.date);

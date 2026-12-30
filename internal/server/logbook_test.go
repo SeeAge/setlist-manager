@@ -110,6 +110,7 @@ func TestLogbook(t *testing.T) {
 	there := gig("2024-02-01", "confirmed", "Hall 1", "present")
 	gig("2024-02-02", "confirmed", "Hall 1", "absent")
 	gig("2024-02-03", "cancelled", "Hall 1", "present")
+	gig("2024-02-05", "cancelled_band", "Hall 1", "present")
 	unknown := gig("2024-02-04", "confirmed", "Nowhere 7", "present")
 
 	put := func(c *http.Cookie, path, body string, want int) {
@@ -160,12 +161,12 @@ func TestLogbook(t *testing.T) {
 	if l.Band.Name != "First Band" || l.Band.PersonID != person.ID || !l.Band.Calendar || l.Home != "" {
 		t.Errorf("band: %+v", l.Band)
 	}
-	check("without addresses", "01-10 rehearsal + no-home|01-17 rehearsal + no-home|01-24 rehearsal cancelled|02-01 gig + no-home|02-02 gig absent|02-03 gig cancelled|02-04 gig + no-home")
+	check("without addresses", "01-10 rehearsal + no-home|01-17 rehearsal + no-home|01-24 rehearsal cancelled|02-01 gig + no-home|02-02 gig absent|02-03 gig cancelled|02-04 gig + no-home|02-05 gig cancelled")
 
 	put(me, "/api/session/home", `{"address":" Home  1 "}`, 204)
 	put(me, "/api/bands/first-band/rehearsal", `{"address":"Room 1","words":""}`, 403)
 	put(admin, "/api/bands/first-band/rehearsal", `{"address":"Room 1","words":""}`, 204)
-	check("there and back", "01-10 rehearsal + 20|01-17 rehearsal + 20|01-24 rehearsal cancelled|02-01 gig + 60|02-02 gig absent|02-03 gig cancelled|02-04 gig + unknown-address")
+	check("there and back", "01-10 rehearsal + 20|01-17 rehearsal + 20|01-24 rehearsal cancelled|02-01 gig + 60|02-02 gig absent|02-03 gig cancelled|02-04 gig + unknown-address|02-05 gig cancelled")
 
 	trip := func(gig int64, date, counts, via, km string) string {
 		return fmt.Sprintf(`{"band":"first-band","gigId":%d,"date":%q,"counts":%s,"via":%q,"km":%s}`, gig, date, counts, via, km)
@@ -173,7 +174,7 @@ func TestLogbook(t *testing.T) {
 	put(me, "/api/logbook/trips", trip(0, "2024-01-17", "false", "", "null"), 204)
 	put(me, "/api/logbook/trips", trip(there, "2024-02-01", "null", "both", "null"), 204)
 	put(me, "/api/logbook/trips", trip(unknown, "", "null", "", "33.5"), 204)
-	check("changed", "01-10 rehearsal + 20|01-17 rehearsal|01-24 rehearsal cancelled|02-01 gig + 60|02-02 gig absent|02-03 gig cancelled|02-04 gig + 33.5 unknown-address")
+	check("changed", "01-10 rehearsal + 20|01-17 rehearsal|01-24 rehearsal cancelled|02-01 gig + 60|02-02 gig absent|02-03 gig cancelled|02-04 gig + 33.5 unknown-address|02-05 gig cancelled")
 	// Room 1 is on the way to Hall 1. With the room behind the house the detour shows.
 	put(admin, "/api/bands/first-band/rehearsal", `{"address":"Hall 1","words":""}`, 204)
 	put(me, "/api/session/home", `{"address":"Room 1"}`, 204)

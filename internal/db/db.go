@@ -49,6 +49,9 @@ func Connect(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+// gigState is the definition of gig.state. A new status also has to be allowed in databases that have the column already.
+const gigState = `TEXT NOT NULL DEFAULT 'confirmed' CHECK (state IN ('application','inquiry','confirmed','cancelled','cancelled_band'))`
+
 func migrate(ctx context.Context, db *sql.DB) error {
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='table' AND name='person'`).Scan(&n); err != nil {
@@ -117,7 +120,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		{"sheet", "song_key", "TEXT"},
 		{"sheet", "is_white", "INTEGER NOT NULL DEFAULT 0 CHECK (is_white IN (0,1))"},
 		{"setlist_entry", "skip_change", "INTEGER NOT NULL DEFAULT 0"},
-		{"gig", "state", "TEXT NOT NULL DEFAULT 'confirmed' CHECK (state IN ('application','inquiry','confirmed','cancelled'))"},
+		{"gig", "state", gigState},
 		{"gig", "version", "INTEGER NOT NULL DEFAULT 1"},
 		{"gig_participant", "attendance", "TEXT CHECK (attendance IN ('open','absent','sought'))"},
 	}
@@ -138,6 +141,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 				return err
 			}
 		}
+	}
+	if err := allowCancelledByBand(ctx, db); err != nil {
+		return err
 	}
 	if !hadAttendance {
 		if err := addAbsentSingers(ctx, db); err != nil {
@@ -161,6 +167,31 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	return seedDuetFlags(ctx, db)
+}
+
+// allowCancelledByBand replaces the column gig.state from the time when a gig was just cancelled, no matter by whom.
+// SQLite cannot change a CHECK, but a column goes together with its own. Gigs cancelled until now stay "cancelled".
+func allowCancelledByBand(ctx context.Context, db *sql.DB) error {
+	var done bool
+	if err := db.QueryRowContext(ctx, `SELECT sql LIKE '%cancelled_band%' FROM sqlite_master WHERE type = 'table' AND name = 'gig'`).Scan(&done); err != nil || done {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{
+		`ALTER TABLE gig ADD COLUMN new_state ` + strings.Replace(gigState, "(state IN", "(new_state IN", 1),
+		`UPDATE gig SET new_state = state`,
+		`ALTER TABLE gig DROP COLUMN state`,
+		`ALTER TABLE gig RENAME COLUMN new_state TO state`,
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // addAbsentSingers enters who was not ticked as present before absence was stored: the setlist editor offered every

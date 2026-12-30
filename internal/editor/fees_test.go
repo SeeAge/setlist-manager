@@ -141,13 +141,14 @@ func TestFeesListWhatIsPlayed(t *testing.T) {
 	ctx := context.Background()
 	s := openGigs(t)
 	for _, g := range []GigDetail{{Title: "confirmed", Date: "2026-01-01", State: "confirmed"}, {Title: "inquiry", Date: "2026-01-02", State: "inquiry"},
-		{Title: "cancelled", Date: "2026-01-03", State: "cancelled"}, {Title: "cancelled, paid", Date: "2026-01-04", State: "cancelled", Fee: "300"}, {Title: "no date", State: "confirmed"}} {
+		{Title: "cancelled", Date: "2026-01-03", State: "cancelled"}, {Title: "cancelled, paid", Date: "2026-01-04", State: "cancelled", Fee: "300"},
+		{Title: "band cancelled", Date: "2026-01-05", State: "cancelled_band"}, {Title: "band cancelled, paid", Date: "2026-01-06", State: "cancelled_band", Fee: "300"}, {Title: "no date", State: "confirmed"}} {
 		if _, err := s.CreateGig(ctx, &g, "test"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fees, err := s.Fees(ctx)
-	if err != nil || len(fees) != 2 || fees[0].Title != "confirmed" || fees[1].Title != "cancelled, paid" {
+	if err != nil || len(fees) != 3 || fees[0].Title != "confirmed" || fees[1].Title != "cancelled, paid" || fees[2].Title != "band cancelled, paid" {
 		t.Errorf("%v %+v", err, fees)
 	}
 }

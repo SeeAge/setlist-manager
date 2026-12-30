@@ -930,7 +930,7 @@ func removeSubstitute(ctx context.Context, tx *sql.Tx, id int64, arrangements []
 	// Gigs of today are still to come, and so are those without a date.
 	err := eachRow(ctx, tx, `SELECT p.name, g.date, COALESCE(g.title, g.venue_name, '') FROM gig_participant x
 		JOIN gig g ON g.id = x.gig_id JOIN person p ON p.id = x.person_id
-		WHERE p.id = ? AND (x.is_substitute = 1 OR x.attendance IS NULL) AND g.state <> 'cancelled' AND (g.date = '' OR g.date >= ?)
+		WHERE p.id = ? AND (x.is_substitute = 1 OR x.attendance IS NULL) AND g.state NOT IN ('cancelled','cancelled_band') AND (g.date = '' OR g.date >= ?)
 		ORDER BY g.date = '', g.date, g.id`, []any{id, time.Now().Format(time.DateOnly)}, func(rows *sql.Rows) error {
 		var date, title string
 		if err := rows.Scan(&name, &date, &title); err != nil {

@@ -14,7 +14,7 @@ import { ROLES } from './songbase-core.js';
 import { isoDate } from './core.js';
 import { calendarDay, dayText } from './calendar.js';
 import {
-    AUDIENCES, STATES, extraChoices, extraSubstitutes, fieldsOf, gigsOfYear, hoursText, lineup, memberRole, nextAttendance,
+    AUDIENCES, STATES, extraChoices, extraSubstitutes, fieldsOf, gigsOfYear, hoursText, isCancelled, lineup, memberRole, nextAttendance,
     replacementsFor, setAttendance, setReplacement, substituteOf, suggestions, yearsOf,
 } from './gigs-core.js';
 
@@ -330,14 +330,14 @@ export function renderGigs(app, startId) {
 
     function setlistButton(gig) {
         if (gig.setlistId) return h('a', { class: 'button small tool-link t-setlists', href: `#/editor/${gig.setlistId}` }, t('Open##setlist'));
-        return editable && gig.date >= today && gig.state !== 'cancelled'
+        return editable && gig.date >= today && !isCancelled(gig)
             && h('a', { class: 'button small primary', href: `${TOOLS.setlists.href}?gig=${gig.id}`, title: t('Create a setlist with the date, length and line-up of this gig') }, t('Create##setlist'));
     }
 
     function row(gig) {
         const next = gig.date >= today;
         return h('tr', {
-            class: [gig.id === selected && 'selected', gig.state === 'cancelled' && 'inactive', gig.date && !next && 'gig-past'].filter(Boolean).join(' ') || null,
+            class: [gig.id === selected && 'selected', isCancelled(gig) && 'inactive', gig.date && !next && 'gig-past'].filter(Boolean).join(' ') || null,
             tabindex: 0, 'data-id': gig.id,
             onclick: e => { if (!e.target.closest('a')) open(gig.id); },
             onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(gig.id); },
@@ -395,7 +395,7 @@ export function renderGigs(app, startId) {
             onclick: () => { setEditing(false); open(gig.id); },
         }, '›');
         const opener = columns.includes('date') ? 'date' : 'title';
-        const tr = h('tr', { class: gig.state === 'cancelled' ? 'inactive' : null, 'data-id': gig.id }, shownColumns().map(key => {
+        const tr = h('tr', { class: isCancelled(gig) ? 'inactive' : null, 'data-id': gig.id }, shownColumns().map(key => {
             const col = COLS[key];
             if (!col.edit) return cell(key, col.show(gig));
             const content = col.edit(gig);
@@ -582,7 +582,7 @@ export function renderGigs(app, startId) {
             h('form', { class: 'sb-form', onsubmit: e => e.preventDefault() }, form(gig)),
             h('div', { class: 'gig-actions' },
                 gig.setlistId ? h('a', { class: 'button tool-link t-setlists', href: `#/editor/${gig.setlistId}` }, t('Open setlist'))
-                    : editable && (gig.date ? gig.state !== 'cancelled' && h('a', { class: 'button primary', href: `${TOOLS.setlists.href}?gig=${gig.id}` }, t('Create setlist'))
+                    : editable && (gig.date ? !isCancelled(gig) && h('a', { class: 'button primary', href: `${TOOLS.setlists.href}?gig=${gig.id}` }, t('Create setlist'))
                         : h('span', { class: 'hint' }, t('A setlist needs a date.'))),
                 editable && !gig.setlistId && h('button', { type: 'button', class: 'button danger', onclick: () => remove(gig) }, t('Delete gig …'))));
         panel.scrollTop = sameGig ? scroll : 0;

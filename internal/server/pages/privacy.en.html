@@ -41,7 +41,7 @@
         Google sends them the invitations. Whoever can see the calendar can see these entries. The <a href="https://policies.google.com/privacy">privacy policy of Google</a> applies to the data there.</p>
     <p><b>What is stored:</b> the access to the calendar (a token from Google), the name of the calendar, and for the app's own events their ID, date and the addresses invited. The other events of the calendar are not stored; they are kept in memory
         for a short time only.</p>
-    <p><b>Sharing:</b> Google user data is shown to the members of the band who are signed in, and is passed on to nobody else. It is not sold, not used for advertising and not used to assess creditworthiness.
+    <p><b>Sharing:</b> Google user data is shown to the members of the band who are signed in, and is passed on to nobody else{{if .Distances}}, with one exception: if somebody uses the mileage log, the addresses of band meetings go to OpenStreetMap to find the distance, without title, date or names{{end}}. It is not sold, not used for advertising and not used to assess creditworthiness.
         The operator only looks at it as far as that is needed for security, to fix an error with the consent of those concerned, or by law.</p>
     <p><b>Protection:</b> the connection to Google is encrypted. The token stays on the server and is never sent to a browser. Only signed-in users of the band can see the calendar in the app.</p>
     <p><b>Retention and deletion:</b> “Disconnect” in the app deletes the token and the name of the calendar at once. The events stay in the Google calendar and can be deleted there. The access can also be withdrawn at any time in the
@@ -51,7 +51,7 @@
     {{end}}
     {{if .Distances}}<h2>Distances in the mileage log</h2>
     <p>If you enter your home address, the app looks up the kilometers of your trips with two services of OpenStreetMap: nominatim.openstreetmap.org (OpenStreetMap Foundation) finds the addresses, routing.openstreetmap.de (FOSSGIS e.V.) the routes.
-        The server of the app sends them your home address and the addresses of the rehearsal room and the gigs, but no names and no dates. The app stores the result, so that it sends each address only once.
+        The server of the app sends them your home address and the addresses of the rehearsal room, the gigs and the band meetings in the Google calendar, but no names, titles or dates. The app stores the result, so that it sends each address only once.
         If you delete your home address, the app deletes its results as well. More about the services: <a href="https://osmfoundation.org/wiki/Privacy_Policy">privacy policy of the OpenStreetMap Foundation</a>, <a href="https://routing.openstreetmap.de/about.html">routing service of FOSSGIS e.V.</a></p>
     {{end}}
     <h2>Who else gets data</h2>

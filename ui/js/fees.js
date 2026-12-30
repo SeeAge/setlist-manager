@@ -9,7 +9,7 @@ import { serverFetch } from './session.js';
 import { TOOLS, homeLink, setTitle, toolButton, viewButtons } from './nav.js';
 import { isoDate } from './core.js';
 import {
-    euroText, feeYear, feeYears, feesOfYear, isEntered, moneyText, moneyValue, parseMoney, shareOf, substitutePay, toCsv, unpaid, yearTotals,
+    euroText, feeYear, feeYears, feesOfYear, isEntered, membersOf, moneyText, moneyValue, parseMoney, shareOf, substitutePay, toCsv, unpaid, yearTotals,
 } from './fees-core.js';
 
 const MAX_STEPS = 100;
@@ -183,7 +183,7 @@ export function renderFees(app) {
     }
 
     function drawTable(list, totals, person) {
-        const members = totals.people.filter(p => p.member).map(p => p.name);
+        const members = membersOf(list);
         const headCells = names => h('tr', {}, h('th', {}, t('Date')), h('th', {}, t('Gig##button')), names.map(([name, cls]) => h('th', { class: `num ${cls || ''}` }, name)));
         const label = h('td', { colspan: 2 }, t('Total {year}', { year }));
         table.classList.toggle('one', !!person);
@@ -195,13 +195,13 @@ export function renderFees(app) {
             return;
         }
         const helpers = list.some(f => f.shares.some(s => s.substitute));
-        thead.replaceChildren(headCells([[t('Fee')], [t('Band (partnership)')], ...members.map(name => [name, 'gig-opt']), ...(helpers ? [[t('Substitutes'), 'gig-opt']] : [])]));
+        thead.replaceChildren(headCells([[t('Fee')], [t('Band (partnership)')], ...members.map(name => [name]), ...(helpers ? [[t('Substitutes')]] : [])]));
         tbody.replaceChildren(...list.map(f => row(f, isEntered(f)
-            ? [num(f.amount, 'fee-amount'), num(f.band), members.map(name => num(memberPart(f, name), 'gig-opt')),
-                helpers && h('td', { class: 'num gig-opt' }, f.shares.filter(s => s.substitute).map(s => h('div', {}, h('span', { class: 'hint' }, s.name + ' '), s.amount == null ? '?' : moneyText(s.amount))))]
-            : [h('td', { class: 'hint fee-amount num' }, f.agreed), num(null), members.map(() => num(null, 'gig-opt')), helpers && num(null, 'gig-opt')])));
+            ? [num(f.amount, 'fee-amount'), num(f.band), members.map(name => num(memberPart(f, name))),
+                helpers && h('td', { class: 'num' }, f.shares.filter(s => s.substitute).map(s => h('div', {}, h('span', { class: 'hint' }, s.name + ' '), s.amount == null ? '?' : moneyText(s.amount))))]
+            : [h('td', { class: 'hint fee-amount num' }, f.agreed), num(null), members.map(() => num(null)), helpers && num(null)])));
         tfoot.replaceChildren(h('tr', {}, label, num(totals.amount), num(totals.band),
-            members.map(name => num(list.reduce((sum, f) => sum + (memberPart(f, name) || 0), 0), 'gig-opt')), helpers && num(list.filter(isEntered).reduce((sum, f) => sum + substitutePay(f), 0), 'gig-opt')));
+            members.map(name => num(list.reduce((sum, f) => sum + (memberPart(f, name) || 0), 0))), helpers && num(list.filter(isEntered).reduce((sum, f) => sum + substitutePay(f), 0))));
     }
 
     /** What somebody got as a member of the band; the pay as a substitute has its own column. */

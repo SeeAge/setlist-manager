@@ -34,6 +34,9 @@ export function shareOf(fee, name) {
     return own.length ? own.reduce((sum, s) => sum + s.amount, 0) : null;
 }
 
+/** Members of the band with a part in one of the gigs; as long as a fee is not entered, everybody who was there. */
+export const membersOf = fees => [...new Set(fees.flatMap(f => f.shares.filter(s => s.included && !s.substitute).map(s => s.name)))].sort((a, b) => a.localeCompare(b));
+
 /**
  * The year in numbers, only from the fees entered: { gigs, amount, band, left, people: [{ name, member, gigs, amount }] }.
  * member: had a part as a member of the band at least once. Members first, each by name.

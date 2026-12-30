@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -57,6 +58,7 @@ func TestPlaceOfMeeting(t *testing.T) {
 }
 
 func TestLogbook(t *testing.T) {
+	var added atomic.Bool // an entry that comes later
 	google := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/token":
@@ -70,10 +72,14 @@ func TestLogbook(t *testing.T) {
 			meeting := func(id, day, place string) string {
 				return fmt.Sprintf(`{"id":%q,"summary":"Meeting","location":%q,"start":{"dateTime":"%sT18:00:00+01:00"},"end":{"dateTime":"%sT19:00:00+01:00"}}`, id, place, day, day)
 			}
+			last := ""
+			if added.Load() {
+				last = "," + meeting("n", "2025-03-01", "")
+			}
 			io.WriteString(w, `{"items":[`+strings.Join([]string{entry("a", "Probe", "2024-01-10"), entry("b", "Probe Technik", "2024-01-10"),
 				entry("c", "Probe", "2024-01-17"), entry("d", "Keine Probe", "2024-01-24"), entry("e", "Holiday", "2024-01-25"), entry("f", "Probe", "2023-12-31"), entry("g", "Probe", "2025-01-08"),
 				meeting("h", "2025-01-08", "Room 1"), meeting("i", "2025-01-15", "Room 1, Germany"), meeting("j", "2025-01-22", ""), meeting("k", "2025-01-29", "Hall 1, Germany"),
-				meeting("l", "2025-02-05", "Pizzeria, Main Street 1"), meeting("m", "2025-02-12", "At Mia's")}, ",")+`]}`)
+				meeting("l", "2025-02-05", "Pizzeria, Main Street 1"), meeting("m", "2025-02-12", "At Mia's")}, ",")+last+`]}`)
 		default:
 			io.WriteString(w, `{}`)
 		}
@@ -208,6 +214,17 @@ func TestLogbook(t *testing.T) {
 	for _, body := range []string{`{"date":"2025-01-08","meeting":"18:00","counts":true,"km":5}`, `{"date":"2025-01-22","meeting":"18:00","counts":true}`, `{"date":"2025-01-29","meeting":"18:00","km":12}`} {
 		put(me, "/api/logbook/trips", `{"band":"first-band",`+body[1:], 204)
 	}
+	added.Store(true)
+	for _, c := range []struct {
+		query string
+		want  bool
+	}{{"", false}, {"&reread=1", true}} {
+		if rec := send(h, me, "GET", "/api/logbook?year=2025&band=first-band"+c.query, ""); strings.Contains(rec.Body.String(), "2025-03-01") != c.want {
+			t.Errorf("new entry with %q: %s", c.query, rec.Body)
+		}
+	}
+	added.Store(false)
+	send(h, me, "GET", "/api/logbook?year=2025&band=first-band&reread=1", "")
 	put(me, "/api/logbook/trips", `{"band":"first-band","date":"2025-01-08","meeting":"soon","counts":true}`, 400)
 	meetings("changed meetings", "01-08 rehearsal + 20|01-08 meeting + 5 same-day|01-15 meeting + 20|01-22 meeting + no-placeby-hand|01-29 meeting + 12|02-05 meeting + unknown-place|02-12 meeting + by-hand")
 

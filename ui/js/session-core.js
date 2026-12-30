@@ -10,6 +10,9 @@ export const isOpenSetlist = hash => /^#\/(vocals|metronome|keyboard|practice)\/
 
 export const isAdmin = identity => !!identity?.roles?.includes('admin');
 
+/** May this account see fee and admission of the gigs, and the page with the fees? */
+export const seesTerms = identity => isAdmin(identity) || !!identity?.roles?.includes('terms');
+
 /** Account of a substitute: only their own setlists, view only, and the recordings (internal/server/substitute.go). */
 export const isSubstitute = identity => !!identity?.roles?.includes('substitute');
 
@@ -21,7 +24,7 @@ export function describeRights(user, bandName, substituteName) {
     if (user.admin) return t('Administrator · all bands');
     if (user.personId) return `${bandName(user.band)} · ${t('substitute {name}: own setlists and audio', { name: substituteName(user) })}`;
     const edits = [user.editSetlists && t('Setlists'), user.editRepertoire && t('Repertoire, lyrics and sheet music')].filter(Boolean);
-    return `${bandName(user.band)} · ${edits.length ? t('edits {areas}', { areas: edits.join(', ') }) : t('view only')}${user.seeTerms ? ' · ' + t('sees fee and admission') : ''}`;
+    return `${bandName(user.band)} · ${edits.length ? t('edits {areas}', { areas: edits.join(', ') }) : t('view only')}${user.seeTerms ? ' · ' + t('sees the fees') : ''}`;
 }
 
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'; // without characters that look alike (l/1, o/0, i)

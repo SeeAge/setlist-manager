@@ -14,6 +14,7 @@ The start page (`#/`) is called **Setlist-Manager** and leads to all tools. Ever
 |---|---|---|
 | **Gigs** | `#/gigs` | the gigs of the year with times, venue, line-up, technology |
 | **Calendar** | `#/calendar` | the Google calendar of the band with gigs and absences |
+| **Fees** | `#/fees` | what the band was paid in a year and who got how much; only for administrators and users with the right to it |
 | **Setlists** | `#/editor` | put songs together, print versions |
 | **Vocals** | `#/vocals` | setlist and lyrics at the gig for the singers, offline, foot switch |
 | **Metronome** | `#/metronome` | setlist with tempo and a metronome for each song for the drummer, offline |
@@ -83,13 +84,32 @@ The table shows date, status, occasion, venue, on site, soundcheck, start, lengt
   Somebody who sings and plays an instrument is replaced at the instrument only; the songs they sing are simply left out of the setlist.
 - **Musicians who only play** are entered under “People” as “Band” with their instrument. They belong to the line-up but are no choice as a singer.
 - **Technology, organizer, notes** and more are free text, with suggestions from earlier gigs. **Fee and admission** are visible to administrators and to users
-  with the right “See fee and admission of the gigs”; the server does not send them to anybody else.
+  with the right “See the fees”; the server does not send them to anybody else.
 - **Setlist:** “Create” leads to a new setlist for this gig, empty or from a template. Gig and setlist share date, start, venue, occasion, length and
   line-up: a change on one side is there on the other. For the setlist, “not known yet” counts as not present.
 - **Calendar:** once a date is entered, the form lists what else is in the [Google calendar of the band](#google-calendar-of-the-band) on that day, such as absences.
 - **Saving** happens at once after every change, with undo and redo for your own changes on this page.
-- **Deleting:** deleting a setlist keeps its gig. A gig can only be deleted when it has no setlist.
+- **Deleting:** deleting a setlist keeps its gig. A gig can only be deleted when it has no setlist and no fee entered under “Fees”.
 - Everyone signed in may view the gigs, only the roles setlist and admin may edit. Substitutes see only their own gigs: times, venue, address and line-up.
+
+## Fees (`#/fees`)
+
+What the band was paid in a year and how it was split, as an overview for the tax return. The tile and the page are only there for administrators and users with the
+right “See the fees” (see [Users and rights](#users-and-rights)); to change something, the right “Edit setlists” is needed as well. Amounts are in euros.
+
+- **Which gigs:** all confirmed gigs with a date, cancelled ones only if a fee is agreed or entered. A click opens the split next to the table.
+- **Splitting:** enter the fee, then what stays with the band (partnership) and what the substitutes get. The rest is shared equally by the members who were
+  there according to the line-up of the gig, to the cent. Ticks add or leave out members. An amount typed in for somebody stays fixed (“by hand”) and the others share the rest; “↺” leads
+  back to the equal share. The parts can never be more than the fee; if all are entered by hand and something is left, the table points it out.
+- **Agreed fee:** the free text “Fee” of the gig is shown and can be taken over if it is a plain amount. It is not changed from here.
+- **Line-up changed later:** the split stays as it was and the table points it out. Choose “Split again with the new line-up” or “Keep the split”.
+  The names and amounts are also kept when a substitute is deleted.
+- **Year:** a fee counts for the year of “Paid on”, without a date for the year of the gig. That matters for a gig in December that is paid in January.
+- **Totals:** only fees entered count; the page says how many are missing. The second table shows what everybody got. A click on a name, or the choice at the top, shows
+  the gigs of one person with their share.
+- **Print / CSV:** the table as shown, for the whole band or one person. The CSV opens in Excel and other spreadsheets.
+- **Saving** happens at once after every change, with undo and redo for your own changes on this page.
+- API: `GET /api/fees`, `PUT` and `DELETE /api/fees/<gig>`; amounts are in cents.
 
 ## Setlists (`#/editor`)
 
@@ -586,7 +606,7 @@ Administrators manage them under `#/users` (button “Users” on the overview).
 | **Administrator** | everything, all bands, manage bands and users |
 | **Edit setlists** | gigs and setlists of their own band |
 | **Edit repertoire, lyrics and sheet music** | songs, people, lyrics, sheet music, colors of their own band |
-| **See fee and admission of the gigs** | see both; whoever also edits setlists may change them |
+| **See the fees** | fee and admission of the gigs and the page [Fees](#fees-fees); whoever also edits setlists may change them |
 | no tick | view their own band, Vocals, Metronome, Keyboard, Practice |
 | **Substitute** | the gigs and setlists they are entered in as a substitute (Setlists, print versions, Vocals, Metronome, Keyboard, Practice) and all recordings (Audio), view only |
 

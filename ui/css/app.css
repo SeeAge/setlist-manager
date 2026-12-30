@@ -29,6 +29,7 @@
     /* One subdued color per tool: tile, buttons that lead there, stripe at the top of its pages. */
     --c-gigs: #4a5f78;     --c-gigs-soft: #e5ebf1;
     --c-calendar: #8a5a44; --c-calendar-soft: #f5e9e3;
+    --c-fees: #2a7a45;     --c-fees-soft: #dff3e5;
     --c-setlists: #3457d5; --c-setlists-soft: #e6ecff;
     --c-vocals: #7b4cc4;    --c-vocals-soft: #efe7fb;
     --c-metronome: #557a1d; --c-metronome-soft: #ecf4dc;
@@ -68,6 +69,7 @@
     --accent-soft: #232c4a;
     --c-gigs: #a3b8d0;     --c-gigs-soft: #27313d;
     --c-calendar: #d6a68f; --c-calendar-soft: #3a2820;
+    --c-fees: #74cf92;     --c-fees-soft: #17341f;
     --c-setlists: #7c9cff; --c-setlists-soft: #232c4a;
     --c-vocals: #b394f0;    --c-vocals-soft: #2e2546;
     --c-metronome: #a9cc5e; --c-metronome-soft: #2a3517;
@@ -93,8 +95,8 @@
 }
 
 :root {
-    --tools-gradient: linear-gradient(90deg, var(--c-gigs) 0% 9.1%, var(--c-calendar) 9.1% 18.2%, var(--c-setlists) 18.2% 27.3%, var(--c-vocals) 27.3% 36.4%, var(--c-metronome) 36.4% 45.5%,
-        var(--c-sheets) 45.5% 54.5%, var(--c-practice) 54.5% 63.6%, var(--c-repertoire) 63.6% 72.7%, var(--c-audio) 72.7% 81.8%, var(--c-lyrics) 81.8% 90.9%, var(--c-people) 90.9% 100%);
+    --tools-gradient: linear-gradient(90deg, var(--c-gigs) 0% 8.3%, var(--c-calendar) 8.3% 16.7%, var(--c-setlists) 16.7% 25%, var(--c-vocals) 25% 33.3%, var(--c-metronome) 33.3% 41.7%,
+        var(--c-sheets) 41.7% 50%, var(--c-practice) 50% 58.3%, var(--c-fees) 58.3% 66.7%, var(--c-repertoire) 66.7% 75%, var(--c-audio) 75% 83.3%, var(--c-lyrics) 83.3% 91.7%, var(--c-people) 91.7% 100%);
 }
 
 * { box-sizing: border-box; }
@@ -244,6 +246,7 @@ html:not(.on-stage) .button.nav-home:hover {
 :root, .t-setlists { --tool: var(--c-setlists); --tool-soft: var(--c-setlists-soft); }
 .t-gigs, html[data-tool="gigs"] { --tool: var(--c-gigs); --tool-soft: var(--c-gigs-soft); }
 .t-calendar, html[data-tool="calendar"] { --tool: var(--c-calendar); --tool-soft: var(--c-calendar-soft); }
+.t-fees, html[data-tool="fees"] { --tool: var(--c-fees); --tool-soft: var(--c-fees-soft); }
 .t-vocals, html[data-tool="vocals"] { --tool: var(--c-vocals); --tool-soft: var(--c-vocals-soft); }
 .t-metronome, html[data-tool="metronome"] { --tool: var(--c-metronome); --tool-soft: var(--c-metronome-soft); }
 .t-practice, html[data-tool="practice"] { --tool: var(--c-practice); --tool-soft: var(--c-practice-soft); }
@@ -253,7 +256,7 @@ html:not(.on-stage) .button.nav-home:hover {
 .t-people, html[data-tool="people"] { --tool: var(--c-people); --tool-soft: var(--c-people-soft); }
 .t-keyboard, .t-sheets, html[data-tool="keyboard"], html[data-tool="sheets"] { --tool: var(--c-sheets); --tool-soft: var(--c-sheets-soft); }
 /* Hover: the tool color pulled toward the text color (darker on light, lighter on dark). */
-:root, .t-gigs, .t-calendar, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
+:root, .t-gigs, .t-calendar, .t-fees, .t-setlists, .t-vocals, .t-metronome, .t-keyboard, .t-practice, .t-repertoire, .t-audio, .t-lyrics, .t-sheets, .t-people, html[data-tool] {
     --tool-hover: color-mix(in srgb, var(--tool) 72%, var(--text));
 }
 html[data-tool]::before {
@@ -266,6 +269,7 @@ html.on-stage::before { display: none; }
    (:root[...] outranks the theme blocks above; overview and Setlisten keep the blue). */
 :root[data-tool="gigs"] { --accent: var(--c-gigs); --accent-soft: var(--c-gigs-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="calendar"] { --accent: var(--c-calendar); --accent-soft: var(--c-calendar-soft); --accent-hover: var(--tool-hover); }
+:root[data-tool="fees"] { --accent: var(--c-fees); --accent-soft: var(--c-fees-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="vocals"] { --accent: var(--c-vocals); --accent-soft: var(--c-vocals-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="metronome"] { --accent: var(--c-metronome); --accent-soft: var(--c-metronome-soft); --accent-hover: var(--tool-hover); }
 :root[data-tool="practice"] { --accent: var(--c-practice); --accent-soft: var(--c-practice-soft); --accent-hover: var(--tool-hover); }
@@ -997,6 +1001,51 @@ input.invalid, select.invalid { border-color: var(--danger); }
     .gig-more { display: block; }
     /* A tap opens the form with all fields. */
     .gigs:not(.sb-editing) .gig-edit { display: none; }
+}
+
+/* ---------- Fees (#/fees): table and panel of the Songbase ---------- */
+.fee-print-title { display: none; }
+.fee-note { margin: 0 0 .7rem; color: var(--warn); }
+.fee-scroll { overflow-x: auto; }
+.fee-table.one { width: auto; min-width: min(100%, 34rem); }
+.fees .sb-table th { position: static; }
+.fees .sb-table th.num { text-align: right; }
+.fee-gig { min-width: 11rem; }
+.fee-gig .hint { font-weight: normal; }
+.fee-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.fee-tags:not(:empty) { margin-top: .2rem; }
+.fees td.num { white-space: nowrap; }
+.fee-amount { font-weight: 600; }
+.fee-open td { color: var(--muted); }
+.fees tfoot td { font-weight: 700; border-top: 2px solid var(--border-strong); border-bottom: 0; background: var(--surface-2); }
+.fee-people { margin-top: 1.5rem; }
+.fee-people .sb-table { width: auto; min-width: min(100%, 24rem); }
+.fees .sb-table tr.fee-fixed { cursor: default; }
+.fee-share { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; border-bottom: 1px solid var(--border); min-height: 2.6rem; }
+.fee-share label { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; }
+.fee-share.out { color: var(--muted); }
+.fee-share .fee-input { width: 7.5rem; }
+.fee-input { text-align: right; font-variant-numeric: tabular-nums; }
+.fee-input.invalid { border-color: var(--danger); }
+.fee-lineup .setlist-actions { margin-top: .5rem; }
+@page fees { size: A4 landscape; margin: 12mm; }
+@page fees-person { size: A4; margin: 15mm; }
+@media print {
+    :root[data-tool="fees"] {
+        --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --text-2: #000; --muted: #444; --border: #bbb; --border-strong: #000; --shadow: none;
+        color-scheme: light;
+    }
+    .fees { page: fees; }
+    .fees:has(.fee-table.one) { page: fees-person; }
+    .fees :is(.sb-head, .sb-panel, .message, .fee-tags) { display: none; }
+    .fees .sb-body { display: block; }
+    .fees .with-panel .gig-opt, .fees .gig-opt { display: table-cell; }
+    .fees .sb-list { padding: 0; }
+    .fees .sb-table { font-size: 9pt; border-radius: 0; }
+    .fees .sb-table tr.selected { background: none !important; box-shadow: none; }
+    .fees tr, .fee-people { break-inside: avoid; }
+    .fee-scroll { overflow: visible; }
+    .fee-print-title { display: block; margin: 0 0 .8rem; font-size: 14pt; color: #000; text-transform: none; letter-spacing: 0; }
 }
 
 /* ---------- Calendar (#/calendar) and the entries of a day next to a gig ---------- */

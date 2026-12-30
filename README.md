@@ -24,6 +24,11 @@ The gigs can be written into the **Google calendar** of the band, which invites 
 
 ![Calendar of a month with gigs, rehearsals and absences](docs/images/calendar.png)
 
+What the band was paid is split under **Fees**: the band and the substitutes first, the rest equally among those who played, with a total per person and year
+for the tax return. Only administrators and users with the right to it see that.
+
+![Fees of a year with the share of every member and the pay of the substitutes](docs/images/fees.png)
+
 Type songs (with autocompletion) or drag them in. The editor keeps track of length, breaks and
 clock times, picks the singers depending on who is present, and points out duplicate songs, missing singers,
 guitar changes and songs a substitute cannot play.

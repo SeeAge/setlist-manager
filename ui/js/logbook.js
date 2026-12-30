@@ -53,13 +53,6 @@ export function renderLogbook(app) {
     const content = h('div', {}, h('p', { class: 'hint' }, t('Loading …')));
     app.replaceChildren(h('div', { class: 'home logbook' },
         h('header', { class: 'home-header' }, homeLink(), h('h1', {}, TOOLS.logbook.name), print, reread, viewButtons()), box, years, content));
-    // On paper always dark on white.
-    const theme = document.documentElement.dataset;
-    let before = null;
-    const toPaper = () => { before = theme.theme; theme.theme = 'light'; };
-    const fromPaper = () => { if (before) theme.theme = before; before = null; };
-    window.addEventListener('beforeprint', toPaper);
-    window.addEventListener('afterprint', fromPaper);
 
     /** again: asks Google even if it has just been asked. True if the page shows the answer. */
     async function load(again = false) {
@@ -200,8 +193,5 @@ export function renderLogbook(app) {
     return () => {
         alive = false;
         clearTimeout(timer);
-        fromPaper();
-        window.removeEventListener('beforeprint', toPaper);
-        window.removeEventListener('afterprint', fromPaper);
     };
 }

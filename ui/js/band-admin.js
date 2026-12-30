@@ -288,14 +288,15 @@ export function renderBands(app) {
     function openRehearsalForm(b) {
         const address = h('input', { type: 'text', autocomplete: 'off', maxlength: 300, value: b.rehearsal.address, placeholder: t('Main Street 1, 12345 Town') });
         const words = h('input', { type: 'text', autocomplete: 'off', maxlength: 100, value: b.rehearsal.words, placeholder: t('Rehearsal##calendar') });
+        const meetings = h('input', { type: 'text', autocomplete: 'off', maxlength: 100, value: b.rehearsal.meetings, placeholder: t('Meeting, Christmas party') });
         showForm(h('form', {
             class: 'ed-new', onsubmit: e => {
                 e.preventDefault();
-                change(`/api/bands/${b.id}/rehearsal`, { method: 'PUT', body: { address: address.value, words: words.value } }, () => t('Rehearsal room of “{name}” saved.', { name: b.name }));
+                change(`/api/bands/${b.id}/rehearsal`, { method: 'PUT', body: { address: address.value, words: words.value, meetings: meetings.value } }, () => t('Rehearsal room of “{name}” saved.', { name: b.name }));
             },
         }, h('h2', {}, t('Rehearsal room of {name}', { name: b.name })),
-        h('p', { class: 'hint' }, t('For the mileage log of everybody in the band. The rehearsals come from the Google calendar: every entry whose title contains the word counts. Several words are separated by commas.')),
-        h('div', { class: 'ed-fields wide' }, h('label', {}, t('Address'), address), h('label', {}, t('Word in the calendar'), words)),
+        h('p', { class: 'hint' }, t('For the mileage log of everybody in the band. Rehearsals and meetings come from the Google calendar: every entry whose title contains the word is listed. Several words are separated by commas.')),
+        h('div', { class: 'ed-fields wide' }, h('label', {}, t('Address'), address), h('label', {}, t('Word in the calendar for rehearsals'), words), h('label', {}, t('Word in the calendar for meetings'), meetings)),
         h('div', { class: 'setlist-actions' }, h('button', { type: 'submit', class: 'button primary' }, t('Save')), cancel())), address);
     }
 

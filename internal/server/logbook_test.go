@@ -12,24 +12,47 @@ import (
 	"time"
 
 	"github.com/SeeAge/setlist-manager/internal/distance"
+	"github.com/SeeAge/setlist-manager/internal/editor"
 	"github.com/SeeAge/setlist-manager/internal/gcal"
 )
 
-func TestRehearsal(t *testing.T) {
+func TestKindOf(t *testing.T) {
 	for _, c := range []struct {
-		title, words string
-		is, off      bool
+		title, words, meetings, kind string
+		off                          bool
 	}{
-		{"Bandprobe", "", true, false}, {"Rehearsal without Mia", "", true, false}, {"Keine Probe", "", true, true}, {"Probe fällt aus", "", true, true},
-		{"Proberaum aufräumen", "", false, false}, {"Probe im Proberaum", "", true, false}, {"Holiday", "", false, false},
-		{"Jam", "jam, Session", true, false}, {"Late session", "jam, Session", true, false}, {"Probe", "jam,", false, false},
+		{"Bandprobe", "", "", "rehearsal", false}, {"Rehearsal without Mia", "", "", "rehearsal", false}, {"Keine Probe", "", "", "rehearsal", true},
+		{"Probe fällt aus", "", "", "rehearsal", true}, {"Proberaum aufräumen", "", "", "", false}, {"Probe im Proberaum", "", "", "rehearsal", false},
+		{"Holiday", "", "", "", false}, {"Jam", "jam, Session", "", "rehearsal", false}, {"Late session", "jam, Session", "", "rehearsal", false}, {"Probe", "jam,", "", "", false},
+		{"Bandmeeting", "", "", "meeting", false}, {"Meeting", "", "", "meeting", false}, {"Weihnachtsfeier", "", "", "meeting", false}, {"Meeting im Proberaum", "", "", "meeting", false},
+		{"Meeting abgesagt", "", "", "meeting", true}, {"Probe und Meeting", "", "", "rehearsal", false}, {"Meeting", "", "plenum", "", false}, {"Plenum", "", "plenum", "meeting", false},
 	} {
-		if is, off := rehearsal(gcal.Entry{Title: c.title}, c.words); is != c.is || is && off != c.off {
-			t.Errorf("%q with %q: %v %v", c.title, c.words, is, off)
+		if kind, off := kindOf(gcal.Entry{Title: c.title}, editor.Rehearsal{Words: c.words, Meetings: c.meetings}); kind != c.kind || kind != "" && off != c.off {
+			t.Errorf("%q with %q, %q: %q %v", c.title, c.words, c.meetings, kind, off)
 		}
 	}
-	if is, _ := rehearsal(gcal.Entry{Title: "Probe", GigID: 1}, ""); is {
+	if kind, _ := kindOf(gcal.Entry{Title: "Probe", GigID: 1}, editor.Rehearsal{}); kind != "" {
 		t.Error("entry of a gig")
+	}
+}
+
+func TestPlaceOfMeeting(t *testing.T) {
+	const room = "Probenstraße 3, 12345 Musterstadt"
+	for place, want := range map[string]bool{
+		"Studio, Probenstr. 3, 12345 Musterstadt, Germany": true, "Probenstrasse 3": true, "Proberaum": true,
+		"Musterstadt": false, "Probenstraße 31, 12345 Musterstadt": false, "": false,
+	} {
+		if got := isRoom(place, room); got != want {
+			t.Errorf("isRoom(%q) = %v", place, got)
+		}
+	}
+	if isRoom("Hall 1", "") {
+		t.Error("no room")
+	}
+	for place, want := range map[string]string{" ": reasonNoPlace, "https://meet.example.org/x": reasonOnline, "Online": reasonOnline, "Pizzeria, Main Street 1": ""} {
+		if got := placeReason(place); got != want {
+			t.Errorf("placeReason(%q) = %q", place, got)
+		}
 	}
 }
 
@@ -44,8 +67,12 @@ func TestLogbook(t *testing.T) {
 			entry := func(id, title, day string) string {
 				return fmt.Sprintf(`{"id":%q,"summary":%q,"start":{"dateTime":"%sT19:00:00+01:00"},"end":{"dateTime":"%sT22:00:00+01:00"}}`, id, title, day, day)
 			}
+			meeting := func(id, day, place string) string {
+				return fmt.Sprintf(`{"id":%q,"summary":"Meeting","location":%q,"start":{"dateTime":"%sT18:00:00+01:00"},"end":{"dateTime":"%sT19:00:00+01:00"}}`, id, place, day, day)
+			}
 			io.WriteString(w, `{"items":[`+strings.Join([]string{entry("a", "Probe", "2024-01-10"), entry("b", "Probe Technik", "2024-01-10"),
-				entry("c", "Probe", "2024-01-17"), entry("d", "Keine Probe", "2024-01-24"), entry("e", "Holiday", "2024-01-25"), entry("f", "Probe", "2023-12-31")}, ",")+`]}`)
+				entry("c", "Probe", "2024-01-17"), entry("d", "Keine Probe", "2024-01-24"), entry("e", "Holiday", "2024-01-25"), entry("f", "Probe", "2023-12-31"), entry("g", "Probe", "2025-01-08"),
+				meeting("h", "2025-01-08", "Room 1"), meeting("i", "2025-01-15", "Room 1, Germany"), meeting("j", "2025-01-22", ""), meeting("k", "2025-01-29", "Pizzeria, Main Street 1")}, ",")+`]}`)
 		default:
 			io.WriteString(w, `{}`)
 		}
@@ -119,11 +146,11 @@ func TestLogbook(t *testing.T) {
 			t.Errorf("PUT %s %s: %d %s", path, body, rec.Code, rec.Body)
 		}
 	}
-	loadBand := func(c *http.Cookie, band string) logbook {
+	loadYear := func(c *http.Cookie, band string, year int) logbook {
 		t.Helper()
 		for range 400 {
 			var l logbook
-			rec := send(h, c, "GET", "/api/logbook?year=2024&band="+band, "")
+			rec := send(h, c, "GET", fmt.Sprintf("/api/logbook?year=%d&band=%s", year, band), "")
 			if err := json.Unmarshal(rec.Body.Bytes(), &l); err != nil || rec.Code != 200 {
 				t.Fatal(rec.Code, rec.Body)
 			}
@@ -135,6 +162,7 @@ func TestLogbook(t *testing.T) {
 		t.Fatal("still pending")
 		return logbook{}
 	}
+	loadBand := func(c *http.Cookie, band string) logbook { return loadYear(c, band, 2024) }
 	load := func(c *http.Cookie) logbook { return loadBand(c, "first-band") }
 	show := func(l logbook) string {
 		out := []string{}
@@ -167,6 +195,20 @@ func TestLogbook(t *testing.T) {
 	put(me, "/api/bands/first-band/rehearsal", `{"address":"Room 1","words":""}`, 403)
 	put(admin, "/api/bands/first-band/rehearsal", `{"address":"Room 1","words":""}`, 204)
 	check("there and back", "01-10 rehearsal + 20|01-17 rehearsal + 20|01-24 rehearsal cancelled|02-01 gig + 60|02-02 gig absent|02-03 gig cancelled|02-04 gig + unknown-address|02-05 gig cancelled")
+
+	// Meetings: only those at a place count, and one in the rehearsal room on the day of a rehearsal is no trip of its own.
+	meetings := func(what, want string) {
+		t.Helper()
+		if got := show(loadYear(me, "first-band", 2025)); got != want {
+			t.Errorf("%s:\n got %s\nwant %s", what, got, want)
+		}
+	}
+	meetings("meetings", "01-08 rehearsal + 20|01-08 meeting same-day|01-15 meeting + 20|01-22 meeting no-place|01-29 meeting + by-hand")
+	for _, body := range []string{`{"date":"2025-01-08","meeting":"18:00","counts":true,"km":5}`, `{"date":"2025-01-22","meeting":"18:00","counts":true}`, `{"date":"2025-01-29","meeting":"18:00","km":12}`} {
+		put(me, "/api/logbook/trips", `{"band":"first-band",`+body[1:], 204)
+	}
+	put(me, "/api/logbook/trips", `{"band":"first-band","date":"2025-01-08","meeting":"soon","counts":true}`, 400)
+	meetings("changed meetings", "01-08 rehearsal + 20|01-08 meeting + 5 same-day|01-15 meeting + 20|01-22 meeting + no-placeby-hand|01-29 meeting + 12 by-hand")
 
 	trip := func(gig int64, date, counts, via, km string) string {
 		return fmt.Sprintf(`{"band":"first-band","gigId":%d,"date":%q,"counts":%s,"via":%q,"km":%s}`, gig, date, counts, via, km)

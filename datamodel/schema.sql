@@ -345,8 +345,9 @@ CREATE TABLE gcal_event (
 CREATE TABLE trip (
     id              INTEGER PRIMARY KEY,
     user_id         INTEGER NOT NULL,
-    gig_id          INTEGER REFERENCES gig(id) ON DELETE CASCADE,   -- NULL = to the rehearsal on that date
-    date            TEXT    NOT NULL DEFAULT '',    -- of the rehearsal, '' for a gig
+    gig_id          INTEGER REFERENCES gig(id) ON DELETE CASCADE,   -- NULL = to the rehearsal or meeting on that date
+    date            TEXT    NOT NULL DEFAULT '',    -- of the rehearsal or meeting, '' for a gig
+    meeting         TEXT    NOT NULL DEFAULT '',    -- start of the meeting ("19:00", "all-day"), '' = no meeting
     counts          INTEGER,                        -- 1 = driven, 0 = not, NULL = as the gig says
     via             TEXT    NOT NULL DEFAULT '' CHECK (via IN ('','there','both')),  -- by way of the rehearsal room: on the way there, or both ways
     km              REAL                            -- entered by hand, there and back; NULL = calculated

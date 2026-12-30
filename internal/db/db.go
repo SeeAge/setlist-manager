@@ -121,6 +121,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		{"sheet", "is_white", "INTEGER NOT NULL DEFAULT 0 CHECK (is_white IN (0,1))"},
 		{"setlist_entry", "skip_change", "INTEGER NOT NULL DEFAULT 0"},
 		{"gig", "state", gigState},
+		{"trip", "meeting", "TEXT NOT NULL DEFAULT ''"},
 		{"gig", "version", "INTEGER NOT NULL DEFAULT 1"},
 		{"gig_participant", "attendance", "TEXT CHECK (attendance IN ('open','absent','sought'))"},
 	}

@@ -110,6 +110,7 @@ right “See the fees” (see [Users and rights](#users-and-rights)); to change 
 - **Totals:** only fees entered count; the page says how many are missing. The second table shows what everybody got. A click on a name, or the choice at the top, shows
   the gigs of one person with their share.
 - **Print / CSV:** the table as shown, for the whole band or one person. The CSV opens in Excel and other spreadsheets.
+  Gigs with a fee of 0 are left out of the print; if there are any, a tick at the top prints them as well. Gigs whose fee is still missing are printed, and the CSV has all fees entered.
 - **Saving** happens at once after every change, with undo and redo for your own changes on this page.
 - API: `GET /api/fees`, `PUT` and `DELETE /api/fees/<gig>`; amounts are in cents.
 

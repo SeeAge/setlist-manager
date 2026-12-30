@@ -25,6 +25,9 @@ export const feeYears = (fees, thisYear) => [...new Set([thisYear, ...fees.map(f
 export const feesOfYear = (fees, year) => fees.filter(f => feeYear(f) === year);
 export const isEntered = fee => fee.version > 0;
 
+/** Played for nothing: a fee of 0 is entered. A gig whose fee is still missing is not one of them. */
+export const isUnpaidGig = fee => isEntered(fee) && fee.amount === 0;
+
 /** Substitutes who were there but whose pay is not entered yet. */
 export const unpaid = fee => isEntered(fee) ? fee.shares.filter(s => s.substitute && s.amount == null).map(s => s.name) : [];
 export const substitutePay = fee => fee.shares.reduce((sum, s) => sum + (s.substitute ? s.amount || 0 : 0), 0);

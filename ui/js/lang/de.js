@@ -1498,6 +1498,7 @@ const texts = {
     'Server not reachable. The fees need a connection.': 'Server nicht erreichbar. Die Gagen brauchen eine Verbindung.',
     'Whole band': 'Ganze Band',
     'CSV': 'CSV',
+    'Print the {n} gigs with a fee of 0': { one: 'Gig mit 0 € Gage mitdrucken', other: '{n} Gigs mit 0 € Gage mitdrucken' },
     'Download the table for a spreadsheet': 'Tabelle für Excel und andere Tabellenprogramme herunterladen',
     'Remove fee?': 'Gage entfernen?',
     'The fee of “{name}” and how it was split are removed. The gig stays.': 'Die Gage von „{name}“ wird samt Aufteilung entfernt. Der Gig bleibt.',

@@ -2,7 +2,7 @@ import './setup-de.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { feeYears, feesOfYear, membersOf, moneyValue, parseMoney, shareOf, toCsv, unpaid, yearTotals } = await import('../ui/js/fees-core.js');
+const { feeYears, feesOfYear, isUnpaidGig, membersOf, moneyValue, parseMoney, shareOf, toCsv, unpaid, yearTotals } = await import('../ui/js/fees-core.js');
 
 const share = (name, amount, extra = {}) => ({ personId: 1, name, substitute: false, included: amount != null, fixed: false, amount, ...extra });
 const fee = extra => ({ gigId: 1, version: 1, date: '2026-05-01', paidOn: '', amount: 0, band: 0, left: 0, shares: [], ...extra });
@@ -20,6 +20,10 @@ test('a fee counts for the year it was paid in', () => {
     assert.deepEqual(feeYears(fees, 2025), [2024, 2025, 2026, 2027]);
     assert.deepEqual(feesOfYear(fees, 2026), [fees[0]]);
     assert.deepEqual(feesOfYear(fees, 2027), [fees[1]]);
+});
+
+test('a gig played for nothing is not one whose fee is missing', () => {
+    assert.deepEqual([fee(), fee({ version: 0 }), fee({ amount: 100 })].map(isUnpaidGig), [true, false, false]);
 });
 
 const year = [

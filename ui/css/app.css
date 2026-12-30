@@ -1583,7 +1583,13 @@ html[data-tool="metronome"] .col-bpm.changed { color: #ffc34d; }
     .log-table .log-via:empty { display: none; }
 }
 @media print {
-    :root[data-tool="logbook"] :is(body, #app), :root[data-tool="logbook"] { background: #fff; }
+    /* Always dark on white. Only with CSS: the browser may switch the theme while it prints. */
+    :root[data-tool="logbook"] {
+        --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --text-2: #000; --muted: #444; --border: #bbb; --border-strong: #000; --shadow: none; --warn: #8a4700;
+        --c-logbook: #8f3b98; --c-logbook-soft: #f6e6f8; --c-gigs: #4a5f78;
+        color-scheme: light;
+    }
+    :root[data-tool="logbook"], :root[data-tool="logbook"] :is(body, #app) { background: #fff; color: #000; }
     .logbook { max-width: none; padding: 0; }
     .logbook :is(.home-header .button, .view-buttons, .cal-nav, .log-setup, .message, .log-check, .log-osm), .log-table tr:is(.off, .planned) { display: none; }
     .log-print { display: block; }

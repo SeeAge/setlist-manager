@@ -102,6 +102,7 @@ right “See the fees” (see [Users and rights](#users-and-rights)); to change 
 - **Splitting:** enter the fee, then what stays with the band (partnership) and what the substitutes get. The rest is shared equally by the members who were
   there according to the line-up of the gig, to the cent. Ticks add or leave out members. An amount typed in for somebody stays fixed (“by hand”) and the others share the rest; “↺” leads
   back to the equal share. The parts can never be more than the fee; if all are entered by hand and something is left, the table points it out.
+- **Remove a fee:** empty the amount, or use “Remove fee …” at the bottom of the form. The gig then counts as missing its fee again; “Undo” brings the split back.
 - **Agreed fee:** the free text “Fee” of the gig is shown and can be taken over if it is a plain amount. It is not changed from here.
 - **Line-up changed later:** the split stays as it was and the table points it out. Choose “Split again with the new line-up” or “Keep the split”.
   The names and amounts are also kept when a substitute is deleted.

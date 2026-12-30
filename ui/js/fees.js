@@ -120,7 +120,7 @@ export function renderFees(app) {
     });
 
     async function remove(fee) {
-        if (!await confirmDelete(t('Remove fee?'), t('The fee of “{name}” and how it was split are removed. The gig stays.', { name: titleOf(fee) }))) return;
+        if (!await confirmDelete(t('Remove fee?'), t('The fee of “{name}” and how it was split are removed. The gig stays.', { name: titleOf(fee) }))) { draw(true); return; } // an emptied amount comes back
         enqueue(async () => {
             const before = find(fee.gigId);
             await removeFee(fee.gigId);
@@ -239,7 +239,11 @@ export function renderFees(app) {
         };
         input.addEventListener('input', () => { sent = null; input.classList.remove('invalid'); });
         input.addEventListener('blur', commit);
-        if (input.tagName === 'INPUT') input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+        if (input.tagName === 'INPUT') input.addEventListener('keydown', e => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault(); // otherwise the same key would press a button of the popup that commit may open
+            commit();
+        });
         return input;
     }
     const moneyInput = (key, cents, apply, attrs = {}) => bind(h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: 20, class: 'fee-input', ...attrs }),
@@ -270,7 +274,7 @@ export function renderFees(app) {
         const members = group(false), helpers = group(true);
         return h('fieldset', { disabled: !editable },
             h('section', {}, h('div', { class: 'sb-fields' },
-                field(t('Fee in euros'), moneyInput('amount', entered ? fee.amount : null, value => value == null ? draw() : save(id, () => ({ amount: value })))),
+                field(t('Fee in euros'), moneyInput('amount', entered ? fee.amount : null, value => value == null ? remove(fee) : save(id, () => ({ amount: value })))),
                 entered && field(t('Of that for the band (partnership)'), moneyInput('band', fee.band || null, value => save(id, () => ({ band: value || 0 })), { placeholder: '0' })),
                 entered && field(t('Paid on (if known)'), bind(h('input', { type: 'date', max: '9999-12-31' }), 'paidOn', fee.paidOn, value => value, value => save(id, () => ({ paidOn: value }))))),
             fee.agreed && h('p', { class: 'hint' }, t('Agreed according to the gig: {fee}', { fee: fee.agreed }), ' ',

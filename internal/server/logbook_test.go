@@ -196,6 +196,12 @@ func TestLogbook(t *testing.T) {
 	if l.Band.Name != "First Band" || l.Band.PersonID != person.ID || !l.Band.Calendar || l.Home != "" {
 		t.Errorf("band: %+v", l.Band)
 	}
+	for _, p := range l.Band.Persons {
+		var member bool
+		if first.Editor.DB().QueryRow(`SELECT is_member FROM person WHERE id = ?`, p.ID).Scan(&member); !member {
+			t.Errorf("%s is no member, but can be chosen", p.Name)
+		}
+	}
 	check("without addresses", "01-10 rehearsal + no-home|01-17 rehearsal + no-home|01-24 rehearsal cancelled|02-01 gig + no-home|02-02 gig absent|02-03 gig cancelled|02-04 gig + no-home|02-05 gig cancelled")
 
 	put(me, "/api/session/home", `{"address":" Home  1 "}`, 204)

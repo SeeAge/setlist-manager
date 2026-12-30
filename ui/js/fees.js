@@ -4,6 +4,7 @@
 import { locale, serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
 import { confirmDelete } from './confirm.js';
+import { columnWidths, deviceWidths } from './column-widths.js';
 import { bandUrl, currentBand } from './bands.js';
 import { serverFetch } from './session.js';
 import { TOOLS, homeLink, setTitle, toolButton, viewButtons } from './nav.js';
@@ -60,9 +61,11 @@ export function renderFees(app) {
     const people = h('section', { class: 'fee-people' });
     const panel = h('aside', { class: 'sb-panel', hidden: true });
     const body = h('div', { class: 'sb-body' }, h('div', { class: 'sb-main' }, h('div', { class: 'sb-list' }, heading, note, h('div', { class: 'fee-scroll' }, table), people)), panel);
+    // The table of one person and the one next to the open form have fewer columns or less room, so their widths are kept apart.
+    const widths = columnWidths(table, deviceWidths(() => (personSel.value ? 'fees-person' : 'fees') + (selected ? '-panel' : '')));
     const head = h('div', { class: 'sb-head' }, h('header', { class: 'sb-top' },
         homeLink(), h('h1', {}, TOOLS.fees.name), h('span', { class: 'gig-years' }, prevYear, yearText, nextYear), personSel,
-        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), csvBtn, printBtn, viewButtons()));
+        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), widths.reset, csvBtn, printBtn, viewButtons()));
     const root = h('div', { class: 'songbase gigs fees' }, head, message, body);
     app.replaceChildren(root);
     const resize = new ResizeObserver(() => root.style.setProperty('--head-h', head.offsetHeight + 'px'));
@@ -184,18 +187,19 @@ export function renderFees(app) {
 
     function drawTable(list, totals, person) {
         const members = membersOf(list);
-        const headCells = names => h('tr', {}, h('th', {}, t('Date')), h('th', {}, t('Gig##button')), names.map(([name, cls]) => h('th', { class: `num ${cls || ''}` }, name)));
+        const headCells = columns => h('tr', {}, h('th', { 'data-col': 'date' }, t('Date')), h('th', { 'data-col': 'gig' }, t('Gig##button')),
+            columns.map(([key, name]) => h('th', { class: 'num', 'data-col': key }, name)));
         const label = h('td', { colspan: 2 }, t('Total {year}', { year }));
         table.classList.toggle('one', !!person);
         if (person) {
             const p = totals.people.find(x => x.name === person);
-            thead.replaceChildren(headCells([[t('Share')]]));
+            thead.replaceChildren(headCells([['share', t('Share')]]));
             tbody.replaceChildren(...list.filter(f => shareOf(f, person) != null).map(f => row(f, num(shareOf(f, person)))));
             tfoot.replaceChildren(h('tr', {}, label, num(p.amount)));
             return;
         }
         const helpers = list.some(f => f.shares.some(s => s.substitute));
-        thead.replaceChildren(headCells([[t('Fee')], [t('Band (partnership)')], ...members.map(name => [name]), ...(helpers ? [[t('Substitutes')]] : [])]));
+        thead.replaceChildren(headCells([['fee', t('Fee')], ['band', t('Band (partnership)')], ...members.map(name => [`member:${name}`, name]), ...(helpers ? [['substitutes', t('Substitutes')]] : [])]));
         tbody.replaceChildren(...list.map(f => row(f, isEntered(f)
             ? [num(f.amount, 'fee-amount'), num(f.band), members.map(name => num(memberPart(f, name))),
                 helpers && h('td', { class: 'num' }, f.shares.filter(s => s.substitute).map(s => h('div', {}, h('span', { class: 'hint' }, s.name + ' '), s.amount == null ? '?' : moneyText(s.amount))))]
@@ -345,6 +349,7 @@ export function renderFees(app) {
         if (focused) tbody.querySelector(`tr[data-id="${focused}"]`)?.focus({ preventScroll: true });
         drawPeople(totals, person);
         drawPanel(failed);
+        widths.apply(); // after the panel, which changes the room for the table
     }
 
     function download() {

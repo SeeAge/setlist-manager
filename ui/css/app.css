@@ -1013,7 +1013,7 @@ input.invalid, select.invalid { border-color: var(--danger); }
 .fee-note { margin: 0 0 .7rem; color: var(--warn); }
 .fee-scroll { overflow-x: auto; }
 .fee-table.one { width: auto; min-width: min(100%, 34rem); }
-.fees .sb-table th { position: static; }
+.fees .sb-table th { position: relative; top: auto; }
 .fees .sb-table th.num { text-align: right; }
 .fee-gig { min-width: 11rem; }
 .fee-gig .hint { font-weight: normal; }
@@ -1050,6 +1050,10 @@ input.invalid, select.invalid { border-color: var(--danger); }
     .fees .sb-table tr.selected { background: none !important; box-shadow: none; }
     .fees tr, .fee-people { break-inside: avoid; }
     .fee-scroll { overflow: visible; }
+    /* Widths dragged on the screen do not count on paper. */
+    .fees .fee-table.own-widths { table-layout: auto; width: 100% !important; }
+    .fees .fee-table.own-widths th { width: auto !important; }
+    .fees .fee-table.own-widths :is(th, td) { overflow: visible; }
     .fee-print-title { display: block; margin: 0 0 .8rem; font-size: 14pt; color: #000; text-transform: none; letter-spacing: 0; }
 }
 

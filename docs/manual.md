@@ -706,7 +706,7 @@ which nobody else sees in the app, administrators neither. Substitutes and serve
 
 - The **home address** of the user, under “My account”.
 - The **address of the rehearsal room** of the band, entered by an administrator under “Bands” → **Rehearsal room**.
-- **Who the user is** in the band. The app recognizes a member with the name of the user; otherwise choose the person at the top of the page.
+- **Who the user is** in the band. The app recognizes a member with the name of the user; otherwise choose the member at the top of the page.
 
 **Which trips count**
 

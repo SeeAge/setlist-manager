@@ -80,7 +80,7 @@ type logBand struct {
 	ID       string      `json:"id"`
 	Name     string      `json:"name"`
 	PersonID int64       `json:"personId"` // who the user is, 0 = nobody in this band
-	Persons  []logPerson `json:"persons"`
+	Persons  []logPerson `json:"persons"`  // the members to choose from, and who is chosen
 	Room     string      `json:"room"`     // address of the rehearsal room
 	Calendar bool        `json:"calendar"` // there is one, and so there are rehearsals and meetings
 	// Error: the calendar could not be read, so rehearsals are missing.
@@ -253,7 +253,7 @@ func (l *logbook) addBand(ctx context.Context, b Band, name string, finder *dist
 	lb := logBand{ID: b.ID, Name: name, PersonID: person, Persons: []logPerson{}, Room: room.Address}
 	member := false
 	for _, p := range persons {
-		if p.Active || p.ID == person {
+		if p.Active && p.IsMember || p.ID == person {
 			lb.Persons = append(lb.Persons, logPerson{p.ID, p.Name})
 		}
 		member = member || p.ID == person && p.IsMember

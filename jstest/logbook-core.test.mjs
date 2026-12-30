@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { changed, euros, isLooking, parseKm, sums } from '../ui/js/logbook-core.js';
 
-const trip = more => ({ band: 'b', kind: 'gig', gigId: 1, date: '2026-05-01', reason: '', counts: true, via: '', km: 10, manual: false, problem: '', ...more });
+const trip = more => ({ band: 'b', kind: 'gig', gigId: 1, date: '2026-05-01', meeting: '', reason: '', counts: true, via: '', km: 10, manual: false, problem: '', ...more });
 
 test('sums: only trips that count and are driven, in euros at 30 cents', () => {
     const s = sums([trip({ km: 40.1 }), trip({ km: 40.2 }), trip({ kind: 'rehearsal', km: 0.1 }), trip({ counts: false, km: 99 }), trip({ date: '2026-12-31', km: 99 }), trip({ km: null })], '2026-12-30');
-    assert.deepEqual(s, { gigs: { n: 3, km: 80.3 }, rehearsals: { n: 1, km: 0.1 }, n: 4, km: 80.4, euros: 24.12, missing: 1, planned: 1 });
+    assert.deepEqual(s, { gigs: { n: 3, km: 80.3 }, rehearsals: { n: 1, km: 0.1 }, meetings: { n: 0, km: 0 }, n: 4, km: 80.4, euros: 24.12, missing: 1, planned: 1 });
     assert.equal(sums([trip({ date: '2026-12-30' })], '2026-12-30').n, 1); // today
     assert.equal(euros(1234.5), 370.35);
+    assert.deepEqual(sums([trip({ kind: 'meeting' })], '2026-12-30').meetings, { n: 1, km: 10 });
 });
 
 test('the euros of the trips add up to the sum', () => {
@@ -21,7 +22,7 @@ test('kilometers as typed', () => {
 });
 
 test('a change stores only what differs from the gig or the calendar', () => {
-    const base = { band: 'b', gigId: 1, date: '2026-05-01', via: '', km: null };
+    const base = { band: 'b', gigId: 1, date: '2026-05-01', meeting: '', via: '', km: null };
     assert.deepEqual(changed(trip(), { counts: false }), { ...base, counts: false });
     assert.deepEqual(changed(trip({ counts: false }), { counts: true }), { ...base, counts: null });
     assert.deepEqual(changed(trip({ reason: 'absent', counts: false }), { counts: true }), { ...base, counts: true });

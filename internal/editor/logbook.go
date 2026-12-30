@@ -28,17 +28,22 @@ const (
 
 // Trip is what a user has changed about a trip.
 type Trip struct {
-	GigID  int64    `json:"gigId"` // 0 = to a rehearsal
-	Date   string   `json:"date"`  // of the rehearsal
-	Counts *bool    `json:"counts"`
-	Via    string   `json:"via"`
-	KM     *float64 `json:"km"` // there and back, nil = calculated
+	GigID   int64    `json:"gigId"`   // 0 = to a rehearsal or meeting
+	Date    string   `json:"date"`    // of the rehearsal or meeting
+	Meeting string   `json:"meeting"` // when the meeting starts ("19:00" or AllDay), "" = no meeting
+	Counts  *bool    `json:"counts"`
+	Via     string   `json:"via"`
+	KM      *float64 `json:"km"` // there and back, nil = calculated
 }
 
-// Rehearsal is where a band rehearses and how its rehearsals are recognized in the calendar.
+// AllDay stands for the start of a meeting without a time.
+const AllDay = "all-day"
+
+// Rehearsal is where a band rehearses and how its rehearsals and meetings are recognized in the calendar.
 type Rehearsal struct {
-	Address string `json:"address"`
-	Words   string `json:"words"` // separated by commas, "" = the usual ones
+	Address  string `json:"address"`
+	Words    string `json:"words"` // separated by commas, "" = the usual ones
+	Meetings string `json:"meetings"`
 }
 
 const rehearsalKey = "rehearsal"
@@ -59,11 +64,13 @@ func (s *Store) Rehearsal(ctx context.Context) (Rehearsal, error) {
 
 // SetRehearsal stores where the band rehearses.
 func (s *Store) SetRehearsal(ctx context.Context, r Rehearsal) error {
-	r.Address, r.Words = strings.Join(strings.Fields(r.Address), " "), strings.Join(strings.Fields(r.Words), " ")
+	for _, text := range []*string{&r.Address, &r.Words, &r.Meetings} {
+		*text = strings.Join(strings.Fields(*text), " ")
+	}
 	if utf8.RuneCountInString(r.Address) > maxAddress {
 		return invalid("a text is too long (max. {max} characters)", "max", maxAddress)
 	}
-	if utf8.RuneCountInString(r.Words) > maxWords {
+	if max(utf8.RuneCountInString(r.Words), utf8.RuneCountInString(r.Meetings)) > maxWords {
 		return invalid("a text is too long (max. {max} characters)", "max", maxWords)
 	}
 	raw, err := json.Marshal(r)
@@ -78,9 +85,9 @@ func (s *Store) SetRehearsal(ctx context.Context, r Rehearsal) error {
 // Trips returns what the user has changed about trips.
 func (s *Store) Trips(ctx context.Context, user int64) ([]Trip, error) {
 	list := []Trip{}
-	err := eachRow(ctx, s.db, `SELECT COALESCE(gig_id, 0), date, counts, via, km FROM trip WHERE user_id = ?`, []any{user}, func(rows *sql.Rows) error {
+	err := eachRow(ctx, s.db, `SELECT COALESCE(gig_id, 0), date, meeting, counts, via, km FROM trip WHERE user_id = ?`, []any{user}, func(rows *sql.Rows) error {
 		var t Trip
-		err := rows.Scan(&t.GigID, &t.Date, &t.Counts, &t.Via, &t.KM)
+		err := rows.Scan(&t.GigID, &t.Date, &t.Meeting, &t.Counts, &t.Via, &t.KM)
 		list = append(list, t)
 		return err
 	})
@@ -99,10 +106,13 @@ func (s *Store) SetTrip(ctx context.Context, user int64, t Trip) error {
 	}
 	var gig any
 	if t.GigID != 0 {
-		gig, t.Date = t.GigID, ""
+		gig, t.Date, t.Meeting = t.GigID, "", ""
 	} else {
 		if _, err := time.Parse(time.DateOnly, t.Date); err != nil {
 			return invalid("the date is missing or invalid (YYYY-MM-DD)")
+		}
+		if _, err := time.Parse("15:04", t.Meeting); err != nil && t.Meeting != "" && t.Meeting != AllDay {
+			return invalid("invalid choice")
 		}
 		t.Via = ViaNot
 	}
@@ -111,12 +121,12 @@ func (s *Store) SetTrip(ctx context.Context, user int64, t Trip) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM trip WHERE user_id = ? AND gig_id IS ? AND date = ?`, user, gig, t.Date); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM trip WHERE user_id = ? AND gig_id IS ? AND date = ? AND meeting = ?`, user, gig, t.Date, t.Meeting); err != nil {
 		return err
 	}
 	if t.Counts != nil || t.Via != ViaNot || t.KM != nil {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO trip(user_id, gig_id, date, counts, via, km) VALUES (?, ?, ?, ?, ?, ?)`,
-			user, gig, t.Date, t.Counts, t.Via, t.KM); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO trip(user_id, gig_id, date, meeting, counts, via, km) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			user, gig, t.Date, t.Meeting, t.Counts, t.Via, t.KM); err != nil {
 			if strings.Contains(err.Error(), "FOREIGN KEY") {
 				return ErrGigNotFound
 			}

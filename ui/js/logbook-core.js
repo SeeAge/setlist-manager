@@ -9,13 +9,13 @@ export const euros = km => Math.round(km * RATE * 100) / 100;
 /** A trip that is still ahead. It does not count yet. */
 export const isPlanned = (trip, today) => trip.date > today;
 
-/** Sums of the trips driven up to today: { gigs, rehearsals: { n, km }, n, km, euros, missing: trips without kilometers, planned }. */
+/** Sums of the trips driven up to today: { gigs, rehearsals, meetings: { n, km }, n, km, euros, missing: trips without kilometers, planned }. */
 export function sums(trips, today) {
-    const out = { gigs: { n: 0, km: 0 }, rehearsals: { n: 0, km: 0 }, n: 0, km: 0, euros: 0, missing: 0, planned: 0 };
+    const out = { gigs: { n: 0, km: 0 }, rehearsals: { n: 0, km: 0 }, meetings: { n: 0, km: 0 }, n: 0, km: 0, euros: 0, missing: 0, planned: 0 };
     let tenths = 0; // adding up decimals would drift
     for (const trip of trips.filter(x => x.counts)) {
         if (isPlanned(trip, today)) { out.planned++; continue; }
-        const kind = trip.kind === 'gig' ? out.gigs : out.rehearsals;
+        const kind = { gig: out.gigs, meeting: out.meetings }[trip.kind] || out.rehearsals;
         kind.n++;
         out.n++;
         if (trip.km == null) { out.missing++; continue; }
@@ -38,7 +38,7 @@ export function parseKm(text) {
 /** What the server stores for a trip after a change; null means "as the gig or the calendar says". */
 export function changed(trip, change) {
     const next = { counts: trip.counts, via: trip.via, km: trip.manual ? trip.km : null, ...change };
-    return { band: trip.band, gigId: trip.gigId, date: trip.date, ...next, counts: next.counts === !trip.reason ? null : next.counts };
+    return { band: trip.band, gigId: trip.gigId, date: trip.date, meeting: trip.meeting, ...next, counts: next.counts === !trip.reason ? null : next.counts };
 }
 
 /** Is the server still looking up distances that matter? */

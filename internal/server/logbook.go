@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/SeeAge/setlist-manager/internal/accounts"
 	"github.com/SeeAge/setlist-manager/internal/distance"
@@ -18,8 +19,8 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
-// The mileage log of a user: the trips of a year to the gigs and rehearsals of a band, for the tax return.
-// Gigs come from the app, rehearsals from the Google calendar of the band.
+// The mileage log of a user: the trips of a year to the gigs, rehearsals and meetings of a band, for the tax return.
+// Gigs come from the app, rehearsals and meetings from the Google calendar of the band.
 
 // Why a trip does not count by itself.
 const (
@@ -27,7 +28,10 @@ const (
 	reasonUnconfirmed = "unconfirmed" // application or inquiry
 	reasonAbsent      = "absent"
 	reasonOpen        = "open"       // not known yet whether the user is there
-	reasonSubstitute  = "substitute" // rehearsals of a band the user only helps out in
+	reasonSubstitute  = "substitute" // rehearsals and meetings of a band the user only helps out in
+	reasonNoPlace     = "no-place"   // meeting without a place in the calendar, probably online
+	reasonOnline      = "online"
+	reasonSameDay     = "same-day" // meeting in the rehearsal room on the day of a rehearsal
 )
 
 // Why the kilometers of a trip are missing, besides the states of distance.
@@ -42,18 +46,20 @@ const (
 	kmUnknownRoom = "unknown-room"
 	kmUnknownGig  = "unknown-address"
 	kmNoRoad      = "no-road"
+	kmByHand      = "by-hand" // places from the Google calendar are passed on to nobody
 )
 
 type logTrip struct {
-	Band   string `json:"band"`
-	Kind   string `json:"kind"`  // "gig" or "rehearsal"
-	GigID  int64  `json:"gigId"` // 0 = rehearsal
-	Date   string `json:"date"`
-	Title  string `json:"title"`
-	Venue  string `json:"venue"`
-	Reason string `json:"reason"` // why it does not count by itself, "" = it does
-	Counts bool   `json:"counts"`
-	Via    string `json:"via"`
+	Band    string `json:"band"`
+	Kind    string `json:"kind"`  // "gig", "rehearsal" or "meeting"
+	GigID   int64  `json:"gigId"` // 0 = rehearsal or meeting
+	Date    string `json:"date"`
+	Meeting string `json:"meeting"` // when the meeting starts, see editor.Trip
+	Title   string `json:"title"`
+	Venue   string `json:"venue"`  // of a meeting: the place in the calendar
+	Reason  string `json:"reason"` // why it does not count by itself, "" = it does
+	Counts  bool   `json:"counts"`
+	Via     string `json:"via"`
 	// KM is what counts, there and back; Manual says that the user has entered it. Calculated is what the map says, if known.
 	KM         *float64 `json:"km"`
 	Manual     bool     `json:"manual"`
@@ -61,6 +67,7 @@ type logTrip struct {
 	Problem    string   `json:"problem"` // why there is nothing calculated
 	Found      string   `json:"found"`   // where the map has the address
 	Rough      bool     `json:"rough"`   // only the town was found
+	atRoom     bool     // goes to the rehearsal room
 }
 
 type logPerson struct {
@@ -74,7 +81,7 @@ type logBand struct {
 	PersonID int64       `json:"personId"` // who the user is, 0 = nobody in this band
 	Persons  []logPerson `json:"persons"`
 	Room     string      `json:"room"`     // address of the rehearsal room
-	Calendar bool        `json:"calendar"` // there is one, and so there are rehearsals
+	Calendar bool        `json:"calendar"` // there is one, and so there are rehearsals and meetings
 	// Error: the calendar could not be read, so rehearsals are missing.
 	Error *msg.Message `json:"error,omitempty"`
 }
@@ -284,11 +291,11 @@ func (l *logbook) addBand(ctx context.Context, b Band, name string, finder *dist
 		}
 	}
 
-	rehearsals, err := l.rehearsals(ctx, b, &lb, room.Words, prefix)
+	others, err := l.fromCalendar(ctx, b, &lb, room, prefix)
 	if err != nil {
 		return err
 	}
-	for _, t := range rehearsals {
+	for _, t := range others {
 		if !member && t.Reason == "" {
 			t.Reason = reasonSubstitute
 		}
@@ -339,9 +346,9 @@ func gigReason(g editor.GigDetail, person int64) string {
 	return reason
 }
 
-// rehearsals reads the rehearsals of the year from the calendar, one for each day. If the calendar cannot be read, the
-// band gets the error and the log has no rehearsals.
-func (l *logbook) rehearsals(ctx context.Context, b Band, lb *logBand, words, prefix string) ([]logTrip, error) {
+// fromCalendar reads the rehearsals of the year, one for each day, and the meetings from the calendar. If the calendar
+// cannot be read, the band gets the error and the log has none.
+func (l *logbook) fromCalendar(ctx context.Context, b Band, lb *logBand, room editor.Rehearsal, prefix string) ([]logTrip, error) {
 	if b.Calendar == nil {
 		return nil, nil
 	}
@@ -359,14 +366,25 @@ func (l *logbook) rehearsals(ctx context.Context, b Band, lb *logBand, words, pr
 		}
 		return nil, nil
 	}
-	list, at := []logTrip{}, map[string]int{}
+	list, at, meetings := []logTrip{}, map[string]int{}, []logTrip{}
 	for _, e := range entries {
-		is, off := rehearsal(e, words)
+		kind, off := kindOf(e, room)
 		date := e.Start[:len(time.DateOnly)]
-		if !is || !strings.HasPrefix(date, prefix) {
+		if kind == "" || !strings.HasPrefix(date, prefix) {
 			continue
 		}
-		t := logTrip{Band: b.ID, Kind: "rehearsal", Date: date, Title: e.Title}
+		if kind == "meeting" {
+			t := logTrip{Band: b.ID, Kind: kind, Date: date, Meeting: editor.AllDay, Title: e.Title, Venue: e.Location, atRoom: isRoom(e.Location, room.Address)}
+			if _, clock, ok := strings.Cut(e.Start, "T"); ok {
+				t.Meeting = clock
+			}
+			if t.Reason = placeReason(e.Location); off {
+				t.Reason = reasonCancelled
+			}
+			meetings = append(meetings, t)
+			continue
+		}
+		t := logTrip{Band: b.ID, Kind: kind, Date: date, Title: e.Title, atRoom: true}
 		if off {
 			t.Reason = reasonCancelled
 		}
@@ -377,38 +395,84 @@ func (l *logbook) rehearsals(ctx context.Context, b Band, lb *logBand, words, pr
 			list[i] = t
 		}
 	}
+	for _, t := range meetings {
+		if i, ok := at[t.Date]; ok && t.atRoom && t.Reason == "" && list[i].Reason == "" {
+			t.Reason = reasonSameDay
+		}
+		list = append(list, t)
+	}
 	return list, nil
 }
 
-const usualWords = "probe, rehearsal"
+const (
+	usualWords    = "probe, rehearsal"
+	usualMeetings = "meeting, besprechung, weihnachtsfeier, christmas party"
+)
 
-// calledOff are words that say that there is no rehearsal. "without" and "not" are none: "Rehearsal without Mia" is one.
-var calledOff = []string{"keine ", "fällt aus", "faellt aus", "entfällt", "entfaellt", "abgesagt", "no rehearsal", "cancelled", "canceled", "called off"}
+// calledOff are words that say that it does not take place. "without" and "not" are none: "Rehearsal without Mia" is one.
+var calledOff = []string{"keine ", "fällt aus", "faellt aus", "entfällt", "entfaellt", "abgesagt", "kein meeting", "kein bandmeeting", "no rehearsal", "no meeting", "cancelled", "canceled", "called off"}
 
-// rehearsal reports whether an entry of the calendar is a rehearsal, and whether it says that it does not take place.
-func rehearsal(e gcal.Entry, words string) (is, off bool) {
+// kindOf reports whether an entry of the calendar is a "rehearsal" or a "meeting", "" = neither, and whether it says that
+// it does not take place.
+func kindOf(e gcal.Entry, room editor.Rehearsal) (kind string, off bool) {
 	if e.GigID != 0 {
-		return false, false
+		return "", false
 	}
 	title := strings.ToLower(e.Title)
-	text := title
-	if strings.TrimSpace(words) == "" {
-		words = usualWords
-		text = strings.ReplaceAll(title, "proberaum", "") // "tidy up the rehearsal room"
-	}
-	for word := range strings.SplitSeq(strings.ToLower(words), ",") {
-		if word = strings.TrimSpace(word); word != "" && strings.Contains(text, word) {
-			is = true
+	has := func(words, usual string) bool {
+		text := title
+		if strings.TrimSpace(words) == "" {
+			words = usual
+			text = strings.ReplaceAll(title, "proberaum", "") // "tidy up the rehearsal room"
 		}
+		for word := range strings.SplitSeq(strings.ToLower(words), ",") {
+			if word = strings.TrimSpace(word); word != "" && strings.Contains(text, word) {
+				return true
+			}
+		}
+		return false
 	}
-	return is, slices.ContainsFunc(calledOff, func(s string) bool { return strings.Contains(title, s) })
+	switch {
+	case has(room.Words, usualWords):
+		kind = "rehearsal"
+	case has(room.Meetings, usualMeetings):
+		kind = "meeting"
+	}
+	return kind, slices.ContainsFunc(calledOff, func(s string) bool { return strings.Contains(title, s) })
+}
+
+// placeReason tells why nobody drives to a meeting at this place, "" = they do.
+func placeReason(place string) string {
+	place = strings.ToLower(strings.TrimSpace(place))
+	if place == "" {
+		return reasonNoPlace
+	}
+	if slices.ContainsFunc([]string{"http:", "https:", "online", "zoom", "skype", "discord", "microsoft teams", "google meet"}, func(s string) bool { return strings.Contains(place, s) }) {
+		return reasonOnline
+	}
+	return ""
+}
+
+// isRoom reports whether a place in the calendar is the rehearsal room. Google puts the name of a place in front of the
+// address and the country behind it.
+func isRoom(place, room string) bool {
+	plain := func(s string) string {
+		s = strings.NewReplacer("straße", "str", "strasse", "str").Replace(strings.ToLower(s))
+		return " " + strings.Join(strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ") + " "
+	}
+	place = plain(place)
+	if strings.Contains(place, " proberaum ") || strings.Contains(place, " rehearsal room ") {
+		return true
+	}
+	street, _, _ := strings.Cut(room, ",")
+	return strings.TrimSpace(room) != "" && (strings.Contains(place, plain(room)) || place == plain(street))
 }
 
 // finish adds what the user has changed, and the kilometers.
 func (t *logTrip) finish(ctx context.Context, finder *distance.Finder, changes []editor.Trip, home, room string, to distance.Address) error {
 	t.Counts = t.Reason == ""
 	for _, c := range changes {
-		if c.GigID != t.GigID || t.GigID == 0 && c.Date != t.Date {
+		if c.GigID != t.GigID || t.GigID == 0 && (c.Date != t.Date || c.Meeting != t.Meeting) {
 			continue
 		}
 		if c.Counts != nil {
@@ -436,11 +500,13 @@ func (t *logTrip) finish(ctx context.Context, finder *distance.Finder, changes [
 func (t *logTrip) meters(ctx context.Context, finder *distance.Finder, home, room string, to distance.Address) (int, string, error) {
 	viaRoom := t.Kind == "gig" && t.Via != editor.ViaNot
 	switch {
+	case t.Kind == "meeting" && !t.atRoom:
+		return 0, kmByHand, nil
 	case finder == nil:
 		return 0, kmOff, nil
 	case home == "":
 		return 0, kmNoHome, nil
-	case (viaRoom || t.Kind == "rehearsal") && room == "":
+	case (viaRoom || t.atRoom) && room == "":
 		return 0, kmNoRoom, nil
 	case to.Empty():
 		return 0, kmNoAddress, nil
@@ -452,7 +518,7 @@ func (t *logTrip) meters(ctx context.Context, finder *distance.Finder, home, roo
 	}
 	atHome, atRoom := distance.Address{Text: home}, distance.Address{Text: room}
 	goal := kmUnknownGig
-	if t.Kind == "rehearsal" {
+	if t.atRoom {
 		goal = kmUnknownRoom
 	}
 	legs := []leg{{atHome, to, 2, kmUnknownHome, goal}}

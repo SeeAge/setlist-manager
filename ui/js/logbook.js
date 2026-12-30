@@ -1,4 +1,4 @@
-// Mileage log for the tax return (#/logbook): the trips of the signed-in user to the rehearsals and gigs of a year,
+// Mileage log for the tax return (#/logbook): the trips of the signed-in user to the rehearsals, meetings and gigs of a year,
 // of the band of this page. The server works them out, see internal/server/logbook.go.
 import { locale, serverText, t, tn, tx } from './i18n.js';
 import { h } from './dom.js';
@@ -16,6 +16,9 @@ const REASONS = {
     absent: t('you were not there'),
     open: t('not known yet whether you were there'),
     substitute: t('you only help out in this band'),
+    'no-place': t('no place in the calendar, probably online'),
+    online: t('online'),
+    'same-day': t('in the rehearsal room on the day of a rehearsal'),
 };
 const PROBLEMS = {
     pending: t('looking up the distance …'),
@@ -27,10 +30,11 @@ const PROBLEMS = {
     'unknown-home': t('OpenStreetMap does not know your home address'),
     'unknown-room': t('OpenStreetMap does not know the address of the rehearsal room'),
     'unknown-address': t('OpenStreetMap does not know this address, please enter the kilometers or correct the address of the gig'),
+    'by-hand': t('please enter the kilometers, places from the calendar are not sent to OpenStreetMap'),
     'no-road': t('there is no road there, please enter the kilometers'),
 };
 /** Problems that concern many trips are named once above the table, the others in the row. */
-const IN_ROW = ['pending', 'no-address', 'unknown-address', 'no-road'];
+const IN_ROW = ['pending', 'no-address', 'unknown-address', 'by-hand', 'no-road'];
 const VIA = { '': t('direct'), there: t('via the rehearsal room on the way there'), both: t('via the rehearsal room both ways') };
 
 const kmText = km => km.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -97,6 +101,7 @@ export function renderLogbook(app) {
             printHead(),
             h('div', { class: 'log-sums' },
                 sum(`${kmText(s.rehearsals.km)} km`, tn(s.rehearsals.n, '{n} rehearsal', '{n} rehearsals')),
+                s.meetings.n && sum(`${kmText(s.meetings.km)} km`, tn(s.meetings.n, '{n} meeting', '{n} meetings')),
                 sum(`${kmText(s.gigs.km)} km`, tn(s.gigs.n, '{n} gig', '{n} gigs')),
                 sum(`${kmText(s.km)} km`, tn(s.n, '{n} trip in total', '{n} trips in total'), 'total'),
                 sum(euroText(s.euros), t('at {rate} per kilometer', { rate: euroText(RATE) }), 'total')),
@@ -124,8 +129,8 @@ export function renderLogbook(app) {
         who.value = b.personId;
         rows.push(h('li', {}, tx('In {band} you are {who}.', { band: h('b', {}, b.name), who }), ...(b.personId > 0 ? [' ',
             ...b.room ? [t('Rehearsal room: {address}', { address: b.room })] : admin ? tx('The address of the rehearsal room is missing, please enter it under {link}.', { link: h('a', { href: '#/bands' }, t('Bands')) }) : [t('The address of the rehearsal room is missing. An administrator can enter it.')],
-            !b.calendar && h('span', { class: 'hint' }, ' ', t('Without a Google calendar this band has no rehearsals here.')),
-            b.error && h('div', { class: 'message error' }, t('The rehearsals are missing, because the calendar could not be read: {error}', { error: serverText(b.error) }))] : [])));
+            !b.calendar && h('span', { class: 'hint' }, ' ', t('Without a Google calendar this band has no rehearsals and meetings here.')),
+            b.error && h('div', { class: 'message error' }, t('Rehearsals and meetings are missing, because the calendar could not be read: {error}', { error: serverText(b.error) }))] : [])));
         return h('section', { class: 'ed-new log-setup' }, h('ul', {}, rows));
     }
 
@@ -146,7 +151,7 @@ export function renderLogbook(app) {
 
     function row(x) {
         const gig = x.kind === 'gig', planned = isPlanned(x, today);
-        const name = [x.title, x.venue].filter(Boolean).join(' – ') || (gig ? t('Gig without a name') : t('Rehearsal'));
+        const name = [x.title, gig && x.venue].filter(Boolean).join(' – ') || (gig ? t('Gig without a name') : t('Rehearsal'));
         const driven = h('input', { type: 'checkbox', checked: x.counts, title: t('Counts for the mileage log'), 'aria-label': t('{name} on {date} counts', { name, date: gigDate(x.date) }), onchange: () => change(x, { counts: driven.checked }) });
         const via = gig && x.counts && h('select', { 'aria-label': t('Way'), onchange: () => change(x, { via: via.value }) }, Object.entries(VIA).map(([value, text]) => h('option', { value }, text)));
         if (via) via.value = x.via;
@@ -168,6 +173,7 @@ export function renderLogbook(app) {
         return h('tr', { class: [!x.counts && 'off', planned && 'planned'].filter(Boolean).join(' ') || null },
             h('td', { class: 'log-check' }, driven), h('td', { class: 'log-date' }, gigDate(x.date)),
             h('td', { class: 'log-what' }, gig ? h('a', { class: 't-gigs', href: `#/gigs/${x.gigId}` }, name) : name,
+                !gig && x.venue && h('span', { class: 'hint' }, x.venue),
                 notes && h('span', { class: 'hint' }, notes),
                 x.found && gig && !x.manual && h('span', { class: 'hint log-osm' + (x.rough ? ' warn' : '') }, x.rough ? t('Only roughly found, please check: {place}', { place: x.found }) : x.found),
                 x.counts && !x.manual && IN_ROW.includes(x.problem) && h('span', { class: 'hint warn' }, PROBLEMS[x.problem])),

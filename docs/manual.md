@@ -698,7 +698,7 @@ The app needs a Google app of its own, which costs nothing. The names of the pag
 
 ## Mileage log (`#/logbook`)
 
-The trips of a year to rehearsals and gigs of the chosen band, with the sum of the kilometers and the euros at 30 cents per kilometer. Every band has a log of its own, and everybody with an account has their own,
+The trips of a year to rehearsals, meetings and gigs of the chosen band, with the sum of the kilometers and the euros at 30 cents per kilometer. Every band has a log of its own, and everybody with an account has their own,
 which nobody else sees in the app, administrators neither. Substitutes and servers without a login have none.
 
 **What it needs**
@@ -712,7 +712,10 @@ which nobody else sees in the app, administrators neither. Substitutes and serve
 - **Gigs** that are confirmed and where the person is “there” or entered as a substitute. The others are listed too, with the reason why they do not count: cancelled, not confirmed, not there, not known yet.
 - **Rehearsals** are the entries of the [Google calendar of the band](#google-calendar-of-the-band) whose title contains “Probe” or “rehearsal”, one per day. Another word can be set next to the address of the rehearsal room.
   Entries that say that the rehearsal is off (“Keine Probe”, “Probe fällt aus”, “cancelled” …) do not count. Without a calendar there are no rehearsals. The app does not store them: what is deleted in the calendar is gone here, too.
-  Bands that share a calendar both list its rehearsals: set a word per band, or untick the rehearsals of the other band, so that no trip is claimed twice.
+  Bands that share a calendar both list its rehearsals and meetings: set a word per band, or untick the rehearsals of the other band, so that no trip is claimed twice.
+- **Meetings** are the entries whose title contains “Meeting”, “Besprechung”, “Weihnachtsfeier” or “Christmas party”; the words can be set in the same place. All of them are listed, but some do not count until you tick them:
+  those without a place in the calendar, which are probably online, those whose place is a link or says “online”, and those in the rehearsal room on the day of a rehearsal.
+  The kilometers to the rehearsal room are calculated. Enter those to other places by hand: places from the Google calendar are passed on to nobody, not to OpenStreetMap either.
 - The tick **Driven** takes a trip out, or counts one that does not count by itself.
 - Trips count from their day on. Those ahead are marked “still ahead”.
 

@@ -21,7 +21,7 @@ var pageFiles embed.FS
 var pages = template.Must(template.ParseFS(pageFiles, "pages/*.html"))
 
 // registerPublicPages adds /about and /privacy in English and German. sw.js lets them through to the server.
-func registerPublicPages(mux *http.ServeMux, op Operator, calendar, nextcloud bool) {
+func registerPublicPages(mux *http.ServeMux, op Operator, calendar, nextcloud, distances bool) {
 	for _, name := range []string{"about", "privacy"} {
 		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) {
 			language := pageLanguage(r)
@@ -30,7 +30,8 @@ func registerPublicPages(mux *http.ServeMux, op Operator, calendar, nextcloud bo
 				Operator
 				Page, Language, Mail string
 				Calendar, Nextcloud  bool
-			}{op, name, language, mailOf(op.Contact), calendar, nextcloud})
+				Distances            bool
+			}{op, name, language, mailOf(op.Contact), calendar, nextcloud, distances})
 			if err != nil {
 				httpError(w, http.StatusInternalServerError, err)
 				return

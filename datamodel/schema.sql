@@ -339,6 +339,27 @@ CREATE TABLE gcal_event (
 );
 
 -- ---------------------------------------------------------------------
+-- Mileage log of the users (internal/editor/logbook.go). user_id = user.id in users.sqlite.
+-- ---------------------------------------------------------------------
+-- What a user has changed about a trip; without a row it follows from the gig or the calendar.
+CREATE TABLE trip (
+    id              INTEGER PRIMARY KEY,
+    user_id         INTEGER NOT NULL,
+    gig_id          INTEGER REFERENCES gig(id) ON DELETE CASCADE,   -- NULL = to the rehearsal on that date
+    date            TEXT    NOT NULL DEFAULT '',    -- of the rehearsal, '' for a gig
+    counts          INTEGER,                        -- 1 = driven, 0 = not, NULL = as the gig says
+    via             TEXT    NOT NULL DEFAULT '' CHECK (via IN ('','there','both')),  -- by way of the rehearsal room: on the way there, or both ways
+    km              REAL                            -- entered by hand, there and back; NULL = calculated
+);
+CREATE INDEX ix_trip ON trip(user_id);
+
+-- Which person of the band a user is. Without a row it is guessed from the name.
+CREATE TABLE user_person (
+    user_id         INTEGER PRIMARY KEY,
+    person_id       INTEGER REFERENCES person(id) ON DELETE CASCADE  -- NULL = not in this band
+);
+
+-- ---------------------------------------------------------------------
 -- Setlist. A gig usually has one setlist; gig_id NULL = template.
 -- Gig and setlist share date, times, venue and people: they are only stored in gig and gig_participant.
 -- ---------------------------------------------------------------------

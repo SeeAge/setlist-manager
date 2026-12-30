@@ -1,5 +1,5 @@
 // Own account (#/account) and, for admins, the user administration (#/users).
-import { locale, serverError, t } from './i18n.js';
+import { locale, serverError, t, tx } from './i18n.js';
 import { h } from './dom.js';
 import { confirmDelete } from './confirm.js';
 import { homeLink, setTitle, viewButtons } from './nav.js';
@@ -7,7 +7,7 @@ import { clearDevice } from './data.js';
 import { exercises } from './exercises.js';
 import { formatBytes } from './player-core.js';
 import { fetchSession, knownSession, logout, serverFetch } from './session.js';
-import { describeRights, isAdmin, suggestPassword } from './session-core.js';
+import { describeRights, isAdmin, isSubstitute, suggestPassword } from './session-core.js';
 
 const MIN_PASSWORD = 10; // as in internal/accounts
 
@@ -81,7 +81,7 @@ export function renderAccount(app) {
             },
         }, t('Sign out')));
 
-    content.append(change, exercises(api, messageBox), androidApp(say), playerAccess(say), leave);
+    content.append(change, homeAddress(), exercises(api, messageBox), androidApp(say), playerAccess(say), leave);
     app.replaceChildren(page(t('My account'), who, box, content));
     (async () => {
         const info = await fetchSession();
@@ -91,6 +91,30 @@ export function renderAccount(app) {
         userName.value = info.identity.user;
         content.hidden = !info.loginRequired;
     })();
+}
+
+/** Where the user lives, for the mileage log (#/logbook). */
+function homeAddress() {
+    const [box, say] = messageBox();
+    const address = h('input', { type: 'text', autocomplete: 'street-address', maxlength: 300, placeholder: t('Main Street 1, 12345 Town') });
+    const form = h('form', {
+        class: 'ed-new', hidden: true, onsubmit: async e => {
+            e.preventDefault();
+            try {
+                await api('/api/session/home', { method: 'PUT', body: { address: address.value } });
+                say(address.value.trim() ? t('Home address saved.') : t('Home address removed.'));
+            } catch (err) { say(err.message, true); }
+        },
+    }, h('h2', {}, t('Home address')), box,
+    h('p', { class: 'hint' }, tx('Your trips in the {link} start here. In the app only you can see it, administrators cannot. To find the distances, the server sends it to OpenStreetMap, without your name.', { link: h('a', { href: '#/logbook' }, t('mileage log')) })),
+    h('div', { class: 'ed-fields wide' }, h('label', {}, t('Address'), address)),
+    h('button', { type: 'submit', class: 'button primary' }, t('Save')));
+    fetchSession().then(async info => {
+        if (!info?.loginRequired || isSubstitute(info.identity)) return;
+        try { address.value = (await api('/api/session/home')).address; } catch (e) { say(e.message, true); }
+        form.hidden = false;
+    });
+    return form;
 }
 
 /** Download of the Android app; administrators can upload a new version (internal/server/androidapp.go). */

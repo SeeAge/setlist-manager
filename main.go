@@ -16,6 +16,8 @@
 //	SV_NEXTCLOUD_USER, SV_NEXTCLOUD_PASSWORD  its account, with an app password
 //	SV_GOOGLE_CLIENT_ID, SV_GOOGLE_CLIENT_SECRET  OAuth client to write the gigs into a Google calendar (default: none).
 //	                  Each band is connected in the app under "Bands"
+//	SV_DISTANCES      "off" = do not look up the distances for the mileage log at OpenStreetMap; the users then enter
+//	                  the kilometers by hand
 //	SV_BANDS_DIR      the bands, one folder each: <id>/setlist.sqlite (repertoire, gigs, setlists), <id>/setlists,
 //	                  <id>/audio (uploaded MP3s), optional <id>/lyrics (DOCX files for the import)
 //	                  (default "data/bands"; its parent is the data folder)
@@ -35,6 +37,7 @@ import (
 	_ "time/tzdata" // the time zones of calendars, not in the Docker image
 
 	"github.com/SeeAge/setlist-manager/internal/accounts"
+	"github.com/SeeAge/setlist-manager/internal/distance"
 	"github.com/SeeAge/setlist-manager/internal/server"
 	"github.com/SeeAge/setlist-manager/ui"
 )
@@ -112,6 +115,12 @@ func run(demo bool) error {
 	if (operator.Name == "") != (operator.Contact == "") {
 		slog.Warn("no privacy policy: it needs both SV_OPERATOR_NAME and SV_OPERATOR_CONTACT")
 	}
+	var distances *distance.Finder
+	if os.Getenv("SV_DISTANCES") != "off" {
+		if distances, err = distance.New(ctx, users.DB()); err != nil {
+			return err
+		}
+	}
 	handler, err := server.New(server.Config{
 		Bands:        bands,
 		BandFiles:    &bandFolders{ctx: ctx, dir: bandsDir, first: firstID, music: music},
@@ -121,6 +130,7 @@ func run(demo bool) error {
 		Version:      appVersion(),
 		AndroidApp:   filepath.Join(dataDir, "android", "setlist-manager.apk"),
 		ExercisesDir: filepath.Join(dataDir, "exercises"),
+		Distances:    distances,
 		Operator:     operator,
 	})
 	if err != nil {

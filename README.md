@@ -29,6 +29,8 @@ for the tax return. Only administrators and users with the right to it see that.
 
 ![Fees of a year with the share of every member and the pay of the substitutes](docs/images/fees.png)
 
+A **mileage log** adds up everybody's own trips to rehearsals and gigs for the tax return.
+
 Type songs (with autocompletion) or drag them in. The editor keeps track of length, breaks and
 clock times, picks the singers depending on who is present, and points out duplicate songs, missing singers,
 guitar changes and songs a substitute cannot play.

@@ -106,7 +106,8 @@ export function renderBands(app) {
                 h('span', { class: 'setlist-meta' }, contents(b)),
                 h('span', { class: 'setlist-meta' }, t('MP3 folder: {folder}', { folder: folderText(b) })),
                 b.cloud?.folder && h('span', { class: 'setlist-meta' }, t('Nextcloud: {folder}', { folder: b.cloud.folder }), ' · ', cloudText(b.cloud)),
-                b.calendar?.connected && h('span', { class: 'setlist-meta' }, t('Google calendar: {name}', { name: b.calendar.name || '–' }), ' · ', calendarText(b.calendar))),
+                b.calendar?.connected && h('span', { class: 'setlist-meta' }, t('Google calendar: {name}', { name: b.calendar.name || '–' }), ' · ', calendarText(b.calendar)),
+                b.rehearsal.address && h('span', { class: 'setlist-meta' }, t('Rehearsal room: {address}', { address: b.rehearsal.address }))),
             h('div', { class: 'setlist-actions' },
                 !current && h('button', { type: 'button', class: 'button', onclick: () => switchBand(b.id) }, t('Open')),
                 h('button', { type: 'button', class: 'button', onclick: () => openNameForm(b) }, t('Rename')),
@@ -120,6 +121,7 @@ export function renderBands(app) {
                 }, b.cloud.running ? t('syncing …') : t('Sync Nextcloud')),
                 b.cloud && h('button', { type: 'button', class: 'button', onclick: () => openCloudForm(b) }, t('Nextcloud')),
                 b.calendar && h('button', { type: 'button', class: 'button', onclick: () => openCalendarForm(b) }, t('Google calendar')),
+                h('button', { type: 'button', class: 'button', title: t('Address of the rehearsal room, for the mileage log'), onclick: () => openRehearsalForm(b) }, t('Rehearsal room')),
                 b.first ? h('button', { type: 'button', class: 'button danger', disabled: true, title: t('The first band cannot be deleted.') }, t('Delete'))
                     : h('button', { type: 'button', class: 'button danger', onclick: () => openDeleteForm(b) }, t('Delete'))));
     }
@@ -281,6 +283,20 @@ export function renderBands(app) {
             calendar.disabled = false;
             await look();
         } catch (e) { calendar.replaceChildren(h('option', { value: '' }, '–')); say(e.message, true); }
+    }
+
+    function openRehearsalForm(b) {
+        const address = h('input', { type: 'text', autocomplete: 'off', maxlength: 300, value: b.rehearsal.address, placeholder: t('Main Street 1, 12345 Town') });
+        const words = h('input', { type: 'text', autocomplete: 'off', maxlength: 100, value: b.rehearsal.words, placeholder: t('Rehearsal##calendar') });
+        showForm(h('form', {
+            class: 'ed-new', onsubmit: e => {
+                e.preventDefault();
+                change(`/api/bands/${b.id}/rehearsal`, { method: 'PUT', body: { address: address.value, words: words.value } }, () => t('Rehearsal room of “{name}” saved.', { name: b.name }));
+            },
+        }, h('h2', {}, t('Rehearsal room of {name}', { name: b.name })),
+        h('p', { class: 'hint' }, t('For the mileage log of everybody in the band. The rehearsals come from the Google calendar: every entry whose title contains the word counts. Several words are separated by commas.')),
+        h('div', { class: 'ed-fields wide' }, h('label', {}, t('Address'), address), h('label', {}, t('Word in the calendar'), words)),
+        h('div', { class: 'setlist-actions' }, h('button', { type: 'submit', class: 'button primary' }, t('Save')), cancel())), address);
     }
 
     function openImportForm(b) {

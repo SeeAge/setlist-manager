@@ -1,11 +1,12 @@
-// Mileage log for the tax return (#/logbook): the trips of the signed-in user to the rehearsals and gigs of a year, of all
-// their bands. The server works them out, see internal/server/logbook.go.
+// Mileage log for the tax return (#/logbook): the trips of the signed-in user to the rehearsals and gigs of a year,
+// of the band of this page. The server works them out, see internal/server/logbook.go.
 import { locale, serverText, t, tn, tx } from './i18n.js';
 import { h } from './dom.js';
 import { isoDate } from './core.js';
 import { TOOLS, gigDate, homeLink, setTitle, viewButtons } from './nav.js';
 import { api, messageBox } from './users.js';
-import { knownSession } from './session.js';
+import { currentBand } from './bands.js';
+import { fetchSession, knownSession } from './session.js';
 import { isAdmin } from './session-core.js';
 import { RATE, changed, euros, isLooking, isPlanned, parseKm, sums } from './logbook-core.js';
 
@@ -58,7 +59,10 @@ export function renderLogbook(app) {
         clearTimeout(timer);
         const wanted = year;
         let next;
-        try { next = await api(`/api/logbook?year=${wanted}`); } catch (e) {
+        try {
+            next = await api(`/api/logbook?year=${wanted}&band=${encodeURIComponent(currentBand().id)}`);
+            if (!knownSession()) await fetchSession(); // first page on this device
+        } catch (e) {
             if (!alive || wanted !== year) return;
             if (!log) content.replaceChildren();
             say(e.message, true);
@@ -87,7 +91,6 @@ export function renderLogbook(app) {
         years.replaceChildren(button(year - 1, '‹', t('Previous year')), h('h2', { 'aria-live': 'polite' }, year), button(year + 1, '›', t('Next year')),
             ...log.years.filter(y => y !== year).map(y => button(y, y)));
         const s = sums(log.trips, today);
-        const several = log.bands.filter(b => b.personId).length > 1;
         const sum = (value, text, cls = '') => h('div', { class: `log-sum ${cls}` }, h('b', {}, value), h('span', {}, text));
         content.replaceChildren(...[
             setup(),
@@ -101,7 +104,7 @@ export function renderLogbook(app) {
                 : tn(s.missing, '{n} trip has no kilometers yet and is missing in the sum.', '{n} trips have no kilometers yet and are missing in the sum.')),
             ...[...new Set(log.trips.filter(x => x.counts && !x.manual && x.problem && !IN_ROW.includes(x.problem)).map(x => x.problem))]
                 .map(problem => h('div', { class: 'message error' }, t('Kilometers are missing: {reason}', { reason: PROBLEMS[problem] }))),
-            log.trips.length ? table(several) : h('p', { class: 'hint' }, t('No trips in this year.')),
+            log.trips.length ? table() : h('p', { class: 'hint' }, t('No trips in this year.')),
             h('p', { class: 'hint' }, t('Kilometers are there and back. Trips that are still ahead do not count yet.'), ' ',
                 h('span', { class: 'log-osm' }, tx('Distances: © {osm}, {fix}.', {
                     osm: h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, t('OpenStreetMap contributors')),
@@ -110,20 +113,19 @@ export function renderLogbook(app) {
         ].filter(Boolean));
     }
 
-    /** What the log needs to know: the addresses, and who the user is in each band. */
+    /** What the log needs to know: the addresses, and who the user is in the band. */
     function setup() {
         const account = text => h('a', { href: '#/account' }, text);
         const admin = isAdmin(knownSession()?.identity);
         const rows = [h('li', {}, t('Home address:'), ' ', log.home ? [log.home, ' (', account(t('change')), ')'] : h('b', {}, account(t('please enter it under “My account”'))))];
-        for (const b of log.bands) {
-            const who = h('select', { 'aria-label': t('Who are you in {band}?', { band: b.name }), onchange: () => send(`/api/logbook/bands/${b.id}`, { personId: Number(who.value) }) },
-                h('option', { value: 0 }, log.bands.length > 1 ? t('not in this band') : t('please choose')), b.persons.map(p => h('option', { value: p.id }, p.name)));
-            who.value = b.personId;
-            rows.push(h('li', {}, tx('In {band} you are {who}.', { band: h('b', {}, b.name), who }), ...(b.personId > 0 ? [' ',
-                ...b.room ? [t('Rehearsal room: {address}', { address: b.room })] : admin ? tx('The address of the rehearsal room is missing, please enter it under {link}.', { link: h('a', { href: '#/bands' }, t('Bands')) }) : [t('The address of the rehearsal room is missing. An administrator can enter it.')],
-                !b.calendar && h('span', { class: 'hint' }, ' ', t('Without a Google calendar this band has no rehearsals here.')),
-                b.error && h('div', { class: 'message error' }, t('The rehearsals are missing, because the calendar could not be read: {error}', { error: serverText(b.error) }))] : [])));
-        }
+        const b = log.band;
+        const who = h('select', { 'aria-label': t('Who are you in {band}?', { band: b.name }), onchange: () => send(`/api/logbook/bands/${b.id}`, { personId: Number(who.value) }) },
+            h('option', { value: 0 }, t('please choose')), b.persons.map(p => h('option', { value: p.id }, p.name)));
+        who.value = b.personId;
+        rows.push(h('li', {}, tx('In {band} you are {who}.', { band: h('b', {}, b.name), who }), ...(b.personId > 0 ? [' ',
+            ...b.room ? [t('Rehearsal room: {address}', { address: b.room })] : admin ? tx('The address of the rehearsal room is missing, please enter it under {link}.', { link: h('a', { href: '#/bands' }, t('Bands')) }) : [t('The address of the rehearsal room is missing. An administrator can enter it.')],
+            !b.calendar && h('span', { class: 'hint' }, ' ', t('Without a Google calendar this band has no rehearsals here.')),
+            b.error && h('div', { class: 'message error' }, t('The rehearsals are missing, because the calendar could not be read: {error}', { error: serverText(b.error) }))] : [])));
         return h('section', { class: 'ed-new log-setup' }, h('ul', {}, rows));
     }
 
@@ -131,18 +133,18 @@ export function renderLogbook(app) {
     function printHead() {
         const identity = knownSession()?.identity;
         return h('div', { class: 'log-print' }, h('p', {}, h('b', {}, `${identity?.name || identity?.user || ''}, ${year}`)),
+            h('p', {}, log.band.name),
             log.home && h('p', {}, t('Home address:'), ' ', log.home),
-            log.bands.filter(b => b.personId && b.room).map(b => h('p', {}, `${b.name}: `, t('Rehearsal room: {address}', { address: b.room }))));
+            log.band.room && h('p', {}, t('Rehearsal room: {address}', { address: log.band.room })));
     }
 
-    function table(several) {
-        const names = new Map(log.bands.map(b => [b.id, b.name]));
+    function table() {
         return h('table', { class: 'log-table' },
             h('thead', {}, h('tr', {}, h('th', { class: 'log-check' }, t('Driven')), h('th', {}, t('Date')), h('th', {}, t('Occasion')), h('th', {}, t('Way')), h('th', { class: 'num' }, 'km'), h('th', { class: 'num' }, t('Euro')))),
-            h('tbody', {}, log.trips.map(x => row(x, several && names.get(x.band)))));
+            h('tbody', {}, log.trips.map(row)));
     }
 
-    function row(x, band) {
+    function row(x) {
         const gig = x.kind === 'gig', planned = isPlanned(x, today);
         const name = [x.title, x.venue].filter(Boolean).join(' – ') || (gig ? t('Gig without a name') : t('Rehearsal'));
         const driven = h('input', { type: 'checkbox', checked: x.counts, title: t('Counts for the mileage log'), 'aria-label': t('{name} on {date} counts', { name, date: gigDate(x.date) }), onchange: () => change(x, { counts: driven.checked }) });
@@ -165,7 +167,7 @@ export function renderLogbook(app) {
         ].filter(Boolean).join(' · ');
         return h('tr', { class: [!x.counts && 'off', planned && 'planned'].filter(Boolean).join(' ') || null },
             h('td', { class: 'log-check' }, driven), h('td', { class: 'log-date' }, gigDate(x.date)),
-            h('td', { class: 'log-what' }, gig ? h('a', { class: 't-gigs', href: `#/gigs/${x.gigId}` }, name) : name, band && ` (${band})`,
+            h('td', { class: 'log-what' }, gig ? h('a', { class: 't-gigs', href: `#/gigs/${x.gigId}` }, name) : name,
                 notes && h('span', { class: 'hint' }, notes),
                 x.found && gig && !x.manual && h('span', { class: 'hint log-osm' + (x.rough ? ' warn' : '') }, x.rough ? t('Only roughly found, please check: {place}', { place: x.found }) : x.found),
                 x.counts && !x.manual && IN_ROW.includes(x.problem) && h('span', { class: 'hint warn' }, PROBLEMS[x.problem])),

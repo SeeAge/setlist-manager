@@ -18,7 +18,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
-// The mileage log of a user: the trips of a year to the gigs and rehearsals of all their bands, for the tax return.
+// The mileage log of a user: the trips of a year to the gigs and rehearsals of a band, for the tax return.
 // Gigs come from the app, rehearsals from the Google calendar of the band.
 
 // Why a trip does not count by itself.
@@ -83,7 +83,7 @@ type logbook struct {
 	Year  int       `json:"year"`
 	Years []int     `json:"years"` // that have gigs, and this one
 	Home  string    `json:"home"`
-	Bands []logBand `json:"bands"`
+	Band  logBand   `json:"band"`
 	Trips []logTrip `json:"trips"`
 }
 
@@ -102,7 +102,7 @@ func registerLogbook(mux *http.ServeMux, store *accounts.Store, reg *registry, f
 		})
 	}
 	// band passes on a band the user may open.
-	band := func(w http.ResponseWriter, r *http.Request, id string, next func(store *editor.Store)) {
+	band := func(w http.ResponseWriter, r *http.Request, id string, next func(b Band)) {
 		b, done, ok := reg.use(id)
 		if ok {
 			defer done()
@@ -111,7 +111,7 @@ func registerLogbook(mux *http.ServeMux, store *accounts.Store, reg *registry, f
 			httpError(w, http.StatusNotFound, ErrNoBand)
 			return
 		}
-		next(b.Editor)
+		next(b.Band)
 	}
 
 	mux.HandleFunc("GET /api/session/home", own(func(w http.ResponseWriter, r *http.Request, user int64) {
@@ -148,12 +148,21 @@ func registerLogbook(mux *http.ServeMux, store *accounts.Store, reg *registry, f
 				return
 			}
 		}
-		log, err := loadLogbook(r.Context(), store, reg, finder, identityOf(r), year)
-		if err != nil {
-			httpError(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, log)
+		id := r.URL.Query().Get("band")
+		band(w, r, id, func(b Band) {
+			name := ""
+			for _, info := range reg.infos() {
+				if info.ID == id {
+					name = info.Name
+				}
+			}
+			log, err := loadLogbook(r.Context(), store, b, name, finder, identityOf(r), year)
+			if err != nil {
+				httpError(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, log)
+		})
 	}))
 	mux.HandleFunc("PUT /api/logbook/trips", own(func(w http.ResponseWriter, r *http.Request, user int64) {
 		var in struct {
@@ -163,8 +172,8 @@ func registerLogbook(mux *http.ServeMux, store *accounts.Store, reg *registry, f
 		if !readJSON(w, r, &in) {
 			return
 		}
-		band(w, r, in.Band, func(store *editor.Store) {
-			if err := store.SetTrip(r.Context(), user, in.Trip); err != nil {
+		band(w, r, in.Band, func(b Band) {
+			if err := b.Editor.SetTrip(r.Context(), user, in.Trip); err != nil {
 				editorError(w, r, err)
 				return
 			}
@@ -178,8 +187,8 @@ func registerLogbook(mux *http.ServeMux, store *accounts.Store, reg *registry, f
 		if !readJSON(w, r, &in) {
 			return
 		}
-		band(w, r, r.PathValue("id"), func(store *editor.Store) {
-			if err := store.SetUserPerson(r.Context(), user, in.PersonID); err != nil {
+		band(w, r, r.PathValue("id"), func(b Band) {
+			if err := b.Editor.SetUserPerson(r.Context(), user, in.PersonID); err != nil {
 				editorError(w, r, err)
 				return
 			}
@@ -198,27 +207,14 @@ func forgetHome(ctx context.Context, finder *distance.Finder, address string) {
 	}
 }
 
-func loadLogbook(ctx context.Context, store *accounts.Store, reg *registry, finder *distance.Finder, id Identity, year int) (*logbook, error) {
+func loadLogbook(ctx context.Context, store *accounts.Store, b Band, name string, finder *distance.Finder, id Identity, year int) (*logbook, error) {
 	home, err := store.Home(ctx, id.id)
 	if err != nil {
 		return nil, err
 	}
-	log := &logbook{Year: year, Years: []int{year, time.Now().Year()}, Home: home, Bands: []logBand{}, Trips: []logTrip{}}
-	for _, info := range reg.infos() {
-		if !id.CanOpen(info.ID) {
-			continue
-		}
-		b, done, ok := reg.use(info.ID)
-		if !ok {
-			continue
-		}
-		if b.Editor != nil {
-			err = log.addBand(ctx, b.Band, info.Name, finder, id)
-		}
-		done()
-		if err != nil {
-			return nil, err
-		}
+	log := &logbook{Year: year, Years: []int{year, time.Now().Year()}, Home: home, Trips: []logTrip{}}
+	if err := log.addBand(ctx, b, name, finder, id); err != nil {
+		return nil, err
 	}
 	slices.Sort(log.Years)
 	log.Years = slices.Compact(log.Years)
@@ -226,7 +222,7 @@ func loadLogbook(ctx context.Context, store *accounts.Store, reg *registry, find
 	return log, nil
 }
 
-// addBand adds a band with its trips, none if the user is nobody in it.
+// addBand adds the band with its trips, none if the user is nobody in it.
 func (l *logbook) addBand(ctx context.Context, b Band, name string, finder *distance.Finder, id Identity) error {
 	persons, err := b.Editor.GigPersons(ctx)
 	if err != nil {
@@ -252,7 +248,7 @@ func (l *logbook) addBand(ctx context.Context, b Band, name string, finder *dist
 		member = member || p.ID == person && p.IsMember
 	}
 	if person == 0 {
-		l.Bands = append(l.Bands, lb)
+		l.Band = lb
 		return nil
 	}
 	changes, err := b.Editor.Trips(ctx, id.id)
@@ -300,7 +296,7 @@ func (l *logbook) addBand(ctx context.Context, b Band, name string, finder *dist
 			return err
 		}
 	}
-	l.Bands = append(l.Bands, lb)
+	l.Band = lb
 	return nil
 }
 
@@ -367,10 +363,7 @@ func (l *logbook) rehearsals(ctx context.Context, b Band, lb *logBand, words, pr
 	for _, e := range entries {
 		is, off := rehearsal(e, words)
 		date := e.Start[:len(time.DateOnly)]
-		// Bands that share a calendar see the same rehearsal.
-		if !is || !strings.HasPrefix(date, prefix) || slices.ContainsFunc(l.Trips, func(t logTrip) bool {
-			return t.Kind == "rehearsal" && t.Date == date && t.Title == e.Title && t.Band != b.ID
-		}) {
+		if !is || !strings.HasPrefix(date, prefix) {
 			continue
 		}
 		t := logTrip{Band: b.ID, Kind: "rehearsal", Date: date, Title: e.Title}

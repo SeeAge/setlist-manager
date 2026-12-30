@@ -1602,7 +1602,6 @@ const texts = {
     'change': 'ändern',
     'please enter it under “My account”': 'bitte unter „Mein Konto“ eintragen',
     'Who are you in {band}?': 'Wer bist du in {band}?',
-    'not in this band': 'nicht in dieser Band',
     'In {band} you are {who}.': 'In {band} bist du {who}.',
     'The address of the rehearsal room is missing, please enter it under {link}.': 'Die Adresse des Proberaums fehlt, bitte unter {link} eintragen.',
     'The address of the rehearsal room is missing. An administrator can enter it.': 'Die Adresse des Proberaums fehlt. Ein Administrator kann sie eintragen.',

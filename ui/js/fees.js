@@ -10,7 +10,7 @@ import { serverFetch } from './session.js';
 import { TOOLS, homeLink, setTitle, toolButton, viewButtons } from './nav.js';
 import { isoDate } from './core.js';
 import {
-    euroText, feeYear, feeYears, feesOfYear, isEntered, membersOf, moneyText, moneyValue, parseMoney, shareOf, substitutePay, toCsv, unpaid, yearTotals,
+    euroText, feeYear, feeYears, feesOfYear, isEntered, isUnpaidGig, membersOf, moneyText, moneyValue, parseMoney, shareOf, substitutePay, toCsv, unpaid, yearTotals,
 } from './fees-core.js';
 
 const MAX_STEPS = 100;
@@ -54,6 +54,9 @@ export function renderFees(app) {
     const personSel = h('select', { 'aria-label': t('Person'), onchange: () => { selected = null; draw(); } });
     const csvBtn = h('button', { type: 'button', class: 'button', title: t('Download the table for a spreadsheet'), onclick: download }, t('CSV'));
     const printBtn = h('button', { type: 'button', class: 'button', onclick: () => print() }, t('Print'));
+    const printZero = h('input', { type: 'checkbox' }); // off whenever the page is opened
+    const printZeroText = h('span');
+    const printZeroBox = h('label', { class: 'check', hidden: true }, printZero, printZeroText);
     const heading = h('h2', { class: 'fee-print-title' });
     const note = h('p', { class: 'fee-note' });
     const thead = h('thead'), tbody = h('tbody'), tfoot = h('tfoot');
@@ -65,7 +68,7 @@ export function renderFees(app) {
     const widths = columnWidths(table, deviceWidths(() => (personSel.value ? 'fees-person' : 'fees') + (selected ? '-panel' : '')));
     const head = h('div', { class: 'sb-head' }, h('header', { class: 'sb-top' },
         homeLink(), h('h1', {}, TOOLS.fees.name), h('span', { class: 'gig-years' }, prevYear, yearText, nextYear), personSel,
-        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), widths.reset, csvBtn, printBtn, viewButtons()));
+        h('span', { class: 'sb-spacer' }), status, h('span', { class: 'sb-steps' }, undoBtn, redoBtn), widths.reset, printZeroBox, csvBtn, printBtn, viewButtons()));
     const root = h('div', { class: 'songbase gigs fees' }, head, message, body);
     app.replaceChildren(root);
     const resize = new ResizeObserver(() => root.style.setProperty('--head-h', head.offsetHeight + 'px'));
@@ -195,7 +198,7 @@ export function renderFees(app) {
             const p = totals.people.find(x => x.name === person);
             thead.replaceChildren(headCells([['share', t('Share')]]));
             tbody.replaceChildren(...list.filter(f => shareOf(f, person) != null).map(f => row(f, num(shareOf(f, person)))));
-            tfoot.replaceChildren(h('tr', {}, label, num(p.amount)));
+            tfoot.replaceChildren(h('tr', {}, label, num(p?.amount ?? 0)));
             return;
         }
         const helpers = list.some(f => f.shares.some(s => s.substitute));
@@ -343,6 +346,9 @@ export function renderFees(app) {
             : missing ? tn(missing, 'The fee of {n} gig is still missing. The totals only include the fees entered.', 'The fees of {n} gigs are still missing. The totals only include the fees entered.') : '';
         note.hidden = !note.textContent;
         table.hidden = !list.length;
+        const zero = list.filter(isUnpaidGig).length;
+        printZeroBox.hidden = !zero;
+        printZeroText.textContent = tn(zero, 'Print the gig with a fee of 0', 'Print the {n} gigs with a fee of 0');
         csvBtn.disabled = printBtn.disabled = !totals.gigs;
         const focused = tbody.contains(document.activeElement) && document.activeElement.closest('tr')?.dataset.id;
         drawTable(list, totals, person);
@@ -351,6 +357,18 @@ export function renderFees(app) {
         drawPanel(failed);
         widths.apply(); // after the panel, which changes the room for the table
     }
+
+    // On paper the gigs with a fee of 0 are left out, also from the number of gigs. The open form is not touched.
+    function onPrint(e) {
+        const all = feesOfYear(fees, year);
+        if (printZero.checked || !all.some(isUnpaidGig)) return;
+        const list = e.type === 'beforeprint' ? all.filter(f => !isUnpaidGig(f)) : all, totals = yearTotals(list);
+        drawTable(list, totals, personSel.value);
+        drawPeople(totals, personSel.value);
+        widths.apply();
+    }
+    addEventListener('beforeprint', onPrint);
+    addEventListener('afterprint', onPrint);
 
     function download() {
         const list = feesOfYear(fees, year).filter(isEntered), totals = yearTotals(list), person = personSel.value;
@@ -389,5 +407,5 @@ export function renderFees(app) {
             draw();
         } catch (e) { if (alive) show(e.message, true); }
     })();
-    return () => { alive = false; resize.disconnect(); document.removeEventListener('keydown', onKey); document.removeEventListener('pointerup', onRelease); };
+    return () => { alive = false; resize.disconnect(); removeEventListener('beforeprint', onPrint); removeEventListener('afterprint', onPrint); document.removeEventListener('keydown', onKey); document.removeEventListener('pointerup', onRelease); };
 }

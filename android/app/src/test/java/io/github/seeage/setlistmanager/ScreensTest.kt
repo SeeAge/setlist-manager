@@ -93,11 +93,12 @@ class ScreensTest {
 
     @Test
     fun `a newer app on the server is offered and opened in the installer`() {
-        server.app = """{"size":7,"changed":5,"versionCode":10400,"version":"1.4.0"}"""
+        // One more than this build, which has the version of the release when it is built for one.
+        server.app = """{"size":7,"changed":5,"versionCode":${ui.activity.installedVersion().code + 1},"version":"99.0"}"""
         val library = ui.activity.library
         kotlinx.coroutines.runBlocking { library.signIn(server.address, "tim", "pw") }
         ui.setContent { AppTheme { Screens(library, null) } }
-        waitFor("Version 1.4.0 ist verfügbar")
+        waitFor("Version 99.0 ist verfügbar")
         waitFor("Summer party")
         shoot("update")
         ui.onNodeWithText("Aktualisieren").performClick()

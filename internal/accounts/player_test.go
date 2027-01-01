@@ -52,7 +52,7 @@ func TestPlayerPassword(t *testing.T) {
 	}
 
 	// Blocked accounts are shut out.
-	mia := User{Login: "mia", Band: "a", Active: true}
+	mia := User{Login: "mia", Bands: []string{"a"}, Active: true}
 	if err := s.Create(ctx, &mia, "lang genug!"); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // Package accounts stores the users of the app, their rights and their sessions. They live in a
-// database of their own (users.sqlite), because every band has a separate database and admins see all bands.
+// database of their own (users.sqlite), because every band has a separate database and a user can have several bands.
 package accounts
 
 import (
@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -50,12 +51,11 @@ CREATE TABLE IF NOT EXISTS user (
     name            TEXT    NOT NULL,
     password_hash   TEXT    NOT NULL,
     is_active       INTEGER NOT NULL DEFAULT 1,
-    is_admin        INTEGER NOT NULL DEFAULT 0,         -- everything, all bands
-    band            TEXT    NOT NULL DEFAULT '',        -- ID of the only band of a user who is not admin
+    is_admin        INTEGER NOT NULL DEFAULT 0,         -- every right, and the administration of users and bands
     edit_setlists   INTEGER NOT NULL DEFAULT 0,
     edit_repertoire INTEGER NOT NULL DEFAULT 0,
     see_terms       INTEGER NOT NULL DEFAULT 0,         -- fee and admission of the gigs
-    person_id       INTEGER NOT NULL DEFAULT 0,         -- substitute: person.id in the database of the band, 0 = none
+    person_id       INTEGER NOT NULL DEFAULT 0,         -- substitute: person.id in the database of their only band, 0 = none
     created_at      INTEGER NOT NULL,
     last_login_at   INTEGER NOT NULL DEFAULT 0
 );
@@ -92,24 +92,31 @@ CREATE TABLE IF NOT EXISTS home (
 );
 -- Credentials from the environment that were already taken over (hash), see EnsureEnvUser.
 CREATE TABLE IF NOT EXISTS env_user (key TEXT PRIMARY KEY, hash TEXT NOT NULL);
--- What concerns all bands: first_band (ID).
+-- What concerns all bands: first_band (ID), admin_bands (see AssignAdminBands).
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
-// User is an account. Everybody may view the data of their band; the Edit flags allow changes.
+// bandSchema: the bands a user may open, admins included. band is the ID; it stays when the band is deleted, for restoring it.
+const bandSchema = `CREATE TABLE user_band (
+    user_id         INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    band            TEXT    NOT NULL,
+    PRIMARY KEY (user_id, band)
+) WITHOUT ROWID`
+
+// User is an account. Everybody may view the data of their bands; the Edit flags allow changes, in all of them.
 // The account of a substitute (PersonID) only sees the setlists that person is entered in, and all recordings.
 type User struct {
-	ID             int64  `json:"id"`
-	Login          string `json:"login"`
-	Name           string `json:"name"`
-	Active         bool   `json:"active"`
-	Admin          bool   `json:"admin"`
-	Band           string `json:"band"`
-	EditSetlists   bool   `json:"editSetlists"`
-	EditRepertoire bool   `json:"editRepertoire"`
-	SeeTerms       bool   `json:"seeTerms"`  // fee and admission of the gigs; whoever edits gigs may change them too
-	PersonID       int64  `json:"personId"`  // substitute in the database of the band, 0 = none
-	LastLogin      int64  `json:"lastLogin"` // Unix seconds, 0 = never
+	ID             int64    `json:"id"`
+	Login          string   `json:"login"`
+	Name           string   `json:"name"`
+	Active         bool     `json:"active"`
+	Admin          bool     `json:"admin"`
+	Bands          []string `json:"bands"` // IDs; only admins may have none
+	EditSetlists   bool     `json:"editSetlists"`
+	EditRepertoire bool     `json:"editRepertoire"`
+	SeeTerms       bool     `json:"seeTerms"`  // fee and admission of the gigs; whoever edits gigs may change them too
+	PersonID       int64    `json:"personId"`  // substitute in the database of their only band, 0 = none
+	LastLogin      int64    `json:"lastLogin"` // Unix seconds, 0 = never
 }
 
 type Store struct {
@@ -134,7 +141,74 @@ func Open(ctx context.Context, path string) (*Store, error) {
 			return nil, fmt.Errorf("Benutzerdatenbank %s: %w", path, err)
 		}
 	}
-	return &Store{db: d, now: time.Now}, nil
+	s := &Store{db: d, now: time.Now}
+	if err := s.addUserBands(ctx); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("Benutzerdatenbank %s: %w", path, err)
+	}
+	return s, nil
+}
+
+// addUserBands creates the table user_band. In an older database every user except the admins had exactly one
+// band, in user.band. That column stays there unused, so the former version of the app can still open the database.
+func (s *Store) addUserBands(ctx context.Context) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'user_band'`).Scan(&n); err != nil || n > 0 {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, bandSchema); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('user') WHERE name = 'band'`).Scan(&n); err != nil || n == 0 {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO user_band(user_id, band) SELECT id, band FROM user WHERE band <> ''`)
+		return err
+	})
+}
+
+// AssignAdminBands gives every admin all bands, once per database: admins used to see all bands without having
+// them assigned, and an update should not take any away. changed is false if that was already done.
+func (s *Store) AssignAdminBands(ctx context.Context, bands []string) (changed bool, err error) {
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO setting (key, value) VALUES ('admin_bands', 'assigned')`)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		for _, band := range bands {
+			res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_band(user_id, band) SELECT id, ? FROM user WHERE is_admin = 1`, band)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				changed = true
+			}
+		}
+		return nil
+	})
+	return changed && err == nil, err
+}
+
+// AssignBand lets a user open one more band.
+func (s *Store) AssignBand(ctx context.Context, id int64, band string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO user_band(user_id, band) VALUES (?, ?)`, id, band)
+	return err
+}
+
+func setBands(ctx context.Context, tx *sql.Tx, id int64, bands []string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_band WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	for _, band := range bands {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_band(user_id, band) VALUES (?, ?)`, id, band); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // addColumn adds a column to the users of an older database, with 0 for everybody.
@@ -166,11 +240,14 @@ func (s *Store) SetFirstBand(ctx context.Context, id string) error {
 	return err
 }
 
-const userColumns = `u.id, u.login, u.name, u.is_active, u.is_admin, u.band, u.edit_setlists, u.edit_repertoire, u.see_terms, u.person_id, u.last_login_at`
+const userColumns = `u.id, u.login, u.name, u.is_active, u.is_admin, (SELECT group_concat(b.band, ' ') FROM user_band b WHERE b.user_id = u.id),
+	u.edit_setlists, u.edit_repertoire, u.see_terms, u.person_id, u.last_login_at`
 
 func scanUser(row interface{ Scan(...any) error }, more ...any) (User, error) {
 	var u User
-	err := row.Scan(append([]any{&u.ID, &u.Login, &u.Name, &u.Active, &u.Admin, &u.Band, &u.EditSetlists, &u.EditRepertoire, &u.SeeTerms, &u.PersonID, &u.LastLogin}, more...)...)
+	var bands sql.NullString
+	err := row.Scan(append([]any{&u.ID, &u.Login, &u.Name, &u.Active, &u.Admin, &bands, &u.EditSetlists, &u.EditRepertoire, &u.SeeTerms, &u.PersonID, &u.LastLogin}, more...)...)
+	u.Bands = cleanBands(strings.Fields(bands.String)) // IDs have no spaces
 	return u, err
 }
 
@@ -192,6 +269,18 @@ func (s *Store) List(ctx context.Context) ([]User, error) {
 	return list, rows.Err()
 }
 
+// cleanBands sorts the IDs and drops empty and double ones; never nil, for the JSON.
+func cleanBands(bands []string) []string {
+	out := []string{}
+	for _, b := range bands {
+		if b != "" {
+			out = append(out, b)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 func normalizeLogin(login string) string { return strings.ToLower(strings.TrimSpace(login)) }
 
 func clean(u *User) error {
@@ -200,6 +289,7 @@ func clean(u *User) error {
 		u.Name = strings.TrimSpace(u.Login) // as typed, with capitals
 	}
 	u.Login = normalizeLogin(u.Login)
+	u.Bands = cleanBands(u.Bands)
 	switch {
 	case u.Login == "":
 		return invalid("please enter a username")
@@ -207,11 +297,13 @@ func clean(u *User) error {
 		return invalid("the username must not contain spaces")
 	case utf8.RuneCountInString(u.Login) > 60 || utf8.RuneCountInString(u.Name) > 60:
 		return invalid("name and username may have at most 60 characters")
-	case !u.Admin && u.Band == "":
+	case !u.Admin && len(u.Bands) == 0:
 		return invalid("please choose a band")
+	case !u.Admin && u.PersonID != 0 && len(u.Bands) > 1:
+		return invalid("the account of a substitute belongs to exactly one band")
 	}
-	if u.Admin { // admins may do everything; stale restrictions would only confuse
-		u.Band, u.EditSetlists, u.EditRepertoire, u.SeeTerms, u.PersonID = "", false, false, false, 0
+	if u.Admin { // admins may do everything in their bands; stale restrictions would only confuse
+		u.EditSetlists, u.EditRepertoire, u.SeeTerms, u.PersonID = false, false, false, 0
 	}
 	if u.PersonID != 0 { // substitutes only view
 		u.EditSetlists, u.EditRepertoire, u.SeeTerms = false, false, false
@@ -266,14 +358,16 @@ func requireAdminLeft(ctx context.Context, tx *sql.Tx) error {
 }
 
 func (s *Store) insert(ctx context.Context, tx *sql.Tx, u *User, hash string) error {
-	res, err := tx.ExecContext(ctx, `INSERT INTO user(login, name, password_hash, is_active, is_admin, band, edit_setlists, edit_repertoire, see_terms, person_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.Login, u.Name, hash, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, u.SeeTerms, u.PersonID, s.now().Unix())
+	res, err := tx.ExecContext(ctx, `INSERT INTO user(login, name, password_hash, is_active, is_admin, edit_setlists, edit_repertoire, see_terms, person_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.Login, u.Name, hash, u.Active, u.Admin, u.EditSetlists, u.EditRepertoire, u.SeeTerms, u.PersonID, s.now().Unix())
 	if err != nil {
 		return err
 	}
-	u.ID, err = res.LastInsertId()
-	return err
+	if u.ID, err = res.LastInsertId(); err != nil {
+		return err
+	}
+	return setBands(ctx, tx, u.ID, u.Bands)
 }
 
 // Create adds a user and sets u.ID.
@@ -317,14 +411,17 @@ func (s *Store) Update(ctx context.Context, u *User, password, keepToken string,
 		if err := checkLoginFree(ctx, tx, u.Login, u.ID); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE user SET login = ?, name = ?, is_active = ?, is_admin = ?, band = ?, edit_setlists = ?, edit_repertoire = ?, see_terms = ?, person_id = ?,
+		res, err := tx.ExecContext(ctx, `UPDATE user SET login = ?, name = ?, is_active = ?, is_admin = ?, edit_setlists = ?, edit_repertoire = ?, see_terms = ?, person_id = ?,
 			password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END WHERE id = ?`,
-			u.Login, u.Name, u.Active, u.Admin, u.Band, u.EditSetlists, u.EditRepertoire, u.SeeTerms, u.PersonID, hash, hash, u.ID)
+			u.Login, u.Name, u.Active, u.Admin, u.EditSetlists, u.EditRepertoire, u.SeeTerms, u.PersonID, hash, hash, u.ID)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
+		}
+		if err := setBands(ctx, tx, u.ID, u.Bands); err != nil {
+			return err
 		}
 		if hash != "" || !u.Active {
 			if err := dropSessions(ctx, tx, u.ID, keepToken); err != nil {
@@ -340,13 +437,14 @@ func (s *Store) Update(ctx context.Context, u *User, password, keepToken string,
 
 // LockSubstitute deactivates the accounts of a substitute who was deleted from the band and signs them out.
 func (s *Store) LockSubstitute(ctx context.Context, band string, person int64) error {
+	const linked = `person_id = ? AND id IN (SELECT user_id FROM user_band WHERE band = ?)`
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, table := range []string{"session", "player_access"} {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id IN (SELECT id FROM user WHERE band = ? AND person_id = ?)`, band, person); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id IN (SELECT id FROM user WHERE `+linked+`)`, person, band); err != nil {
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE user SET is_active = 0 WHERE band = ? AND person_id = ?`, band, person)
+		_, err := tx.ExecContext(ctx, `UPDATE user SET is_active = 0 WHERE `+linked, person, band)
 		return err
 	})
 }
@@ -491,7 +589,7 @@ func (s *Store) Logout(ctx context.Context, token string) error {
 // EnsureEnvUser takes over an account from the environment (.env): on the first start, and again
 // whenever its login or password there has changed. So an existing installation keeps its access, and a
 // forgotten admin password can be reset in the .env, while passwords changed in the app survive a restart.
-// An admin is also restored if no active admin is left. key names the setting, u the account if it is new.
+// An admin is also restored if no active admin is left. An account that exists keeps its bands. key names the setting, u the account if it is new.
 func (s *Store) EnsureEnvUser(ctx context.Context, key string, u User, password string) (changed bool, err error) {
 	if err := clean(&u); err != nil {
 		return false, err
@@ -527,7 +625,7 @@ func (s *Store) EnsureEnvUser(ctx context.Context, key string, u User, password 
 			err = s.insert(ctx, tx, &u, hash)
 		case err != nil:
 		case u.Admin:
-			if _, err = tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, is_active = 1, is_admin = 1, band = '', edit_setlists = 0, edit_repertoire = 0, see_terms = 0, person_id = 0 WHERE id = ?`, hash, id); err == nil {
+			if _, err = tx.ExecContext(ctx, `UPDATE user SET password_hash = ?, is_active = 1, is_admin = 1, edit_setlists = 0, edit_repertoire = 0, see_terms = 0, person_id = 0 WHERE id = ?`, hash, id); err == nil {
 				err = dropSessions(ctx, tx, id, "")
 			}
 		default: // rights set in the app stay

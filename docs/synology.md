@@ -105,7 +105,7 @@ switch on airplane mode, open the setlist.
 ## 7. Access protection: what it can and cannot do
 
 Everyone signs in with their own username and password. Administrators create the users in the app
-(**Overview → Users**): administrators see all bands, everyone else exactly one, optionally with the right
+(**Overview → Users**): everyone, administrators too, sees the bands assigned to them there, optionally with the right
 to edit setlists or repertoire, lyrics and sheet music, or as a substitute who only sees their own setlists and the recordings. Over HTTPS, passwords and data are transferred encrypted.
 
 **Moving from the former shared login:** nothing to do. On the first start the server creates the accounts from

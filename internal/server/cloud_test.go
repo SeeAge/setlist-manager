@@ -50,7 +50,7 @@ func TestStartSync(t *testing.T) {
 	sync := cloud.NewSync(client, lib, songs)
 	t.Cleanup(sync.Close)
 	users := testAccounts(t)
-	if _, err := users.EnsureEnvUser(ctx, "songs", accounts.User{Login: "songs", Band: "first-band", EditRepertoire: true}, "pw"); err != nil {
+	if _, err := users.EnsureEnvUser(ctx, "songs", accounts.User{Login: "songs", Bands: []string{"first-band"}, EditRepertoire: true}, "pw"); err != nil {
 		t.Fatal(err)
 	}
 	store, _ := setlist.NewStore(t.TempDir())

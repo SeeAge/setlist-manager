@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -63,7 +64,7 @@ func TestEnvAdmin(t *testing.T) {
 
 func TestEnvViewerKeepsRights(t *testing.T) {
 	s := open(t)
-	viewer := User{Login: "buehne", Band: "a"}
+	viewer := User{Login: "buehne", Bands: []string{"a"}}
 	ensure := func(pw string, want bool) {
 		if changed, err := s.EnsureEnvUser(ctx, "viewer", viewer, pw); err != nil || changed != want {
 			t.Fatalf("%s: %v %v", pw, changed, err)
@@ -144,7 +145,7 @@ func TestSubstituteAccount(t *testing.T) {
 	if _, err := s.db.Exec(`ALTER TABLE user DROP COLUMN person_id; ALTER TABLE user DROP COLUMN see_terms`); err != nil {
 		t.Fatal(err)
 	}
-	s.db.Exec(`INSERT INTO user(login, name, password_hash, band, created_at) VALUES ('old', 'Old', 'x', 'first-band', 0)`)
+	s.db.Exec(`INSERT INTO user(login, name, password_hash, created_at) VALUES ('old', 'Old', 'x', 0)`)
 	s.Close()
 	if s, err = Open(ctx, path); err != nil {
 		t.Fatal(err)
@@ -154,7 +155,7 @@ func TestSubstituteAccount(t *testing.T) {
 		t.Fatalf("after the update: %+v %v", list, err)
 	}
 
-	u := User{Login: "tim", Active: true, Band: "first-band", PersonID: 7, EditSetlists: true, EditRepertoire: true, SeeTerms: true}
+	u := User{Login: "tim", Active: true, Bands: []string{"first-band"}, PersonID: 7, EditSetlists: true, EditRepertoire: true, SeeTerms: true}
 	if err := s.Create(ctx, &u, "lang genug!"); err != nil {
 		t.Fatal(err)
 	}
@@ -165,4 +166,51 @@ func TestSubstituteAccount(t *testing.T) {
 	if err := s.Update(ctx, &u, "", "", true); err != nil || u.PersonID != 0 {
 		t.Fatalf("admins are no substitutes: %+v %v", u, err)
 	}
+}
+
+func TestBandsOfFormerDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "users.sqlite")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Before users could have several bands, and admins had to be given theirs.
+	if _, err := s.db.Exec(`DROP TABLE user_band; ALTER TABLE user ADD COLUMN band TEXT NOT NULL DEFAULT '';
+		INSERT INTO user(login, name, password_hash, is_admin, band, created_at) VALUES ('ben', 'Ben', 'x', 1, '', 0), ('mia', 'Mia', 'x', 0, 'b', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { s.Close() }()
+	check := func(ben, mia []string) {
+		t.Helper()
+		list, err := s.List(ctx)
+		if err != nil || len(list) != 2 || !slices.Equal(list[0].Bands, ben) || !slices.Equal(list[1].Bands, mia) {
+			t.Fatalf("%+v %v, want %v and %v", list, err, ben, mia)
+		}
+	}
+	check(nil, []string{"b"})
+	if changed, err := s.AssignAdminBands(ctx, []string{"a", "b"}); err != nil || !changed {
+		t.Fatalf("admins get all bands: %v %v", changed, err)
+	}
+	check([]string{"a", "b"}, []string{"b"})
+
+	// What is changed afterwards survives a restart.
+	list, _ := s.List(ctx)
+	list[0].Bands, list[1].Bands = nil, []string{"b", "a", "b"}
+	for i := range list {
+		if err := s.Update(ctx, &list[i], "", "", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := s.AssignAdminBands(ctx, []string{"a", "b", "c"}); err != nil || changed {
+		t.Fatalf("only once: %v %v", changed, err)
+	}
+	check(nil, []string{"a", "b"})
 }

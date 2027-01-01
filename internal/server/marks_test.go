@@ -54,7 +54,7 @@ func TestPracticeMarks(t *testing.T) {
 	}
 
 	// Substitutes have their own as well; they go with the account.
-	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"band":"first-band","personId":7,"password":"lang genug!"}`)
+	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"bands":["first-band"],"personId":7,"password":"lang genug!"}`)
 	tim := signIn(t, h, "tim", "lang genug!")
 	if rec := send(h, tim, "POST", path, `{"songId":3,"name":"Solo","startMs":0,"endMs":5000}`); rec.Code != 201 {
 		t.Fatalf("substitute: %d %s", rec.Code, rec.Body)
@@ -71,7 +71,7 @@ func TestPracticeMarks(t *testing.T) {
 			send(h, admin, "DELETE", fmt.Sprintf("/api/users/%d", u.ID), "")
 		}
 	}
-	send(h, admin, "POST", "/api/users", `{"login":"tom","active":true,"band":"first-band","password":"lang genug!"}`)
+	send(h, admin, "POST", "/api/users", `{"login":"tom","active":true,"bands":["first-band"],"password":"lang genug!"}`)
 	if body := send(h, signIn(t, h, "tom", "lang genug!"), "GET", path, "").Body.String(); strings.TrimSpace(body) != "[]" {
 		t.Errorf("a new user got the passages of a deleted one: %s", body)
 	}

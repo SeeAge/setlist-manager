@@ -385,7 +385,7 @@ speaks the read-only part of that protocol under `/rest/` (`internal/server/play
 | Album | all recordings of one kind (original, transposed, karaoke …) of the songs in use |
 | Artist | the band |
 
-- Everyone hears what they may open in Setlist-Manager: administrators all bands, substitutes only their own setlists.
+- Everyone hears what they may open in Setlist-Manager: their assigned bands, substitutes only their own setlists.
 - The app shows the lyrics of the song on the phone, without the colors. If a song has several lyrics, the first one.
 - Setlists cannot be changed in the app. A recording chosen for a song under “Practice” only applies in the browser.
 - For playing without a network, download the setlist in the app. If a file is replaced later under the same name, download it again there.
@@ -609,14 +609,16 @@ Administrators manage them under `#/users` (button “Users” on the overview).
 
 | Right | may |
 |---|---|
-| **Administrator** | everything, all bands, manage bands and users |
-| **Edit setlists** | gigs and setlists of their own band |
-| **Edit repertoire, lyrics and sheet music** | songs, people, lyrics, sheet music, colors of their own band |
+| **Administrator** | everything in their own bands; also manages all users and bands, as the only one |
+| **Edit setlists** | gigs and setlists of their own bands |
+| **Edit repertoire, lyrics and sheet music** | songs, people, lyrics, sheet music, colors of their own bands |
 | **See the fees** | fee and admission of the gigs and the page [Fees](#fees-fees); whoever also edits setlists may change them |
-| no tick | view their own band, Vocals, Metronome, Keyboard, Practice |
+| no tick | view their own bands, Vocals, Metronome, Keyboard, Practice |
 | **Substitute** | the gigs and setlists they are entered in as a substitute (Setlists, print versions, Vocals, Metronome, Keyboard, Practice) and all recordings (Audio), view only |
 
-- Every user except the administrators belongs to exactly one band. Changed rights apply at once.
+- Every user gets one or more bands assigned, with the same rights in all of them. This also applies to administrators: they only open the bands assigned to
+  them, and may have none at all to manage only users and bands. Whoever creates a band gets it assigned. The account of a substitute has exactly one band. Changed rights apply at once.
+- When updating from a version in which administrators saw all bands, they are assigned all bands once, on the first start.
 - For a substitute, create a user and choose the person under “Substitute (from “People”)”. As soon as this person is entered as a substitute
   in a setlist, the user sees it, with the lyrics and sheet music of its songs; when removed, it is gone again. The setlist editor is view only for them and has no
   song list. The server refuses all other setlists and hands out only the songs of their own ones from the repertoire. A copy already saved offline stays on the device.

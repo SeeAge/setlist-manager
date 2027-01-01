@@ -41,14 +41,14 @@ func TestSubstituteSeesOnlyOwnSetlists(t *testing.T) {
 	}
 
 	for body, why := range map[string]string{
-		`{"login":"x","band":"first-band","personId":1,"password":"lang genug!"}`:  "a member of the band",
-		`{"login":"x","band":"first-band","personId":99,"password":"lang genug!"}`: "unknown person",
+		`{"login":"x","bands":["first-band"],"personId":1,"password":"lang genug!"}`:  "a member of the band",
+		`{"login":"x","bands":["first-band"],"personId":99,"password":"lang genug!"}`: "unknown person",
 	} {
 		if rec := send(h, admin, "POST", "/api/users", body); rec.Code != 400 {
 			t.Errorf("%s: %d %s", why, rec.Code, rec.Body)
 		}
 	}
-	rec := send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"band":"first-band","personId":7,"editSetlists":true,"password":"lang genug!"}`)
+	rec := send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"bands":["first-band"],"personId":7,"editSetlists":true,"password":"lang genug!"}`)
 	var u accounts.User
 	json.Unmarshal(rec.Body.Bytes(), &u)
 	if rec.Code != 200 || u.PersonID != 7 || u.EditSetlists {

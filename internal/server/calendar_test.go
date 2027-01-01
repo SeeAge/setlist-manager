@@ -95,7 +95,7 @@ func TestGoogleCalendar(t *testing.T) {
 	if rec := send(h, viewer, "GET", "/api/calendar?from=2027-01-01&to=2029-01-01", ""); rec.Code != 400 {
 		t.Errorf("too long: %d", rec.Code)
 	}
-	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"band":"first-band","personId":7,"password":"lang genug!"}`)
+	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"bands":["first-band"],"personId":7,"password":"lang genug!"}`)
 	if rec := send(h, signIn(t, h, "tim", "lang genug!"), "GET", days, ""); rec.Code != 403 {
 		t.Errorf("substitute: %d", rec.Code)
 	}

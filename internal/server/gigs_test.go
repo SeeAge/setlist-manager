@@ -22,7 +22,7 @@ func TestWhoSeesWhatOfAGig(t *testing.T) {
 		}
 	}
 	for _, u := range []string{`{"login":"editor","editSetlists":true`, `{"login":"viewer"`, `{"login":"manager","editSetlists":true,"seeTerms":true`, `{"login":"treasurer","seeTerms":true`, `{"login":"tim","personId":7`} {
-		if rec := send(h, admin, "POST", "/api/users", u+`,"active":true,"band":"first-band","password":"lang genug!"}`); rec.Code != 200 {
+		if rec := send(h, admin, "POST", "/api/users", u+`,"active":true,"bands":["first-band"],"password":"lang genug!"}`); rec.Code != 200 {
 			t.Fatalf("user: %d %s", rec.Code, rec.Body)
 		}
 	}

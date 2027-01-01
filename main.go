@@ -105,9 +105,20 @@ func run(demo bool) error {
 		}
 		bands = append(bands, b)
 	}
+	ids := []string{firstID}
+	for _, f := range findBands(bandsDir) {
+		if f.id != firstID {
+			ids = append(ids, f.id)
+		}
+	}
+	if changed, err := users.AssignAdminBands(ctx, ids); err != nil {
+		return err
+	} else if changed {
+		slog.Info("the administrators have been assigned all bands, this can be changed under Users", "bands", ids)
+	}
 	password := os.Getenv("SV_AUTH_PASSWORD")
 	if password != "" {
-		if err := envUsers(ctx, users, password, firstID); err != nil {
+		if err := envUsers(ctx, users, password, ids); err != nil {
 			return err
 		}
 	}
@@ -178,9 +189,9 @@ func checkFormerSettings(bandsDir string) error {
 }
 
 // envUsers takes over the accounts from the environment, so nobody is locked out by the change from
-// the shared password to user accounts.
-func envUsers(ctx context.Context, users *accounts.Store, password, firstBand string) error {
-	admin := accounts.User{Login: env("SV_AUTH_USER", "band"), Admin: true}
+// the shared password to user accounts. bands are all bands, the first band first.
+func envUsers(ctx context.Context, users *accounts.Store, password string, bands []string) error {
+	admin := accounts.User{Login: env("SV_AUTH_USER", "band"), Admin: true, Bands: bands}
 	changed, err := users.EnsureEnvUser(ctx, "admin", admin, password)
 	if err != nil {
 		return fmt.Errorf("account from SV_AUTH_USER: %w", err)
@@ -188,7 +199,7 @@ func envUsers(ctx context.Context, users *accounts.Store, password, firstBand st
 	if changed {
 		slog.Info("admin account taken over from SV_AUTH_USER", "user", admin.Login)
 	}
-	viewer := accounts.User{Login: env("SV_VIEWER_USER", "buehne"), Band: firstBand}
+	viewer := accounts.User{Login: env("SV_VIEWER_USER", "buehne"), Bands: bands[:1]}
 	viewerPassword := os.Getenv("SV_VIEWER_PASSWORD")
 	if viewerPassword == "" || strings.EqualFold(viewer.Login, admin.Login) {
 		return nil
@@ -197,7 +208,7 @@ func envUsers(ctx context.Context, users *accounts.Store, password, firstBand st
 		return fmt.Errorf("account from SV_VIEWER_USER: %w", err)
 	}
 	if changed {
-		slog.Info("read-only account taken over from SV_VIEWER_USER", "user", viewer.Login, "band", viewer.Band)
+		slog.Info("read-only account taken over from SV_VIEWER_USER", "user", viewer.Login, "band", bands[0])
 	}
 	return nil
 }

@@ -129,7 +129,9 @@ func TestBandAccess(t *testing.T) {
 		{member, "DELETE", "/api/songs/1", 403},
 		{none, "GET", "/api/repertoire", 403},
 		{none, "GET", "/bands/second-band/api/repertoire", 403},
-		{admin, "GET", "/api/repertoire", 200},
+		{admin, "GET", "/api/repertoire", 403},
+		{admin, "DELETE", "/api/songs/1", 403},
+		{admin, "GET", "/bands/second-band/api/repertoire", 200},
 	} {
 		if code, _ := as(h, c.id, c.method, c.path, ""); code != c.want {
 			t.Errorf("%s %s %s: %d, want %d", c.id.User, c.method, c.path, code, c.want)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,7 +15,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/accounts"
 )
 
-// testAccounts has the admin band/pw and the viewer buehne/view of the first band.
+// testAccounts has the admin band/pw with both bands and the viewer buehne/view of the first band.
 func testAccounts(t *testing.T) *accounts.Store {
 	t.Helper()
 	ctx := context.Background()
@@ -23,10 +24,10 @@ func testAccounts(t *testing.T) *accounts.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	if _, err := s.EnsureEnvUser(ctx, "admin", accounts.User{Login: "band", Admin: true}, "pw"); err != nil {
+	if _, err := s.EnsureEnvUser(ctx, "admin", accounts.User{Login: "band", Admin: true, Bands: []string{"first-band", "second-band"}}, "pw"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.EnsureEnvUser(ctx, "viewer", accounts.User{Login: "buehne", Band: "first-band"}, "view"); err != nil {
+	if _, err := s.EnsureEnvUser(ctx, "viewer", accounts.User{Login: "buehne", Bands: []string{"first-band"}}, "view"); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -169,7 +170,7 @@ func TestUserAdministration(t *testing.T) {
 			t.Errorf("viewer %s %s: %d", c[0], c[1], rec.Code)
 		}
 	}
-	const paula = `{"login":"Paula","name":"Paula","active":true,"band":"second-band","editSetlists":true,"password":"lang genug!"}`
+	const paula = `{"login":"Paula","name":"Paula","active":true,"bands":["second-band"],"editSetlists":true,"password":"lang genug!"}`
 	rec := send(h, admin, "POST", "/api/users", paula)
 	var u accounts.User
 	json.Unmarshal(rec.Body.Bytes(), &u)
@@ -178,9 +179,10 @@ func TestUserAdministration(t *testing.T) {
 	}
 	for body, why := range map[string]string{
 		paula: "duplicate login",
-		`{"login":"x","band":"second-band","password":"kurz"}`:          "short password",
-		`{"login":"x","password":"lang genug!"}`:                        "no band",
-		`{"login":"x","band":"gibt-es-nicht","password":"lang genug!"}`: "unknown band",
+		`{"login":"x","bands":["second-band"],"password":"kurz"}`:                                  "short password",
+		`{"login":"x","password":"lang genug!"}`:                                                   "no band",
+		`{"login":"x","bands":["gibt-es-nicht"],"password":"lang genug!"}`:                         "unknown band",
+		`{"login":"x","bands":["first-band","second-band"],"personId":7,"password":"lang genug!"}`: "substitute in two bands",
 	} {
 		if rec := send(h, admin, "POST", "/api/users", body); rec.Code != 400 {
 			t.Errorf("%s: %d %s", why, rec.Code, rec.Body)
@@ -209,7 +211,7 @@ func TestUserAdministration(t *testing.T) {
 
 	// Changed rights count at once, without a new login.
 	path := fmt.Sprintf("/api/users/%d", u.ID)
-	if rec := send(h, admin, "PUT", path, `{"login":"paula","name":"Paula","active":true,"band":"first-band"}`); rec.Code != 200 {
+	if rec := send(h, admin, "PUT", path, `{"login":"paula","name":"Paula","active":true,"bands":["first-band"]}`); rec.Code != 200 {
 		t.Fatalf("update: %d %s", rec.Code, rec.Body)
 	}
 	if rec := send(h, c, "GET", "/bands/second-band/api/repertoire", ""); rec.Code != 403 {
@@ -218,7 +220,7 @@ func TestUserAdministration(t *testing.T) {
 	if rec := send(h, c, "GET", "/api/repertoire", ""); rec.Code != 200 {
 		t.Errorf("new band: %d", rec.Code)
 	}
-	if rec := send(h, admin, "PUT", path, `{"login":"paula","name":"Paula","active":false,"band":"first-band"}`); rec.Code != 200 {
+	if rec := send(h, admin, "PUT", path, `{"login":"paula","name":"Paula","active":false,"bands":["first-band"]}`); rec.Code != 200 {
 		t.Fatalf("deactivate: %d", rec.Code)
 	}
 	if rec := send(h, c, "GET", "/api/repertoire", ""); rec.Code != 401 {
@@ -228,11 +230,47 @@ func TestUserAdministration(t *testing.T) {
 		t.Errorf("delete: %d", rec.Code)
 	}
 
+	// Several bands, with the same rights in all of them.
+	rec = send(h, admin, "POST", "/api/users", `{"login":"lena","active":true,"bands":["second-band","first-band"],"editRepertoire":true,"password":"lang genug!"}`)
+	json.Unmarshal(rec.Body.Bytes(), &u)
+	if rec.Code != 200 || !slices.Equal(u.Bands, []string{"first-band", "second-band"}) {
+		t.Fatalf("two bands: %d %s", rec.Code, rec.Body)
+	}
+	lena := signIn(t, h, "lena", "lang genug!")
+	for _, base := range []string{"", "/bands/second-band"} {
+		if rec := send(h, lena, "POST", base+"/api/persons", `{"name":"X"}`); rec.Code != 201 {
+			t.Errorf("edit in %q: %d %s", base, rec.Code, rec.Body)
+		}
+	}
+
+	// Admins only open the bands assigned to them, but go on managing all users and bands.
+	own := func(bands string) {
+		t.Helper()
+		if rec := send(h, admin, "PUT", "/api/users/1", `{"login":"band","active":true,"admin":true,"bands":`+bands+`}`); rec.Code != 200 {
+			t.Fatalf("own bands %s: %d %s", bands, rec.Code, rec.Body)
+		}
+	}
+	own(`["second-band"]`)
+	if rec := send(h, admin, "GET", "/api/repertoire", ""); rec.Code != 403 {
+		t.Errorf("band taken away from the admin: %d", rec.Code)
+	}
+	if rec := send(h, admin, "POST", "/bands/second-band/api/persons", `{"name":"Y"}`); rec.Code != 201 {
+		t.Errorf("band of the admin: %d", rec.Code)
+	}
+	own(`[]`)
+	if rec := send(h, admin, "GET", "/api/bands", ""); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("admin without bands: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(h, admin, "GET", "/api/users", ""); rec.Code != 200 {
+		t.Errorf("users without bands: %d", rec.Code)
+	}
+	own(`["first-band","second-band"]`)
+
 	// Admins cannot lock themselves out.
 	if rec := send(h, admin, "DELETE", "/api/users/1", ""); rec.Code != 400 {
 		t.Errorf("delete self: %d", rec.Code)
 	}
-	if rec := send(h, admin, "PUT", "/api/users/1", `{"login":"band","active":true,"band":"first-band"}`); rec.Code != 400 {
+	if rec := send(h, admin, "PUT", "/api/users/1", `{"login":"band","active":true,"bands":["first-band"]}`); rec.Code != 400 {
 		t.Errorf("demote self: %d", rec.Code)
 	}
 }
@@ -287,7 +325,7 @@ func TestUsersWithoutLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rights := range []string{`"band":"first-band"`, `"admin":true`} {
+	for _, rights := range []string{`"bands":["first-band"]`, `"admin":true`} {
 		var u accounts.User
 		rec := send(h, nil, "POST", "/api/users", `{"login":"test","active":true,"password":"long enough",`+rights+`}`)
 		if err := json.Unmarshal(rec.Body.Bytes(), &u); err != nil || rec.Code != 200 {

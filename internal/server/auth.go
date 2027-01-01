@@ -12,7 +12,7 @@ import (
 	"github.com/SeeAge/setlist-manager/internal/msg"
 )
 
-// Roles, as confirmed by the band: admin = everything incl. users, repertoire = songs, persons and
+// Roles, as confirmed by the band: admin = everything in their bands, and the administration of users and bands, repertoire = songs, persons and
 // lyrics, setlist = gigs and setlists, viewer = read only, stage and MP3s,
 // substitute = only their own setlists and the recordings, see substitute.go.
 const (
@@ -31,8 +31,11 @@ type Identity struct {
 	User  string   `json:"user"`
 	Name  string   `json:"name,omitempty"`
 	Roles []string `json:"roles"`
-	// Bands are the IDs of the bands the user may open (admins: all, whatever is in here).
+	// Bands are the IDs of the bands the user may open; admins get them assigned like everybody else.
 	Bands []string `json:"bands,omitempty"`
+
+	// allBands is set on a server without login, where everybody may open everything.
+	allBands bool
 
 	// person is the substitute (person.id in the database of the band) this account belongs to, 0 = none.
 	person int64
@@ -40,9 +43,9 @@ type Identity struct {
 	id int64 // accounts.User.ID, 0 without login
 }
 
-// CanOpen reports whether the identity may see the band (admins see all).
+// CanOpen reports whether the identity may see the band.
 func (id Identity) CanOpen(band string) bool {
-	return slices.Contains(id.Roles, RoleAdmin) || slices.Contains(id.Bands, band)
+	return id.allBands || slices.Contains(id.Bands, band)
 }
 
 // Can reports whether the identity has role (admin may do everything).
@@ -51,12 +54,11 @@ func (id Identity) Can(role string) bool {
 }
 
 func identityFor(u accounts.User) Identity {
-	id := Identity{User: u.Login, Name: u.Name, id: u.ID}
+	id := Identity{User: u.Login, Name: u.Name, Bands: u.Bands, id: u.ID}
 	if u.Admin {
 		id.Roles = []string{RoleAdmin}
 		return id
 	}
-	id.Bands = []string{u.Band}
 	if u.PersonID != 0 {
 		id.Roles, id.person = []string{RoleSubstitute}, u.PersonID
 		return id
@@ -92,7 +94,7 @@ func authenticate(next http.Handler, cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !cfg.RequireLogin {
 			if _, ok := r.Context().Value(identityKey{}).(Identity); !ok {
-				r = withIdentity(r, Identity{User: "band", Roles: []string{RoleAdmin}})
+				r = withIdentity(r, Identity{User: "band", Roles: []string{RoleAdmin}, allBands: true})
 			}
 			next.ServeHTTP(w, r)
 			return
@@ -282,12 +284,21 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry, own *exerci
 				return
 			}
 			u := req.User
-			if _, ok := reg.find(u.Band); !ok && !u.Admin && u.Band != "" {
-				httpError(w, http.StatusBadRequest, msg.New("this band does not exist"))
+			if !create {
+				var ok bool
+				if u.ID, ok = pathID(w, r); !ok {
+					return
+				}
+			}
+			if ok, err := bandsExist(r.Context(), store, reg, u); err != nil {
+				accountError(w, err)
+				return
+			} else if !ok {
+				httpError(w, http.StatusBadRequest, ErrNoBand)
 				return
 			}
-			if !u.Admin && u.PersonID != 0 {
-				if ok, err := isSubstitute(r.Context(), reg, u.Band, u.PersonID); err != nil {
+			if !u.Admin && u.PersonID != 0 && len(u.Bands) == 1 { // the store refuses other numbers of bands
+				if ok, err := isSubstitute(r.Context(), reg, u.Bands[0], u.PersonID); err != nil {
 					accountError(w, err)
 					return
 				} else if !ok {
@@ -299,10 +310,6 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry, own *exerci
 			if create {
 				err = store.Create(r.Context(), &u, req.Password)
 			} else {
-				var ok bool
-				if u.ID, ok = pathID(w, r); !ok {
-					return
-				}
 				keep := ""
 				if self := identityOf(r).id; self != 0 && self == u.ID {
 					if !u.Admin || !u.Active {
@@ -317,7 +324,7 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry, own *exerci
 				accountError(w, err)
 				return
 			}
-			slog.Info("user saved", "by", identityOf(r).User, "user", u.Login, "admin", u.Admin, "band", u.Band, "substitute", u.PersonID, "active", u.Active)
+			slog.Info("user saved", "by", identityOf(r).User, "user", u.Login, "admin", u.Admin, "bands", u.Bands, "substitute", u.PersonID, "active", u.Active)
 			writeJSON(w, http.StatusOK, u)
 		})
 	}
@@ -356,6 +363,25 @@ func registerAccounts(mux *http.ServeMux, cfg Config, reg *registry, own *exerci
 		slog.Info("user deleted", "by", identityOf(r).User, "id", id)
 		w.WriteHeader(http.StatusNoContent)
 	}))
+}
+
+// bandsExist reports whether all bands of u exist. Those the saved user already has count too: a deleted band
+// stays assigned, so that its users are back when it is restored.
+func bandsExist(ctx context.Context, store *accounts.Store, reg *registry, u accounts.User) (bool, error) {
+	missing := slices.DeleteFunc(slices.Clone(u.Bands), func(b string) bool { _, ok := reg.find(b); return ok })
+	if len(missing) == 0 {
+		return true, nil
+	}
+	users, err := store.List(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, saved := range users {
+		if saved.ID == u.ID {
+			missing = slices.DeleteFunc(missing, func(b string) bool { return slices.Contains(saved.Bands, b) })
+		}
+	}
+	return len(missing) == 0, nil
 }
 
 // errAnswered: the response has already been written.

@@ -18,6 +18,9 @@ let current = FIRST_BAND;
 export const allBands = () => bands;
 export const currentBand = () => current;
 export const severalBands = () => bands.length > 1;
+/** Nobody has assigned a band to this user yet: only the account and, for admins, users and bands can be used. */
+export const noBands = () => !bands.length;
+export const canOpen = id => bands.some(b => b.id === id);
 
 /** Address of an API path ('/api/…') for the band of this page. */
 export const bandUrl = path => current.base + path;

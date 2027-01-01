@@ -3,6 +3,7 @@ import { locale, serverError, t, tx } from './i18n.js';
 import { h } from './dom.js';
 import { confirmDelete } from './confirm.js';
 import { homeLink, setTitle, viewButtons } from './nav.js';
+import { refreshBands } from './bands.js';
 import { clearDevice } from './data.js';
 import { exercises } from './exercises.js';
 import { formatBytes } from './player-core.js';
@@ -202,7 +203,6 @@ export function accountLinks(onSession = () => { }) {
 // ---------------------------------------------------------------- user administration
 
 export function renderUsers(app) {
-    setTitle(t('Users'));
     const [box, say] = messageBox();
     const list = h('ul', { class: 'setlists' }, h('li', { class: 'hint' }, t('Loading …')));
     const formSlot = h('div', {});
@@ -210,7 +210,7 @@ export function renderUsers(app) {
     const note = h('p', { class: 'hint' });
     let state = null;
 
-    const substituteName = u => state.substitutes[u.band]?.find(p => p.id === u.personId)?.name || t('unknown##person');
+    const substituteName = u => state.substitutes[u.bands[0]]?.find(p => p.id === u.personId)?.name || t('unknown##person');
     const bandName = id => state.bands.find(b => b.id === id)?.name || t('unknown band ({id})', { id });
 
     async function reload() {
@@ -221,7 +221,7 @@ export function renderUsers(app) {
         }
         add.hidden = false;
         note.textContent = state.loginRequired
-            ? t('Administrators see and edit all bands, everyone else only their own. Changed rights apply at once.')
+            ? t('Everyone, administrators too, only sees the bands assigned here. Only administrators manage users and bands. Changed rights apply at once.')
             : t('Sign-in is switched off on this server: anyone who can reach it may do everything. The users here only apply once a password is set up (SV_AUTH_PASSWORD).');
         list.replaceChildren(...state.users.map(row));
         if (!state.users.length) list.append(h('li', { class: 'hint' }, t('No users yet.')));
@@ -259,39 +259,43 @@ export function renderUsers(app) {
         const check = (checked, disabled = false) => h('input', { type: 'checkbox', checked, disabled });
         const admin = check(!!u?.admin, self), active = check(u ? u.active : true, self);
         const setlists = check(!!u?.editSetlists), repertoire = check(!!u?.editRepertoire), terms = check(!!u?.seeTerms);
-        const known = !u?.band || state.bands.some(b => b.id === u.band);
-        const band = h('select', { required: true },
-            h('option', { value: '' }, t('please choose')),
-            !known && h('option', { value: u.band }, bandName(u.band)),
-            state.bands.map(b => h('option', { value: b.id }, b.name)));
-        band.value = u?.band || '';
-        // Links the account to a substitute of the chosen band (#/people).
+        // A deleted band stays assigned until somebody removes the tick, in case it is restored.
+        const mine = u ? u.bands : state.bands.length === 1 ? [state.bands[0].id] : [];
+        const ids = [...state.bands.map(b => b.id), ...mine.filter(id => !state.bands.some(b => b.id === id))];
+        const boxes = ids.map(id => h('input', { type: 'checkbox', value: id, checked: mine.includes(id) }));
+        const chosen = () => boxes.filter(b => b.checked).map(b => b.value);
+        // Links the account to a substitute of the chosen band (#/people). Such an account has exactly one band.
         const substitute = h('select');
         const listSubstitutes = () => {
-            const linked = band.value === u?.band ? u.personId : 0;
-            substitute.replaceChildren(h('option', { value: '' }, t('none – sees the whole band')),
-                ...(state.substitutes[band.value] || []).filter(p => p.active || p.id === linked).map(p => h('option', { value: p.id }, p.name)));
+            const only = chosen().length === 1 ? chosen()[0] : '';
+            const linked = only && only === u?.bands[0] ? u.personId : 0;
+            substitute.replaceChildren(h('option', { value: '' }, t('none – sees everything in the bands')),
+                ...(state.substitutes[only] || []).filter(p => p.active || p.id === linked).map(p => h('option', { value: p.id }, p.name)));
             substitute.value = linked || '';
+            substitute.disabled = !only;
         };
         listSubstitutes();
         const label = (input, text) => h('label', { class: 'check' }, input, text);
         const memberRights = h('div', {},
             h('p', { class: 'user-checks' }, label(setlists, t('Edit setlists')), label(repertoire, t('Edit repertoire, lyrics and sheet music')),
                 label(terms, t('See the fees: fee and admission of the gigs, page “Fees”'))),
-            h('p', { class: 'hint' }, t('Without a tick: view only, Vocals, Metronome, Keyboard and Practice. Whoever edits setlists also edits the gigs, with the third tick including fee and admission and the page “Fees”.')));
+            h('p', { class: 'hint' }, t('The rights apply to all chosen bands. Without a tick: view only, Vocals, Metronome, Keyboard and Practice. Whoever edits setlists also edits the gigs, with the third tick including fee and admission and the page “Fees”.')));
         const substituteHint = h('p', { class: 'hint' }, t('Only sees the setlists this person is entered in as a substitute, view only, and can listen to all audio files of the band.'));
         const limited = h('div', {},
-            h('div', { class: 'ed-fields' }, h('label', {}, t('Band'), band), h('label', {}, t('Substitute (from “People”)'), substitute)),
+            h('div', { class: 'ed-fields' }, h('label', {}, t('Substitute (from “People”), only with exactly one band'), substitute)),
             memberRights, substituteHint);
+        const adminHint = h('p', { class: 'hint' }, t('Has all rights in the chosen bands and manages all users and bands. Without a band, only that.'));
         const showLimited = () => {
             limited.hidden = admin.checked;
-            band.disabled = admin.checked;
+            adminHint.hidden = !admin.checked;
+            // A second band would silently make a full member of a substitute.
+            for (const b of boxes) b.disabled = !admin.checked && !!substitute.value && !b.checked;
             memberRights.hidden = !!substitute.value;
             substituteHint.hidden = !substitute.value;
         };
         admin.addEventListener('change', showLimited);
         substitute.addEventListener('change', showLimited);
-        band.addEventListener('change', () => { listSubstitutes(); showLimited(); });
+        for (const b of boxes) b.addEventListener('change', () => { listSubstitutes(); showLimited(); });
         showLimited();
 
         const form = h('form', {
@@ -299,13 +303,14 @@ export function renderUsers(app) {
                 e.preventDefault();
                 const body = {
                     login: loginName.value, name: name.value, password: password.value, active: active.checked, admin: admin.checked,
-                    band: band.value, editSetlists: setlists.checked, editRepertoire: repertoire.checked, seeTerms: terms.checked, personId: Number(substitute.value),
+                    bands: chosen(), editSetlists: setlists.checked, editRepertoire: repertoire.checked, seeTerms: terms.checked, personId: Number(substitute.value),
                 };
                 try {
                     const saved = await api(u ? `/api/users/${u.id}` : '/api/users', { method: u ? 'PUT' : 'POST', body });
                     formSlot.replaceChildren();
                     say([t('“{name}” saved.', { name: saved.name }), ...(body.password && !self
                         ? [t('To pass on: {url} · Username: {login} · Password: {password}', { url: location.origin, login: saved.login, password: body.password })] : [])]);
+                    if (self) { await refreshBands(); draw(); } // the header names the band
                     await reload();
                 } catch (err) { say(err.message, true); }
                 box.scrollIntoView({ block: 'nearest' });
@@ -317,8 +322,10 @@ export function renderUsers(app) {
                         type: 'button', class: 'button small',
                         onclick: () => { password.value = suggestPassword(n => crypto.getRandomValues(new Uint8Array(n))); },
                     }, t('Suggest'))))),
-            h('p', { class: 'user-checks' }, label(admin, t('Administrator (all bands, all rights)')), label(active, t('may sign in'))),
-            limited,
+            h('p', { class: 'user-checks' }, label(admin, t('Administrator')), label(active, t('may sign in'))),
+            h('p', {}, t('Bands')),
+            h('p', { class: 'user-checks' }, boxes.map(b => label(b, bandName(b.value)))),
+            adminHint, limited,
             h('div', { class: 'setlist-actions' }, h('button', { type: 'submit', class: 'button primary' }, t('Save')),
                 h('button', { type: 'button', class: 'button', onclick: () => { formSlot.replaceChildren(); say(''); } }, t('Cancel'))));
         formSlot.replaceChildren(form);
@@ -326,6 +333,7 @@ export function renderUsers(app) {
         name.focus();
     }
 
-    app.replaceChildren(page(t('Users'), box, note, formSlot, h('p', {}, add), list));
+    const draw = () => { setTitle(t('Users')); app.replaceChildren(page(t('Users'), box, note, formSlot, h('p', {}, add), list)); };
+    draw();
     reload();
 }

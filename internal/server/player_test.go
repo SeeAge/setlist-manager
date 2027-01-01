@@ -236,7 +236,7 @@ func TestPlayerAppAccess(t *testing.T) {
 	}
 
 	// Substitutes only see their own setlists.
-	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"band":"first-band","personId":7,"password":"lang genug!"}`)
+	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"bands":["first-band"],"personId":7,"password":"lang genug!"}`)
 	tim := newPlayerApp(t, h, "tim", "lang genug!")
 	if l := tim.get("getPlaylists").Playlists.Playlist; len(l) != 2 || l[0].Name != "First Band - 99-12-31 - Mit Tim" {
 		t.Errorf("substitute: %+v", l)

@@ -133,7 +133,7 @@ func TestCreateRenameDeleteRestoreBand(t *testing.T) {
 	}
 
 	// Delete: only with the right name, never the first band; the folder is put aside.
-	if err := s.users.Create(t.Context(), &accounts.User{Login: "bela", Active: true, Band: "die-aerzte"}, "geheim-geheim"); err != nil {
+	if err := s.users.Create(t.Context(), &accounts.User{Login: "bela", Active: true, Bands: []string{"die-aerzte"}}, "geheim-geheim"); err != nil {
 		t.Fatal(err)
 	}
 	if m := s.manage(); len(m.Bands) != 2 || !m.Bands[0].First || m.Bands[0].Songs == 0 || m.Bands[1].First || m.Bands[1].Users != 1 || len(m.Deleted) != 0 {

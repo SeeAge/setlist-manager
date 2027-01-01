@@ -15,7 +15,7 @@ func TestWhoSeesAndSplitsFees(t *testing.T) {
 	var gig editor.GigDetail
 	json.Unmarshal(send(h, admin, "POST", "/api/gigs", `{"date":"2027-05-01","state":"confirmed","title":"Party","substitutes":[{"personId":7,"role":"drums"}]}`).Body.Bytes(), &gig)
 	for _, u := range []string{`{"login":"editor","editSetlists":true`, `{"login":"manager","editSetlists":true,"seeTerms":true`, `{"login":"treasurer","seeTerms":true`, `{"login":"tim","personId":7`} {
-		if rec := send(h, admin, "POST", "/api/users", u+`,"active":true,"band":"first-band","password":"lang genug!"}`); rec.Code != 200 {
+		if rec := send(h, admin, "POST", "/api/users", u+`,"active":true,"bands":["first-band"],"password":"lang genug!"}`); rec.Code != 200 {
 			t.Fatalf("user: %d %s", rec.Code, rec.Body)
 		}
 	}

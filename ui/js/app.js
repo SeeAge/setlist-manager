@@ -11,7 +11,7 @@ import {
 import * as data from './data.js';
 import { h } from './dom.js';
 import { confirmDelete } from './confirm.js';
-import { bandUrl, initBands } from './bands.js';
+import { bandUrl, initBands, noBands } from './bands.js';
 import { renderEditorList, renderEditor } from './editor.js';
 import { listStats } from './editor-core.js';
 import { renderPrint } from './print.js';
@@ -32,7 +32,7 @@ import { visibleColumns, columnsToStore } from './columns-core.js';
 import { columnPanel } from './column-panel.js';
 import { STAGE_COLUMNS, STAGE_VIEWS } from './stage-columns.js';
 import { serverFetch, substituteView } from './session.js';
-import { openToSubstitutes, seesTerms } from './session-core.js';
+import { isAdmin, needsNoBand, openToSubstitutes, seesTerms } from './session-core.js';
 import { accountLinks, renderAccount, renderUsers } from './users.js';
 import { renderBands } from './band-admin.js';
 import { registerServiceWorker } from './update.js';
@@ -48,6 +48,7 @@ let cleanup = null;
 let songbase = null;
 function route() {
     if (substituteView() && !openToSubstitutes(location.hash)) { location.replace('#/'); return; }
+    if (noBands() && !needsNoBand(location.hash)) { location.replace('#/'); return; }
     trackReturn(location.hash);
     const s = location.hash.match(/^#\/songs(?:\/(\w+))?\/?$/);
     // Within the Songbase only the side panel changes; table, search and filters stay.
@@ -106,7 +107,20 @@ function versionText(v) {
     return [' ', t('Dev version')];
 }
 
+/** Overview for somebody without a band: there is nothing to show yet. */
+function renderNoBands() {
+    setTitle();
+    const hint = h('p', { class: 'message' });
+    const onSession = info => hint.replaceChildren(...isAdmin(info?.identity)
+        ? tx('No band is assigned to you. You can assign yourself bands under {link}.', { link: h('a', { href: '#/users' }, t('Users')) })
+        : [t('No band is assigned to you. Please ask an administrator.')]);
+    app.replaceChildren(h('div', { class: 'home' },
+        h('header', { class: 'home-header' }, h('h1', { class: 'app-name' }, appLogo(), APP_NAME), accountLinks(onSession), languageSelect(), viewButtons()),
+        hint, h('footer', { class: 'hint' }, privacyLink())));
+}
+
 function renderHome() {
+    if (noBands()) { renderNoBands(); return; }
     setTitle();
     const substitute = substituteView();
     const status = h('span', { class: 'status' });

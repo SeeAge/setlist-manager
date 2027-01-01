@@ -128,7 +128,7 @@ func TestLogbook(t *testing.T) {
 	if err := first.Editor.DB().QueryRow(`SELECT id, name FROM person WHERE is_member = 1 AND is_active = 1 ORDER BY id LIMIT 1`).Scan(&person.ID, &person.Name); err != nil {
 		t.Fatal(err)
 	}
-	if rec := send(h, admin, "POST", "/api/users", fmt.Sprintf(`{"login":"someone","name":%q,"active":true,"band":"first-band","password":"lang genug!"}`, person.Name+" Example")); rec.Code != 200 {
+	if rec := send(h, admin, "POST", "/api/users", fmt.Sprintf(`{"login":"someone","name":%q,"active":true,"bands":["first-band"],"password":"lang genug!"}`, person.Name+" Example")); rec.Code != 200 {
 		t.Fatal(rec.Body)
 	}
 	me := signIn(t, h, "someone", "lang genug!")
@@ -293,7 +293,7 @@ func TestLogbook(t *testing.T) {
 	if rec := send(h, nil, "GET", "/api/logbook", ""); rec.Code != 401 {
 		t.Errorf("without login: %d", rec.Code)
 	}
-	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"band":"first-band","personId":7,"password":"lang genug!"}`)
+	send(h, admin, "POST", "/api/users", `{"login":"tim","active":true,"bands":["first-band"],"personId":7,"password":"lang genug!"}`)
 	if rec := send(h, signIn(t, h, "tim", "lang genug!"), "GET", "/api/logbook", ""); rec.Code != 403 {
 		t.Errorf("substitute: %d", rec.Code)
 	}

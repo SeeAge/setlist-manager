@@ -112,7 +112,8 @@ func hasMusic(files BandFiles) bool {
 // within reports whether p is the folder dir or lies in it.
 func within(p, dir string) bool { return strings.HasPrefix(p+"/", dir+"/") }
 
-// registerBandAdmin adds the administration of the bands, for admins only.
+// registerBandAdmin adds the administration of the bands, for admins only. It covers all bands, also those the
+// admin may not open.
 func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 	files := cfg.BandFiles
 	var mu sync.Mutex // one change at a time
@@ -157,8 +158,8 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 		}
 		users, err := cfg.Accounts.List(ctx)
 		for _, u := range users {
-			if u.Band != "" {
-				n[u.Band]++
+			for _, band := range u.Bands {
+				n[band]++
 			}
 		}
 		return n, err
@@ -394,6 +395,12 @@ func registerBandAdmin(mux *http.ServeMux, reg *registry, cfg Config) {
 		if err != nil {
 			httpError(w, http.StatusInternalServerError, msg.New("the band could not be created: {error}", "error", err))
 			return
+		}
+		// Whoever creates a band wants to open it.
+		if self := identityOf(r).id; self != 0 {
+			if err := cfg.Accounts.AssignBand(ctx, self, b.ID); err != nil {
+				slog.Warn("assigning the new band to its creator failed", "band", b.ID, "err", err)
+			}
 		}
 		slog.Info("band created", "by", identityOf(r).User, "band", b.ID, "name", name)
 		writeJSON(w, http.StatusCreated, map[string]string{"id": b.ID, "name": b.Name})

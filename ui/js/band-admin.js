@@ -1,8 +1,8 @@
-// Administration of the bands (#/bands), for admins: create, rename, delete, restore, choose or take over the MP3 folder.
+// Administration of all bands (#/bands), for admins, also of those they may not open: create, rename, delete, restore, choose or take over the MP3 folder.
 import { language, locale, serverError, t, tn } from './i18n.js';
 import { h } from './dom.js';
 import { setTitle } from './nav.js';
-import { currentBand, refreshBands, switchBand } from './bands.js';
+import { canOpen, currentBand, refreshBands, switchBand } from './bands.js';
 import { api, messageBox, page } from './users.js';
 
 /** How the sync with the Nextcloud is going. */
@@ -44,7 +44,7 @@ export function renderBands(app) {
     const deleted = h('section', { hidden: true }, h('h2', {}, t('Deleted bands')),
         h('p', { class: 'hint' }, t('The data is still on the server and can be restored completely.')), deletedList);
     const root = h('div', {}, box,
-        h('p', { class: 'hint' }, t('Every band has its own repertoire with people, lyrics, sheet music and setlists. Administrators see all bands.')),
+        h('p', { class: 'hint' }, t('Every band has its own repertoire with people, lyrics, sheet music and setlists. Who may open which band is set under “Users”, for administrators too.')),
         formSlot, h('p', {}, add), list, deleted);
 
     // The header names the current band, so it is drawn again after every change.
@@ -99,17 +99,18 @@ export function renderBands(app) {
 
     /** busy: a band is taking over its MP3s, the others wait so that its result stays in view. */
     function row(b, busy) {
-        const current = b.id === currentBand().id;
+        const mine = canOpen(b.id), current = mine && b.id === currentBand().id;
         return h('li', {},
             h('div', { class: 'setlist-info' },
-                h('span', { class: 'setlist-name' }, b.name, current && t(' (open)')),
+                h('span', { class: 'setlist-name' }, b.name, current && t(' (open)'),
+                    !mine && h('span', { class: 'badge badge-csv', title: t('You can assign the band to yourself under “Users”.') }, t('not assigned to you'))),
                 h('span', { class: 'setlist-meta' }, contents(b)),
                 h('span', { class: 'setlist-meta' }, t('MP3 folder: {folder}', { folder: folderText(b) })),
                 b.cloud?.folder && h('span', { class: 'setlist-meta' }, t('Nextcloud: {folder}', { folder: b.cloud.folder }), ' · ', cloudText(b.cloud)),
                 b.calendar?.connected && h('span', { class: 'setlist-meta' }, t('Google calendar: {name}', { name: b.calendar.name || '–' }), ' · ', calendarText(b.calendar)),
                 b.rehearsal.address && h('span', { class: 'setlist-meta' }, t('Rehearsal room: {address}', { address: b.rehearsal.address }))),
             h('div', { class: 'setlist-actions' },
-                !current && h('button', { type: 'button', class: 'button', onclick: () => switchBand(b.id) }, t('Open')),
+                mine && !current && h('button', { type: 'button', class: 'button', onclick: () => switchBand(b.id) }, t('Open')),
                 h('button', { type: 'button', class: 'button', onclick: () => openNameForm(b) }, t('Rename')),
                 // A band that still has a folder can always give it up.
                 music || b.folder || b.otherFolder ? h('button', { type: 'button', class: 'button', onclick: () => openFolderForm(b) }, t('MP3 folder'))
@@ -365,7 +366,7 @@ export function renderBands(app) {
             },
         }, h('h2', {}, t('Delete {name}', { name: b.name })),
             h('p', {}, t('The band and all its data disappear for all users: {contents}.', { contents: contents(b) })),
-            b.users > 0 && h('p', {}, t('Its users then have no access until you give them another band or restore this one.')),
+            b.users > 0 && h('p', {}, t('Its users can no longer open it until you restore it.')),
             h('div', { class: 'ed-fields' }, h('label', {}, t('Enter the name to confirm: {name}', { name: b.name }), name)),
             h('div', { class: 'setlist-actions' }, submit, cancel())), name);
     }

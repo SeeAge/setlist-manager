@@ -223,7 +223,7 @@ func substitutesByBand(ctx context.Context, reg *registry, users []accounts.User
 			return nil, err
 		}
 		for _, p := range persons {
-			linked := slices.ContainsFunc(users, func(u accounts.User) bool { return u.Band == info.ID && u.PersonID == p.ID })
+			linked := slices.ContainsFunc(users, func(u accounts.User) bool { return u.PersonID == p.ID && slices.Contains(u.Bands, info.ID) })
 			if !p.IsMember || linked {
 				out[info.ID] = append(out[info.ID], substituteInfo{ID: p.ID, Name: p.Name, Active: p.Active})
 			}

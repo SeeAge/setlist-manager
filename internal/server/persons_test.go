@@ -7,8 +7,8 @@ import (
 func TestDeletePerson(t *testing.T) {
 	h := loginHandler(t)
 	admin := signIn(t, h, "band", "pw")
-	for _, user := range []string{`{"login":"tim","active":true,"band":"first-band","personId":7,"password":"lang genug!"}`,
-		`{"login":"viewer","active":true,"band":"first-band","password":"lang genug!"}`} {
+	for _, user := range []string{`{"login":"tim","active":true,"bands":["first-band"],"personId":7,"password":"lang genug!"}`,
+		`{"login":"viewer","active":true,"bands":["first-band"],"password":"lang genug!"}`} {
 		if rec := send(h, admin, "POST", "/api/users", user); rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
